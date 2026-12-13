@@ -81,13 +81,19 @@ class IgnBdOrtho:
             "HEIGHT": px,
             "FORMAT": "image/jpeg",
         }
-        r = None
+        r, err = None, None
         for attempt in range(4):
-            r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
-            if r.ok and r.headers.get("content-type", "").startswith("image/"):
-                return r.content
+            try:
+                r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
+            except (requests.Timeout, requests.ConnectionError) as e:  # the service is slow at times: try again
+                r, err = None, e
+            else:
+                if r.ok and r.headers.get("content-type", "").startswith("image/"):
+                    return r.content
             time.sleep(2 * (attempt + 1))
-        raise RuntimeError(f"WMS request failed ({r.status_code if r else '-'}): {r.text[:300] if r else ''}")
+        if r is None:
+            raise RuntimeError(f"WMS request failed after 4 tries: {err!r}")
+        raise RuntimeError(f"WMS request failed ({r.status_code}): {r.text[:300]}")
 
 
 register(IgnBdOrtho())

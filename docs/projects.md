@@ -62,7 +62,6 @@ ACR Map Generator/              the work folder
         ss1.toml                      the stage file: timing, surfaces, side roads, settings (docs/stage-format.md)
         ss1.art.png                   its menu art (optional)
         ss1.pacenotes.json            its pacenotes changed by hand
-        ss1.pacenotes.fast.json       a named version of them
         build/                        the cache: what Fetch and Build download and compute
           manifest.json                 each step's fingerprint, licences and attribution (what is out of date)
           terrain/ terrain_fine/        LiDAR terrain: the stage area, and 0.5 m along the line ("corridor")
@@ -129,7 +128,7 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   system; a stage installed in the game stays there.
 - **Open**: a project's `.acrmg` file.
 - **Save** (Ctrl+S) writes the project: each stage's route file, and the pacenote changes (Pacenotes keeps them in
-  a draft until then; Keep as version keeps a named copy to go back to). New, Open, Save and Export KML are in the project bar at the
+  a draft until then). New, Open, Save and Export KML are in the project bar at the
   top, over the steps, with the project's name, its stages and "● unsaved" while there are edits to save.
 - **Export this project** (Settings, This project) writes the project as saved to one zip, to send to someone (a bug report, a stage
   to build on another computer): what you make, without the results and the cache (`_cache/`,

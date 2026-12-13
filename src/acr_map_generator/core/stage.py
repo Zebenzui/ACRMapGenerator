@@ -1488,22 +1488,16 @@ def _move_into(old: Path, shared: Path) -> None:
         pass
 
 
-PACENOTE_VERSION = re.compile(r"^[A-Za-z0-9_-]{1,40}$")  # a named version: letters, digits, "_" and "-"
-
-
 def _beside(stage_id: str, suffix: str) -> Path:
     f = stage_file_for(stage_id)
     return f.with_name(f"{f.stem}{suffix}")
 
 
-def pacenotes_path(stage_id: str, name: str | None = None) -> Path:
-    """The stage's pacenote edits, beside its stage file: <stage>.pacenotes.json, the ones in use (the app's step
-    3 writes it), or a named version kept aside, <stage>.pacenotes.<name>.json."""
-    if name is None:
-        return _beside(stage_id, ".pacenotes.json")
-    if not PACENOTE_VERSION.match(name):
-        raise StageError(f"pacenote version name {name!r}: letters, digits, _ and - only (40 at most)")
-    return _beside(stage_id, f".pacenotes.{name}.json")
+def pacenotes_path(stage_id: str) -> Path:
+    """The stage's pacenote edits, beside its stage file: <stage>.pacenotes.json, the ones in use (the app's
+    Pacenotes step writes it). Named versions an earlier app kept beside it (<stage>.pacenotes.<name>.json) are
+    left alone and not read."""
+    return _beside(stage_id, ".pacenotes.json")
 
 
 def pacenotes_draft_path(stage_id: str) -> Path:
@@ -1524,9 +1518,9 @@ def read_pacenotes_file(path: Path) -> dict | None:
     return data
 
 
-def read_pacenote_edits(stage_id: str, name: str | None = None) -> list[dict] | None:
-    """The edits of the stage's <stage>.pacenotes[.<name>].json, or None without that file."""
-    data = read_pacenotes_file(pacenotes_path(stage_id, name))
+def read_pacenote_edits(stage_id: str) -> list[dict] | None:
+    """The edits of the stage's <stage>.pacenotes.json, or None without that file."""
+    data = read_pacenotes_file(pacenotes_path(stage_id))
     return None if data is None else data.get("edits", [])
 
 

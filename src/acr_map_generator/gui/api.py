@@ -1162,41 +1162,6 @@ class Api:
         return pacenote_view(st.stage_id)
 
     @_safe
-    def pacenote_versions(self, key: str) -> dict:
-        """The named versions of the stage's pacenote edits."""
-        from ..builds import pacenote_versions
-
-        return {"versions": pacenote_versions(self._session.stage(key).stage_id)}
-
-    @_safe
-    def save_pacenote_version(self, key: str, name: str) -> dict:
-        """Keep as version: the edits shown written as a named version (<stage>.pacenotes.<name>.json beside the stage
-        file) and put in use (the build reads them); returns the calls again."""
-        from ..builds import pacenote_view, save_pacenotes
-
-        sid = self._session.stage(key).stage_id
-        save_pacenotes(sid, name)
-        return pacenote_view(sid)
-
-    @_safe
-    def revert_pacenotes(self, key: str) -> dict:
-        """Back to the named version the edits in use come from; returns the calls again."""
-        from ..builds import pacenote_view, revert_pacenotes
-
-        sid = self._session.stage(key).stage_id
-        revert_pacenotes(sid)
-        return pacenote_view(sid)
-
-    @_safe
-    def load_pacenote_version(self, key: str, name: str) -> dict:
-        """A named version put in use; returns the calls again."""
-        from ..builds import load_pacenote_version, pacenote_view
-
-        sid = self._session.stage(key).stage_id
-        load_pacenote_version(sid, name)
-        return pacenote_view(sid)
-
-    @_safe
     def pacenote_guess(self, key: str, lonlat: list) -> dict:
         """A new call's direction and grade from the bend of the road at a point."""
         from ..builds import pacenote_guess

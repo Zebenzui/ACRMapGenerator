@@ -50,7 +50,7 @@ rally.remember = (o, before) => (terrain.undo[o.label] = terrain.undo[o.label] |
 rally.change = function (fn, what) {
   const o = state.stage;
   if (rally.busy) {
-    setStatus("Wait a moment: the rules are placing the rally day");
+    setStatus("Wait a moment: the rules are placing the rally items");
     return rally.draw(); // a dragged one back where it was
   }
   const before = rally.kept();
@@ -119,7 +119,7 @@ rally.render = function () {
     meta.push(el("div", { className: "muted small", textContent: said }));
     if (d.placed) {
       const back = el("button", { textContent: "Back to the rules", title: "Your changes go, the chicanes too: the rules place everything again, now and at each build. Ctrl+Z brings them back" });
-      back.onclick = () => confirm("Leave the rally day to the rules again? What you changed or added here goes (Ctrl+Z brings it back).") && rally.set({ objects: null }, "the rally day by the rules again");
+      back.onclick = () => confirm("Leave the rally items to the rules again? What you changed or added here goes (Ctrl+Z brings it back).") && rally.set({ objects: null }, "the rally items by the rules again");
       meta.push(el("div", { className: "row tight" }, back));
     }
     for (const n of d.notes || []) meta.push(el("div", { className: "warning small", textContent: n[0].toUpperCase() + n.slice(1) }));
@@ -162,7 +162,7 @@ rally.render = function () {
 // put in by the builder at the install, not in the Stage IR: a change shows in 7 · Install as to install again
 $("rally-marshals").onchange = (e) =>
   rally.set({ marshals: e.target.checked }, e.target.checked ? "marshals at the start and the stop (install again)" : "no marshals (install again)");
-$("rally-on").onchange = (e) => rally.set({ enabled: e.target.checked }, e.target.checked ? "the rally day is built" : "no rally day");
+$("rally-on").onchange = (e) => rally.set({ enabled: e.target.checked }, e.target.checked ? "the rally items are built" : "no rally items");
 $("rally-public").oninput = (e) => ($("rally-public-v").textContent = +e.target.value || "none");
 // the spectators' number and places: theirs alone are placed again when the list is as changed here
 rally.public = (change, what) => (rally.data.placed ? rally.place(["spectator"], what, change) : rally.set(change, what));
@@ -358,8 +358,8 @@ rally.facing = function (kind, at) {
 
 // --- adding: the kind stays picked, each click one more; Esc ends ---
 rally.startAdd = function (kind, heading = null) {
-  if (!rally.data || !rally.data.config || !terrain.view || !terrain.view.built) return setStatus("Fetch the stage first (top right): the rally day stands along its measured road");
-  if (!rally.on()) return setStatus("Turn the rally day on first (its box in the panel)");
+  if (!rally.data || !rally.data.config || !terrain.view || !terrain.view.built) return setStatus("Fetch the stage first (top right): the rally items stand along its measured road");
+  if (!rally.on()) return setStatus("Turn the rally items on first (their box in the panel)");
   if (rally.adding && rally.adding.kind === kind && heading === null) return terrain.cancelAdd();
   terrain.cancelAdd(true);
   map.closePopup(rally.popup);
