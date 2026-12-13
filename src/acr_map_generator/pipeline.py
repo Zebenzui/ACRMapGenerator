@@ -69,7 +69,10 @@ def _fetch(kind: str) -> Callable[[Stage], Path]:
     def run(st: Stage) -> Path:
         p = registry.select(kind, st.area)
         out = p.fetch(st.area, st.area.kind_dir(kind))
-        manifest.record(st.area, p, out)
+        extra = (
+            p.provenance(st.area, st.area.projected_bbox()) if kind == "terrain" and hasattr(p, "provenance") else None
+        )
+        manifest.record(st.area, p, out, extra=extra)
         return out
 
     return run
@@ -86,7 +89,7 @@ def _area_params(kind: str) -> Callable[[Stage], dict]:
             "provider": provider.info.id,
         }
         if getattr(provider, "params", None):  # what the provider fetches (e.g. the OSM road classes)
-            out["provider_params"] = provider.params
+            out["provider_params"] = provider.params(a) if callable(provider.params) else provider.params
         return out
 
     return params
@@ -114,7 +117,11 @@ def _corridor_params(st: Stage) -> dict:
     from .process import corridor as c
     from .process.junctions import SIDE_BUFFER
 
-    return {"res": c.FINE_RES, "tile": c.TILE, "buffer": c.BUFFER, "overlap": c.OVERLAP, "side_buffer": SIDE_BUFFER}
+    params = {"res": c.FINE_RES, "tile": c.TILE, "buffer": c.BUFFER, "overlap": c.OVERLAP, "side_buffer": SIDE_BUFFER}
+    provider = registry.select("terrain", st.area)
+    if provider.info.id == "local_geotiff":
+        params["provider_params"] = provider.params(st.area)
+    return params
 
 
 def _canopy(st: Stage):
@@ -219,7 +226,11 @@ def _vista(st: Stage):
 def _vista_params(st: Stage) -> dict:
     from .process import vista as v
 
-    return {"margin": v.MARGIN, "res": v.RES}
+    params = {"margin": v.MARGIN, "res": v.RES}
+    provider = registry.select("terrain", st.area)
+    if provider.info.id == "local_geotiff":
+        params["provider_params"] = provider.params(st.area)
+    return params
 
 
 def _imagery(st: Stage):

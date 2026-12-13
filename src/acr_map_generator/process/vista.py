@@ -37,5 +37,8 @@ def fetch_vista(stage: Stage, margin: float = MARGIN, res: float = RES) -> Path:
     )
     out = area.kind_dir("terrain_vista") / f"{provider.info.id}_{int(res)}m.tif"
     provider.fetch_bbox(bbox, res, out, area.crs, quiet=False)
-    manifest.record(area, provider, out, kind="terrain_vista", extra={"resolution_m": res, "margin_m": margin})
+    extra = {"resolution_m": res, "margin_m": margin}
+    if hasattr(provider, "provenance"):
+        extra.update(provider.provenance(area, bbox))
+    manifest.record(area, provider, out, kind="terrain_vista", extra=extra)
     return out

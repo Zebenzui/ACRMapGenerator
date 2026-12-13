@@ -234,10 +234,10 @@ def select(kind: str, area: Area, provider_id: str | None = None) -> Provider:
         p = get(kind, provider_id)
         if not p.covers(area):
             raise ValueError(f"{kind} provider {provider_id!r} does not cover area {area.name!r}")
-        return p
+        return p.for_area(area) if hasattr(p, "for_area") else p
     for p in providers(kind):
         if p.covers(area):
-            return p
+            return p.for_area(area) if hasattr(p, "for_area") else p
     raise LookupError(f"no {kind} provider covers area {area.name!r}")
 
 

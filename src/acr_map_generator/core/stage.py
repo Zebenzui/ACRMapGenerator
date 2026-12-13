@@ -317,6 +317,34 @@ class JunctionsConfig(_Strict):
     side_roads: list[SideRoad] = []
 
 
+class LocalGeoTiffConfig(_Strict):
+    """The local GeoTIFF library used only when terrain is explicitly pinned to local_geotiff."""
+
+    root: Path | None = None
+    paths: list[Path] = []  # files or directories; relative to root when set, else to the stage TOML
+    recursive: bool = False
+    pattern: str = "*.tif"
+    # Kept for straightforward configurations written before root/paths were introduced.
+    directory: Path | None = None
+    files: list[Path] = []
+    vertical_reference: str = "unknown"  # informational only; no vertical transformation is applied
+    units: str = "unknown"  # values are passed through unchanged; the terrain pipeline expects metres
+    source: str = ""
+    product_date: str = ""
+    product_coverage: str = ""
+    licence: str = ""
+    attribution: str = ""
+    fingerprint: Literal["metadata", "sha256"] = "metadata"
+
+    @model_validator(mode="after")
+    def _has_paths(self) -> LocalGeoTiffConfig:
+        if not (self.paths or self.directory is not None or self.files):
+            raise ValueError("set paths, directory or files for local GeoTIFF terrain")
+        if not self.pattern or Path(self.pattern).name != self.pattern:
+            raise ValueError("pattern must be a filename pattern, such as '*.tif'")
+        return self
+
+
 class TerrainConfig(_Strict):
     # Working CRS in metres. None: the country's official CRS at the start of the line (France: EPSG:2154), else
     # the terrain provider's, else UTM (core/crs.py).
@@ -324,6 +352,13 @@ class TerrainConfig(_Strict):
     resolution: float = Field(default=1.0, gt=0)  # base DTM cell size (m)
     margin: float = Field(default=1000.0, ge=0)  # m around the line for the fetch area
     sources: dict[str, str] = {}  # pin a provider per data kind, e.g. {terrain = "ign_lidarhd"}
+    local_geotiff: LocalGeoTiffConfig | None = None
+
+    @model_validator(mode="after")
+    def _local_terrain_settings(self) -> TerrainConfig:
+        if self.sources.get("terrain") == "local_geotiff" and self.local_geotiff is None:
+            raise ValueError("sources.terrain = 'local_geotiff' requires [terrain.local_geotiff]")
+        return self
 
 
 class PackageConfig(_Strict):
@@ -1606,9 +1641,43 @@ def load_stage(name: str) -> Stage:
         crs=t.crs,
         resolution=t.resolution,
         sources=dict(t.sources),
+        provider_options={"local_geotiff": _local_geotiff_options(cfg.terrain.local_geotiff, path.parent)}
+        if cfg.terrain.local_geotiff is not None
+        else {},
         root=build_dir(path),
     )
     return Stage(name=sid, config=cfg, area=area, path=path, line=line, reach=tuple(reach))
+
+
+def _local_geotiff_options(config: LocalGeoTiffConfig, stage_dir: Path) -> dict:
+    """Resolve relative source paths against the stage file so builds do not depend on the shell's cwd."""
+
+    def resolve(path: Path) -> Path:
+        return (stage_dir / path).resolve() if not path.is_absolute() else path.resolve()
+
+    root = resolve(config.root) if config.root is not None else None
+
+    def resolve_source(path: Path) -> Path:
+        if path.is_absolute():
+            return path.resolve()
+        return (root / path).resolve() if root is not None else resolve(path)
+
+    return {
+        "root": root,
+        "paths": [resolve_source(path) for path in config.paths],
+        "recursive": config.recursive,
+        "directory": resolve_source(config.directory) if config.directory is not None else None,
+        "pattern": config.pattern,
+        "files": [resolve_source(path) for path in config.files],
+        "vertical_reference": config.vertical_reference,
+        "units": config.units,
+        "source": config.source,
+        "product_date": config.product_date,
+        "product_coverage": config.product_coverage,
+        "licence": config.licence,
+        "attribution": config.attribution,
+        "fingerprint": config.fingerprint,
+    }
 
 
 REACH_M = 10.0  # m: a line that stays this close to the one the data was fetched around fetches nothing again

@@ -35,6 +35,9 @@ def test_every_terrain_provider_states_its_models_cell_size():
     from acr_map_generator.process.corridor import FINE_RES, coarse_note
 
     infos = {p.info.id: p.info for p in registry.providers("terrain")}
-    assert infos and all(i.res > 0 for i in infos.values()), {k: i.res for k, i in infos.items()}
+    assert infos and all(i.res > 0 for k, i in infos.items() if k != "local_geotiff"), {
+        k: i.res for k, i in infos.items()
+    }
+    assert infos["local_geotiff"].res == 0  # heterogeneous user files: per-file resolutions are inventoried at use
     assert coarse_note(infos["ign_lidarhd"], FINE_RES) is None  # 50 cm: the corridor is the model itself
     assert "30 m model" in coarse_note(infos["copernicus_dem30"], FINE_RES)  # interpolated 60 times finer: said so

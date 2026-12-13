@@ -8,6 +8,7 @@ core.raster.load_terrain() layers these tiles over the base DTM.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -73,6 +74,14 @@ def kept_tiles(out_dir: Path, prefix: str, current: list[dict]) -> list[dict]:
     return out
 
 
+def _local_source_fingerprint(provider, area) -> str | None:
+    """The per-tile cache needs its own source key: step invalidation alone does not force tiles to be re-fetched."""
+    if provider.info.id != "local_geotiff":
+        return None
+    blob = json.dumps(provider.params(area), sort_keys=True, default=str).encode()
+    return hashlib.sha256(blob).hexdigest()
+
+
 def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
     area = stage.area
     # The reach (the line the data is fetched around), not the centreline: the centreline is within a few metres of
@@ -95,20 +104,26 @@ def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
 
     out_dir = area.kind_dir("terrain_fine")
     manifest.drop_other_source(area, "terrain_fine", provider.info.id, list(out_dir.glob("*tile_*.tif")))
+    index = out_dir / "index.json"
+    source_fingerprint = _local_source_fingerprint(provider, area)
+    try:
+        previous = json.loads(index.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = {}
+    sources_changed = source_fingerprint is not None and previous.get("source_fingerprint") != source_fingerprint
     tiles = []
     if note := coarse_note(provider.info, res):
         print(f"  warning: {note}")
     print(f"  {len(keys)} tiles of {TILE:.0f} m at {res} m ({len(keys) * (TILE / res) ** 2 / 1e6:.0f} M cells)")
     for n, (ix, iy) in enumerate(keys, 1):
         f = out_dir / f"tile_{ix}_{iy}.tif"
-        if not tile_fits(f, res, TILE + 2 * OVERLAP):
+        if sources_changed or not tile_fits(f, res, TILE + 2 * OVERLAP):
             bbox = (ix * TILE - OVERLAP, iy * TILE - OVERLAP, (ix + 1) * TILE + OVERLAP, (iy + 1) * TILE + OVERLAP)
             provider.fetch_bbox(bbox, res, f, area.crs)
         tiles.append({"file": f.name, "ix": ix, "iy": iy})
         if n % 10 == 0 or n == len(keys):
             print(f"  {n}/{len(keys)}")
 
-    index = out_dir / "index.json"
     index.write_text(
         json.dumps(
             {
@@ -116,6 +131,7 @@ def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
                 "tile_m": TILE,
                 "overlap_m": OVERLAP,
                 "buffer_m": BUFFER,
+                **({"source_fingerprint": source_fingerprint} if source_fingerprint is not None else {}),
                 "tiles": tiles,
                 "kept": kept_tiles(out_dir, "tile_", tiles),
             },
@@ -123,5 +139,12 @@ def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
         ),
         encoding="utf-8",
     )
-    manifest.record(area, provider, index, kind="terrain_fine", extra={"resolution_m": res, "tiles": len(tiles)})
+    extra = {"resolution_m": res, "tiles": len(tiles)}
+    if hasattr(provider, "provenance") and keys:
+        bboxes = [
+            (ix * TILE - OVERLAP, iy * TILE - OVERLAP, (ix + 1) * TILE + OVERLAP, (iy + 1) * TILE + OVERLAP)
+            for ix, iy in keys
+        ]
+        extra.update(provider.provenance(area, bboxes))
+    manifest.record(area, provider, index, kind="terrain_fine", extra=extra)
     return index

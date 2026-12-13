@@ -158,18 +158,15 @@ the DTM alone; no imagery: no ground bake). Terrain and roads are required.
 `manifest.record()` stores which provider produced each layer, with its licence and attribution. Downstream code finds layers through `manifest.layer_path()`,
 never through fixed file names.
 
-### Local and own data (planned)
+### Local and own data
 
-Not everything will come from a public service. Own LiDAR scans (e.g. a vehicle-mounted rig) and other local
-files fit the same model:
-- A **local provider** reads user-supplied files instead of downloading, e.g. `sources/terrain/local_scan.py`
-  that turns a LAZ point cloud into a DTM. Everything downstream (centreline, width, mesh, Stage IR) is unchanged.
-- Dense mobile scans may justify a **`pointcloud` kind** (classified points, road-surface detail) next to
-  `terrain`, used where present and falling back to the DTM elsewhere, like the 0.5 m corridor today.
-- Stage files would point at the files through provider options (e.g. a path under `[terrain]`). That is a
-  schema extension to add when the first local provider exists.
-- The licence of own data is the owner's choice. The provider states it in `SourceInfo` like any other source,
-  so attribution keeps working.
+`sources/terrain/local_geotiff.py` reads stage-configured GeoTIFF DTMs from disk and uses the same grid protocol as
+remote providers. The stage must explicitly pin `local_geotiff`; it is never an automatic fallback. Configuration,
+coverage checks, NoData handling, cache invalidation and vertical-reference limits are described in
+[Local GeoTIFF terrain](local-terrain.md). No source file is copied or changed.
+
+Generating a DTM from a LAS/LAZ point cloud and adding a dense mobile `pointcloud` provider remain future work.
+The licence of user-supplied data is the owner's choice; its stated attribution is written to the layer manifest.
 
 ## Stage files
 
