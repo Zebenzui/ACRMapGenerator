@@ -42,7 +42,8 @@
 
 앱이 만드는 산출물에 관한 문서는 [What ACRMG makes](docs/glossary.ko.md#acrmg가-만드는-것)를 살펴보세요. <br/>
 각 단계별 자세한 설명은 [위키의 앱 설명](https://github.com/icq4ever/ACRMapGenerator/wiki/App)(영어)를 살펴보세요.<br/>
-예제를 보려면 앱의 `examples` 폴더에서 예제 프로젝트 `la_fauge`(프랑스의 스테이지 세 개)를 열어볼 수 있습니다.
+예제를 보려면 앱의 `examples` 폴더에 있는 `la_fauge.zip`(프랑스의 스테이지 네 개)을 프로젝트 폴더에 풀고, 그 안의
+`la_fauge.acrmg`를 여세요.
 
 ## 지원 국가
 

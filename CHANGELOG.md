@@ -5,15 +5,38 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version is in `pyproject.toml`.
 
-## [0.7.3] - Unreleased
+## [Unreleased]
+
+### Changed
+
+- **The map's aerial photos are kept on disk** ([#260](https://github.com/icq4ever/ACRMapGenerator/issues/260)):
+  a national aerial tile (IGN, PNOA, ...) is fetched once by the app and shown from the disk after that, so
+  moving around the same place asks the server nothing, and a tile the server is too busy to send is still shown
+  when it was seen before. The tiles are in the app data folder's `tiles/`, fetched again after 90 days; 2 GB at
+  most, the oldest go first.
+
+### Fixed
+
+- **The map's aerial photos no longer stay grey for half a minute**: IGN's server sometimes never answers one
+  request (about 1 in 20, however few are asked at once), while the same tile asked again comes at once. The
+  app now asks again when a tile has not come in 4 s (3 tries), instead of waiting 30 s; zooming in and moving
+  around a stage went from about 30 s a view to under 10 s.
+- **Fetch no longer waits 2 minutes on an IGN request that gets no answer**: the same server silence hits the
+  build's downloads (terrain, canopy and aerial imagery by WMS, the point cloud's COPC ranges; up to 1 in 7 in a
+  test). Such a request was dropped after 120 s and asked again, or the build failed with "Read timed out"; it is
+  now asked again at once after 20 s (WMS) or 15 s (point cloud) with no answer, twice; the last two tries wait
+  60 s and 120 s, for a busy server that is slow to make an image. A dropped connection or a busy server (429)
+  still waits a moment first.
+- **"Downloaded data moved into _cache/" is said once** ([#266](https://github.com/icq4ever/ACRMapGenerator/issues/266)):
+  opening a project made before 0.8.0 says its `_lidar/` or `_draw/` moved; it came up again after each edit or
+  save until the project was opened again.
+
+## [0.8.0] - 2026-12-14
+
+0.7.3 was never released: what it named is here.
 
 ### Added
 
-- **Rally items on the Pacenotes map** (4 · Pacenotes, legend, rally items): the signs, tape, barriers, vehicles,
-  marshals and spectators placed in Props show along the stage, as in Props but only to look at (their name on
-  hover; they are changed in Props). Their own switch in the legend, on unless turned off; the guardrails' switch is
-  now "along the road" (was "props"), as Props calls them. In Props, the Rally day heading and tool are now Rally
-  items.
 - **Each stage's credits in a file, CREDITS.md**: the stage and its location, who made it (name, the email only
   when one is given, website), the tool, the licence of the stage's design and the open data it was built from
   (attribution, licence and link of each), then what to keep when sharing it. Build writes it into the Stage IR;
@@ -31,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   click opens what is new in every release since yours (their release notes), with a button to the release page.
   The app asks GitHub for the list of releases (no drafts, no pre-releases); nothing is downloaded or installed, and
   nothing about you or your projects is sent. Settings, Updates turns it off.
-- **The rally day** (3 · Props): the start, flying finish and STOP signs with their warnings, radio and medical
+- **Rally items** (3 · Props): the start, flying finish and STOP signs with their warnings, radio and medical
   points, red and white tape on its poles, no-public signs, barriers, the ambulance and spectators, placed by rules
   taken from the FIA and RFEDA safety guides as far as the game has the pieces: side roads closed with tape and
   barriers, the outside of tight bends taped off, the public only 25 m from the road, 10 m when 1 m above it or 3 m
@@ -42,7 +65,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   have a limit (150, up to 600 in the app; 0: none) and Shuffle puts them elsewhere. New stages and those built
   before have it at the next build; "Signs, tape and spectators" switches it off
   ([`[rally]`](docs/stage-format.md#rally-optional-on-by-default)).
-- **Marshals at the start and the stop** (3 · Props, Rally day; a prototype, off unless ticked): the game's own
+- **Rally items on the Pacenotes map** (4 · Pacenotes, legend, rally items): the signs, tape, barriers, vehicles,
+  marshals and spectators placed in Props show along the stage, as in Props but only to look at (their name on
+  hover; they are changed in Props). Their own switch in the legend, on unless turned off; the guardrails' switch is
+  now "along the road" (was "props"), as Props calls them.
+- **Marshals at the start and the stop** (3 · Props, Rally items; a prototype, off unless ticked): the game's own
   marshals, Hafren South's, at the start and at the stop zone of the stage, moved to its road by the builder (#226):
   the one who calls the car to the line, the one who stops it after the finish, and those around them. Kept in the
   stage file (`[rally] marshals`) and put in at the install, so ticking it needs installing again (7 · Install says
@@ -50,7 +77,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Chicanes by hand** (3 · Props, Chicane): round bales with chevrons to the left or to the right, chevron signs
   and cones, and hay bales, at any point of the map, on the road too; a click on one turns it or changes its
   arrows. The bales are solid.
-
 - **The corners left on the line** (1 · Route, L): a point where the line turns more than a refined curve does
   for its spacing (as a line drawn or imported does) is filled light red; where the line is a curve already, or
   straight, the point is white. Rounding one (a double-click, or a drag) turns it and the points beside it white,
@@ -70,6 +96,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (Load, Keep…, Back) is gone: the version a stage's pacenotes came from could hold older ones than those in use,
   and loading it replaced them. Versions an earlier app kept (`<stage>.pacenotes.<name>.json`) stay on disk but are
   not read, and Export this project leaves them out; to use one, copy its content into `<stage>.pacenotes.json`.
+- **The example is a zip** (`examples/la_fauge.zip`, as Export this project makes it): unzip it into the projects
+  folder and open `la_fauge.acrmg`, so its builds land there and not in the app's folder. La Fauge is brought up to
+  date: four stages, each with its pacenotes (SS1 a test of the extremes, SS2 worked on in detail, SS3 and SS4 not
+  yet). The `examples/la_fauge/` folder and the Corsica example are gone; the tests keep the earlier La Fauge as
+  `tests/fixtures/la_fauge/`.
 - **Export this project always keeps who made it** (#239): the project file's author and the stages' author keys go
   in the zip as they are; the question whether to leave them out is gone, so a design shared keeps its original
   authors.
@@ -78,7 +109,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   project from before moves them as it opens, and the app says so once: a rename (instant, even for many GB), with
   its download records, so nothing is downloaded again. Not undone: an older app opening the project afterwards finds neither and
   downloads again ([projects.md](docs/projects.md#layout)).
-
 - **Beside tarmac every ditch keeps its outer lip at 10 cm.** A tarmac road's ditch is dug to one shape, so its outer
   side no longer climbs the cut, however high: the lip, 1.5 m out, is held 10 cm above the road and the ground behind
   graded 1:1.5 up to the terrain, steeper only where that would not meet it within 4 m. On Perafort's seven stages the
@@ -98,6 +128,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   answer one tile of the French terrain, canopy or BD ORTHO, or one block of the LiDAR HD point cloud, that step
   failed at once (`ReadTimeout`). A timeout or a dropped connection is now tried again, up to four times with a
   longer wait each time, as a server error already was.
+- **A stage's name changed in the app reaches the game's menu**: the place (the menu name, e.g. "Le Teil") went into
+  the route file but not into the stage file's `[stage] name` and `title`, which the build puts in the menu, so the
+  menu kept the old name. Save now writes it into both, and puts right a stage file an earlier app left behind.
 - **Tarmac no longer runs over the ditches and up the banks.** Road found in the LiDAR was anything as bright as the
   tarmac within 7 m of the line, and dry soil and rock often are. Now it must also be level with the road: ground
   steeper than 20 degrees, or well above or below the road there, is none. A lined ditch keeps its lining all the way,

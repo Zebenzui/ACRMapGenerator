@@ -105,10 +105,16 @@ def test_a_new_project_starts_with_the_default_licence():
 
 
 def test_the_examples_designs_are_cc_by_sa():
+    import tomllib
+    import zipfile
     from pathlib import Path
 
-    for f in (Path(__file__).resolve().parents[1] / "examples").glob("*/*.acrmg"):
-        assert stage_mod.read_project_licence(f.parent) == "CC BY-SA 4.0", f
+    zips = list((Path(__file__).resolve().parents[1] / "examples").glob("*.zip"))
+    assert zips
+    for f in zips:
+        with zipfile.ZipFile(f) as z:
+            for name in (n for n in z.namelist() if n.endswith(".acrmg")):
+                assert tomllib.loads(z.read(name).decode())["project"]["licence"] == "CC BY-SA 4.0", name
 
 
 def test_install_writes_the_credits_beside_the_stages_files(example_location, tmp_path):

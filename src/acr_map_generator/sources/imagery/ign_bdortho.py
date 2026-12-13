@@ -17,6 +17,9 @@ from ...core.registry import USER_AGENT, MapLayer, SourceInfo, register
 WMS_URL = "https://data.geopf.fr/wms-r/wms"
 LAYER = "ORTHOIMAGERY.ORTHOPHOTOS"
 CRS = "EPSG:2154"
+# The read timeout of each try (s): the Géoplateforme sometimes never answers one request while the same one asked
+# again comes at once, and a 2048 px JPEG begins in 2-6 s: two quick tries, then longer (a busy server renders slowly)
+WMS_READS = (20, 20, 60, 120)
 NATIVE_RES = 0.2  # m; finer requests are upsampled by the service
 MAX_PX = 4096  # pixels per request side
 # Metropolitan France + Corsica (WGS84), as for the LiDAR HD terrain
@@ -82,17 +85,20 @@ class IgnBdOrtho:
             "FORMAT": "image/jpeg",
         }
         r, err = None, None
-        for attempt in range(4):
+        for attempt, read in enumerate(WMS_READS):
             try:
-                r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
-            except (requests.Timeout, requests.ConnectionError) as e:  # the service is slow at times: try again
+                r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=(10, read))
+            except requests.Timeout as e:  # no answer: asked again at once (WMS_READS)
+                r, err = None, e
+                continue
+            except requests.ConnectionError as e:  # dropped: a moment, then again
                 r, err = None, e
             else:
                 if r.ok and r.headers.get("content-type", "").startswith("image/"):
                     return r.content
             time.sleep(2 * (attempt + 1))
         if r is None:
-            raise RuntimeError(f"WMS request failed after 4 tries: {err!r}")
+            raise RuntimeError(f"WMS request failed after {len(WMS_READS)} tries: {err!r}")
         raise RuntimeError(f"WMS request failed ({r.status_code}): {r.text[:300]}")
 
 
