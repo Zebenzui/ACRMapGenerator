@@ -45,7 +45,8 @@ them into the game in seven steps:
 
 For what the app makes, see [What ACRMG makes](docs/glossary.md#what-acrmg-makes).<br/>
 For each step in detail, see [the app on the wiki](https://github.com/icq4ever/ACRMapGenerator/wiki/App).<br/>
-For an example, open the example project `la_fauge` (three stages in France) from the app's `examples` folder.
+For an example, unzip `la_fauge.zip` (four stages in France) from the app's `examples` folder into your projects
+folder, then open `la_fauge.acrmg` in it.
 
 ## Where it works
 

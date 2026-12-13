@@ -105,6 +105,8 @@ src/acr_map_generator/
                    web/ is plain HTML/CSS/JS with Leaflet and three.js vendored in web/vendor/ (no build step);
                    its scripts share one global scope, loaded in index.html's order (app.js lists them);
                    files.py serves a Stage IR's files to the page's 3D view (127.0.0.1, registered folders only)
+                   and the map's national aerial tiles through tile_cache.py (on disk in the app data folder's
+                   tiles/, asked again after 90 days, 2 GB at most: the oldest go first)
   preview.py       hillshade preview PNG
   codriver.py      the game's co-driver voice for the app's 3D drive: found in the user's own install, extracted by
                    tools/codriver-voice into codriver/voiceNN/ in the app data folder (nothing of the game in the repo)
@@ -139,7 +141,8 @@ To add a provider:
      fetched finer than it is. A national provider may also declare backgrounds for the app's map
      (`SourceInfo.map_layers`, `registry.MapLayer`: name, web map tile URL and its `scheme`, attribution); they are
      listed while the map's centre is inside its border. The one with `sharpest` set is what B shows there, lies
-     over Sentinel-2 in "Aerial / satellite", and where it has a tile the app makes no Sentinel-2 tile. Imagery
+     over Sentinel-2 in "Aerial / satellite", and where it has a tile the app makes no Sentinel-2 tile. The map asks
+     the app for its tiles, not the server: each is fetched once and kept (`gui/tile_cache.py`). Imagery
      served as web map tiles needs no module: a row in `sources/imagery/aerials.py` (see
      [data-sources.md](data-sources.md#aerial-imagery)).
 2. Call `register(...)` at module level and import the module in `sources/<kind>/__init__.py`.

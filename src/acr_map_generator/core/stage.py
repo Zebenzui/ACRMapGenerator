@@ -1472,7 +1472,7 @@ def caches_moved_notice(moved: list[str]) -> str:
     old = " and ".join(f"{m}/" for m in moved)
     return (
         f"This project's downloaded data ({old}) moved into its _cache/ folder, where ACR Map Generator keeps it from "
-        "0.7.3 on: nothing is downloaded again. An app older than 0.7.3 opening this project would not find it and "
+        "0.8.0 on: nothing is downloaded again. An app older than 0.8.0 opening this project would not find it and "
         "would download it again."
     )
 

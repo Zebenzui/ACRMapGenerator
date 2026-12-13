@@ -83,7 +83,7 @@ The tile folders keep what was fetched around an earlier line too (shown on the 
 Outside the projects, the app data folder (`%LOCALAPPDATA%\ACRMapGenerator` on Windows) has the settings, the
 co-driver's voices (`codriver/`) and the app's own cache.
 
-A project made with an app before 0.7.3 had `_lidar/` and `_draw/` beside its stages: they move into `_cache/` when
+A project made with an app before 0.8.0 had `_lidar/` and `_draw/` beside its stages: they move into `_cache/` when
 the project opens in the app, which says so once (a build or a fetch from the command line moves each as it first
 uses it): a rename, instant whatever the size, with their download records. An older app
 opening the project afterwards finds neither and downloads again.

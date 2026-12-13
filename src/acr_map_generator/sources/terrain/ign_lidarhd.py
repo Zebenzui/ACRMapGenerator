@@ -22,6 +22,11 @@ from ...core.registry import USER_AGENT, SourceInfo, register
 WMS_URL = "https://data.geopf.fr/wms-r/wms"
 LAYER = "IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"
 TILE_PX = 2000  # pixels per request side
+# The Géoplateforme sometimes never answers a request (about 1 in 10 at times) while the same one asked again comes
+# at once: a request with no byte for this long is asked again straight away, not after 120 s.
+# The read timeout of each try (s): a 2000 px GeoTIFF begins in 3-5 s, so two quick tries; then longer, as a busy
+# server may take that long to render one (a stall and a slow render look the same).
+WMS_READS = (20, 20, 60, 120)
 NODATA = -99999.0
 CRS = "EPSG:2154"
 # Rough envelope of metropolitan France + Corsica (WGS84). Actual LiDAR HD coverage is checked
@@ -43,10 +48,13 @@ def _get_tile(minx: float, miny: float, maxx: float, maxy: float, w: int, h: int
         "FORMAT": "image/geotiff",
     }
     r, err = None, None
-    for attempt in range(4):
+    for attempt, read in enumerate(WMS_READS):
         try:
-            r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
-        except (requests.Timeout, requests.ConnectionError) as e:  # the service is slow at times: try again
+            r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=(10, read))
+        except requests.Timeout as e:  # no answer: asked again at once (WMS_READS)
+            r, err = None, e
+            continue
+        except requests.ConnectionError as e:  # dropped: a moment, then again
             r, err = None, e
         else:
             if r.ok and r.headers.get("content-type", "").startswith("image/"):
@@ -54,7 +62,7 @@ def _get_tile(minx: float, miny: float, maxx: float, maxy: float, w: int, h: int
                     return src.read(1).astype(np.float32)
         time.sleep(2 * (attempt + 1))
     if r is None:
-        raise RuntimeError(f"WMS request failed after 4 tries: {err!r}")
+        raise RuntimeError(f"WMS request failed after {len(WMS_READS)} tries: {err!r}")
     raise RuntimeError(f"WMS request failed ({r.status_code}): {r.text[:300]}")
 
 

@@ -31,7 +31,7 @@ Values ACR shows in the menu are measured at build time from the LiDAR road, not
 
 ## Example: route file to stage file
 
-The route file [`examples/la_fauge/la_fauge.kml`](../examples/la_fauge/la_fauge.kml) has one folder per stage: its name
+The route file [`tests/fixtures/la_fauge/la_fauge.kml`](../tests/fixtures/la_fauge/la_fauge.kml) has one folder per stage: its name
 is the stage code and its description the place (the menu name), the line in it is just `route`, the placemarks need no stage code, and a `sideRoads` folder holds the
 side roads (shortened):
 
@@ -79,7 +79,7 @@ edge_posts = true                  # the builder's white posts along both road e
                                    # (not real posts); default: none
 ```
 
-and the first stage, `ss1/ss1.toml` (as in [`examples/la_fauge/ss1/ss1.toml`](../examples/la_fauge/ss1/ss1.toml);
+and the first stage, `ss1/ss1.toml` (as in [`tests/fixtures/la_fauge/ss1/ss1.toml`](../tests/fixtures/la_fauge/ss1/ss1.toml);
 shortened, comments mark who filled in what):
 
 ```toml
@@ -88,8 +88,8 @@ version = 1
 notes = ""                         # by hand
 
 [stage]
-name = "Maurines"                  # import: the folder's description (folder "SS1"), or the name after the code ("SS1 Maurines")
-title = "SS1 Maurines"             # import: code and place
+name = "Maurines"                  # import: the folder's description (folder "SS1"), or the name after the code ("SS1 Maurines"); the place, on every Save
+title = "SS1 Maurines"             # import: code and place; both follow the place on every Save
 
 [event]
 code = "SS1"                       # import: first word of the folder name
@@ -664,5 +664,5 @@ Files with `schema = "acr-map-generator/stage"` are refused with a pointer to th
 | `route.length_km` (reference length) | `route.length_km` = published timed length |
 | `[reference]` (e.g. `rally_maps`) | removed; use `notes`, `[event]` and `[[links]]` |
 
-The Corsica example ([`examples/corsica/ss8/ss8.toml`](../examples/corsica/ss8/ss8.toml)) was converted this way. Its
-line ([`ss8.route.geojson`](../examples/corsica/ss8/ss8.route.geojson)) is the centre line its waypoints built.
+The first stage built and driven in the game, Tour de Corse 1998 SS8, was converted this way: its line is the centre
+line its waypoints built.
