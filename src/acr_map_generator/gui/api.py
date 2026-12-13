@@ -89,6 +89,24 @@ def _app_info() -> dict:
 REPOSITORY = "https://github.com/icq4ever/ACRMapGenerator"
 
 
+def _open_path(path: Path, folder: bool = False) -> dict:
+    """A file the app wrote opened with the system's app for it, or with folder its folder shown (the file selected
+    on Windows)."""
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        if folder:
+            # one command line, the path in quotes after the comma: explorer does not read "/select,<path>" quoted
+            # as a whole (what a list argument with a space in it becomes), and opens Documents instead
+            subprocess.Popen(f'explorer /select,"{path}"')
+        else:
+            os.startfile(path)  # noqa: S606 - a file the app wrote, opened by the user's choice
+    else:
+        subprocess.Popen(["xdg-open", str(path.parent if folder else path)])
+    return {"path": str(path)}
+
+
 class Api:
     def __init__(self, initial_file: str | None = None):
         self._window = None  # set by app.py; underscore: not exposed to the page
@@ -218,11 +236,26 @@ class Api:
 
         return self.open_file(str(new_project(name, country)))
 
+    def check_update(self) -> dict | None:
+        """A newer release than the app, as the app starts (core/update.py): {current, latest, url, name}, or None."""
+        from ..core import update
+
+        return update.check()
+
+    @_safe
+    def set_check_updates(self, on: bool) -> dict:
+        """Settings: ask GitHub for a newer release when the app starts, or not."""
+        from ..core import update
+
+        update.set_enabled(bool(on))
+        return self.settings()
+
     def settings(self) -> dict:
-        from ..core import paths
+        from ..core import paths, update
         from ..core import stage as stage_mod
 
         return {
+            "check_updates": update.enabled(),
             "work_dir": str(stage_mod.PROJECTS_DIR.parent),
             "default_work_dir": str(paths.default_work_dir()),
             "projects_dir": str(stage_mod.PROJECTS_DIR),
@@ -409,6 +442,7 @@ class Api:
         project = stage_mod.project_dir(s.location["id"])
         return {
             "warnings": stage_mod.project_warnings(project) if stage_mod.is_project(project) else [],
+            "notice": stage_mod.caches_moved_notice(s.caches_moved) if s.caches_moved else None,
             "project": str(project) if stage_mod.is_project(project) else None,
             "file": str(s.trace_file),
             "name": s.trace_file.name,
@@ -419,6 +453,8 @@ class Api:
             "location_edited": s.location_edited,
             "description": s.location_description,
             "author": s.author,
+            "licence": stage_mod.read_project_licence(project) if stage_mod.is_project(project) else "",
+            "licences": list(stage_mod.LICENCES),
             "weather": weather.info(self._weather_location()),
             "stages": [
                 {
@@ -531,6 +567,21 @@ class Api:
     def set_roadside_runs(self, key: str, runs: list | None) -> dict:
         """The stage's roadside runs as moved, added or removed on the map, into its Terrain draft (the stage file on Save)."""
         return self._session.set_roadside_runs(key, runs)
+
+    @_safe
+    def rally_view(self, key: str) -> dict:
+        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view)."""
+        return self._session.rally_view(key)
+
+    @_safe
+    def set_rally(self, key: str, change: dict) -> dict:
+        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft."""
+        return self._session.set_rally(key, change)
+
+    @_safe
+    def place_rally(self, key: str, kinds: list, change: dict | None = None) -> dict:
+        """Some kinds of the rally day placed by the rules again, the others as they are on the map."""
+        return self._session.place_rally(key, kinds, change)
 
     @_safe
     def scenery(self, key: str) -> dict:
@@ -651,6 +702,20 @@ class Api:
         return {"file": self._file_info()}
 
     @_safe
+    def set_licence(self, licence: str) -> dict:
+        """The licence of the project's stage design ("" for none; core.stage.LICENCES), written into its project file
+        at once, as the weather: each stage's CREDITS.md names it (written by Build and Install)."""
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        if not stage_mod.is_project(project):
+            raise RuntimeError("save the project first (Ctrl+S): the licence is kept in its project file")
+        stage_mod.set_project_licence(project, licence)
+        return {"file": self._file_info()}
+
+    @_safe
     def set_edge_posts(self, on: bool) -> dict:
         """The builder's white posts along both road edges (a check of the road's width) on or off for the project's
         stages, kept in its project file's [install] at once; installed stages are out of date until installed again.
@@ -710,10 +775,9 @@ class Api:
         return {"path": str(out), "stages": len(s.stages)}
 
     @_safe
-    def pack_project(self, author: bool = True) -> dict | None:
+    def pack_project(self) -> dict | None:
         """The project as saved, as one zip where the user chooses: its files without the downloads and the builds
-        (core/pack.py), to send to someone (a bug report, a stage to build elsewhere). `author` False leaves out
-        the name, email and website of who made it."""
+        (core/pack.py), to send to someone (a bug report, a stage to build elsewhere), who made it with it."""
         import webview
 
         from ..core import stage as stage_mod
@@ -732,7 +796,7 @@ class Api:
         path = chosen if isinstance(chosen, str) else chosen[0]
         if not path.lower().endswith(".zip"):
             path += ".zip"
-        return s.pack(path, author=author)
+        return s.pack(path)
 
     @_safe
     def preview(self, key: str, opts: dict | None = None) -> dict:
@@ -901,13 +965,14 @@ class Api:
 
     @_safe
     def install_states(self) -> dict:
-        """What the builder needs (each ok or not) and per stage of the open file whether it is installed in the game
-        (install.stage_states)."""
+        """What the builder needs (each ok or not), the stages installed whose Stage IR is gone (install.lost_stages)
+        and per stage of the open file whether it is installed in the game (install.stage_states)."""
         from .. import install
 
         out: dict = {
             "requirements": install.requirements(),
             "job": self._install.snapshot() if self._install else None,
+            "lost": install.lost_stages(),
         }
         if self._session:
             loc = self._weather_location()
@@ -921,6 +986,31 @@ class Api:
 
         out["road_looks"], out["road_auto"] = ROAD_LOOKS, ROAD_AUTO  # Road look's choices per surface
         return out
+
+    @_safe
+    def open_credits(self, acr: str, folder: bool = False) -> dict:
+        """An installed stage's CREDITS.md in ~mods (install.folders.credits_file): opened with the system's app for
+        it, or with folder its folder shown, the file selected."""
+        from ..install import folders
+
+        game = folders.game_dir()
+        path = folders.credits_file(str(acr), folders.mods_dir(game)) if game else None
+        if path is None or not path.is_file():
+            return {"error": "no CREDITS.md for this stage: install it again to write one"}
+        return _open_path(path, folder)
+
+    @_safe
+    def open_ir_credits(self, stage_id: str, variant: str = "", folder: bool = False) -> dict:
+        """The CREDITS.md in a stage's Stage IR (written by Build): opened, or its folder shown, as open_credits."""
+        from ..builds.view_cache import ir_paths
+
+        paths = [p.parent / "CREDITS.md" for p in ir_paths(load_stage(stage_id))]
+        path = next((p for p in paths if p.parent.name == variant and p.is_file()), None) or next(
+            (p for p in paths if p.is_file()), None
+        )
+        if path is None:
+            return {"error": "no CREDITS.md in this stage's Stage IR: Build writes it (6 · Build, Update)"}
+        return _open_path(path, folder)
 
     @_safe
     def set_road_look(self, key: str, kind: str, look: str) -> dict:
@@ -982,6 +1072,20 @@ class Api:
         s = self._session
         ids = [install.acr_id(s.location["id"], s.stage(k).stage_id) for k in keys]
         self._install = install.uninstall_job(ids, log=s.log.append).start()
+        return self._install.snapshot()
+
+    @_safe
+    def uninstall_lost(self, ids: list) -> dict:
+        """Take these stages (ACR ids) out of the game: ones whose Stage IR is gone (install.lost_stages), so in no
+        project that uninstall could take them from. All of them together: each one left stops the install."""
+        from .. import install
+
+        self._busy()
+        lost = {s["id"] for s in install.lost_stages()}
+        other = [i for i in ids if i not in lost]
+        if other or not ids:
+            raise RuntimeError(f"not a stage whose Stage IR is gone: {', '.join(other) or 'none given'}")
+        self._install = install.uninstall_job(ids, log=self._log()).start()
         return self._install.snapshot()
 
     @_safe

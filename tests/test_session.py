@@ -847,6 +847,23 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
     assert "runs" not in _saved(res)["roadside"]
 
 
+def test_the_rally_day_edited_from_the_app(tmp_path, monkeypatch):
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    res = s.write("SS1 Test")
+    v = s.rally_view("SS1 Test")
+    assert (v["built"], v["placed"], v["objects"]) == (False, False, [])  # no centre line before Fetch
+    lon, lat = _lonlat(300)
+    bale = {"kind": "bale_left", "at": [round(lon, 7), round(lat, 7)], "heading": 90.0}
+    v = s.set_rally("SS1 Test", {"objects": [bale | {"layer": None}], "max_spectators": 40})
+    assert v["placed"] and v["objects"][0]["kind"] == "bale_left" and v["config"]["max_spectators"] == 40
+    s.write("SS1 Test")  # the stage file written again from the route: they stay
+    assert _saved(res)["rally"] == {"max_spectators": 40, "objects": [bale]}
+    s.set_rally("SS1 Test", {"objects": None, "max_spectators": None})
+    assert "rally" not in _saved(res)
+
+
 def test_auto_place_keeps_the_other_kinds_runs(tmp_path, monkeypatch):
     """Auto-place (Generate) replaces the runs of the kinds ticked; a kind not ticked keeps its runs (put by hand)."""
     from acr_map_generator.export import roadside as rs_mod
