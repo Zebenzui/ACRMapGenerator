@@ -23,9 +23,7 @@ class Area:
     resolution: float  # DTM cell size in metres
     # Explicit provider per data kind, e.g. {"terrain": "ign_lidarhd"}. Missing kinds are auto-selected.
     sources: dict[str, str] = field(default_factory=dict)
-    # Provider-specific, stage-local settings validated by core.stage. Most providers ignore this.
-    provider_options: dict[str, dict] = field(default_factory=dict)
-    # Where its downloads and results go: a stage's build folder (<project>/<stage>/build/), the project's _draw/.
+    # Where its downloads and results go: a stage's build folder (<project>/<stage>/build/), the project's _cache/draw/.
     # None: an area that is no stage (a view): the app cache.
     root: Path | None = field(default=None, compare=False, repr=False)
 

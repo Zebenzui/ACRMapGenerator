@@ -43,7 +43,7 @@ jobs:
       - name: Licences next to the programs
         shell: bash
         run: |
-          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md README.md dist/ACRMapGenerator/
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md TERMS.md README.md dist/ACRMapGenerator/
           packaging/licence.sh "$VERSION" dist/ACRMapGenerator/LICENSE.txt
 
       - name: Try the package (the command line on the example; no download)
