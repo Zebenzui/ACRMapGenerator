@@ -2,8 +2,9 @@
 
 Left out: the project's own folders whose name starts with "_" (_cache/: lidar/ the point cloud, draw/ the roads fetched
 for drawing), each stage's build/ and stage_ir/, the record of those downloads (.manifest.json), links to other
-folders, pacenote edits not saved (*.~draft.json: the zip is the project as saved) and backups (a name with ".bak",
-made by hand: an old KML may hold its author). Everything else goes in as it is on disk: the project file, the
+folders, pacenote edits not saved (*.~draft.json: the zip is the project as saved), the named pacenote versions an
+earlier app kept (<stage>.pacenotes.<name>.json: the app no longer reads them) and backups (a name with ".bak", made
+by hand: an old KML may hold its author). Everything else goes in as it is on disk: the project file, the
 stages' files (route, pacenotes, art).
 Unzipped into the projects folder, it opens as it was; Fetch and Build get the data again.
 
@@ -23,10 +24,17 @@ from .stage import BUILD_DIR, IR_DIR, is_project
 _STAGE_SKIP = {BUILD_DIR, IR_DIR}
 
 
+def _old_pacenote_version(name: str) -> bool:
+    """<stage>.pacenotes.<name>.json (a named version an earlier app kept, or the draft ~draft): not
+    <stage>.pacenotes.json, the edits in use."""
+    stem, sep, rest = name.partition(".pacenotes.")
+    return bool(stem and sep and rest.endswith(".json") and rest != "json")
+
+
 def _left_out(rel: Path, is_dir: bool) -> bool:
     """True for what the zip leaves out (the module's docstring); `rel` is from the project folder."""
     parts = rel.parts
-    if not is_dir and (".bak" in rel.name or rel.name.endswith(".~draft.json")):
+    if not is_dir and (".bak" in rel.name or _old_pacenote_version(rel.name)):
         return True
     if len(parts) == 1:
         return parts[0] == MANIFEST or (is_dir and parts[0].startswith("_"))

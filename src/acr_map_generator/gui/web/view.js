@@ -68,7 +68,7 @@ const PROP_SETS = [
   { id: "chicane", name: "Chicane", how: "point", kinds: ["bale_left", "bale_right", "chevron_left", "chevron_right", "cone", "hay_bale"] },
   {
     id: "rally-day",
-    name: "Rally day",
+    name: "Rally items",
     how: "point",
     kinds: ["no_public", "plastic_barrier", "spectator", "ambulance", "intervention_car", "service_car", "radio_point", "radio_warning", "medical_point",
       "medical_warning", "start", "time_control", "zone_end", "finish_warning", "finish", "stop_3", "stop_2", "stop_1", "stop"],

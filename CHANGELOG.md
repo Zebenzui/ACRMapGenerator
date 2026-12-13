@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Rally items on the Pacenotes map** (4 · Pacenotes, legend, rally items): the signs, tape, barriers, vehicles,
+  marshals and spectators placed in Props show along the stage, as in Props but only to look at (their name on
+  hover; they are changed in Props). Their own switch in the legend, on unless turned off; the guardrails' switch is
+  now "along the road" (was "props"), as Props calls them. In Props, the Rally day heading and tool are now Rally
+  items.
 - **Each stage's credits in a file, CREDITS.md**: the stage and its location, who made it (name, the email only
   when one is given, website), the tool, the licence of the stage's design and the open data it was built from
   (attribution, licence and link of each), then what to keep when sharing it. Build writes it into the Stage IR;
@@ -56,6 +61,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **A click in the Pacenotes list goes to the call** (4 · Pacenotes): the map moves to it and the list marks it; the
+  call's panel opens with a double click, or a click on the call on the map, as before.
+- **Spell out the calls is in the Pacenotes panel** (4 · Pacenotes), under the stage's counts, no longer at the foot
+  of the map's legend.
+- **Pacenotes have no named versions any more** (4 · Pacenotes): one set of pacenotes per stage, the one Build uses
+  (`<stage>.pacenotes.json`); Save (Ctrl+S) writes the changes into it and Ctrl+Z undoes them. The Versions row
+  (Load, Keep…, Back) is gone: the version a stage's pacenotes came from could hold older ones than those in use,
+  and loading it replaced them. Versions an earlier app kept (`<stage>.pacenotes.<name>.json`) stay on disk but are
+  not read, and Export this project leaves them out; to use one, copy its content into `<stage>.pacenotes.json`.
 - **Export this project always keeps who made it** (#239): the project file's author and the stages' author keys go
   in the zip as they are; the question whether to leave them out is gone, so a design shared keeps its original
   authors.
@@ -80,6 +94,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A slow IGN server no longer stops a build.** When the Géoplateforme (data.geopf.fr) took more than 120 s to
+  answer one tile of the French terrain, canopy or BD ORTHO, or one block of the LiDAR HD point cloud, that step
+  failed at once (`ReadTimeout`). A timeout or a dropped connection is now tried again, up to four times with a
+  longer wait each time, as a server error already was.
 - **Tarmac no longer runs over the ditches and up the banks.** Road found in the LiDAR was anything as bright as the
   tarmac within 7 m of the line, and dry soil and rock often are. Now it must also be level with the road: ground
   steeper than 20 degrees, or well above or below the road there, is none. A lined ditch keeps its lining all the way,

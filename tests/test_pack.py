@@ -26,6 +26,7 @@ def _project(tmp_path):
     (p / "ss1" / "ss1.route.geojson").write_text("{}", encoding="utf-8")
     (p / "ss1" / "ss1.pacenotes.json").write_text("[]", encoding="utf-8")
     (p / "ss1" / "ss1.pacenotes.~draft.json").write_text("[]", encoding="utf-8")
+    (p / "ss1" / "ss1.pacenotes.fast.json").write_text("[]", encoding="utf-8")  # a version an earlier app kept
     (p / "la_test.acrmg.kml.bak-20261204").write_text("<kml/>", encoding="utf-8")
     (p / "logo.png").write_bytes(b"png")
     return p
@@ -48,6 +49,7 @@ def test_the_zip_leaves_out_downloads_and_builds(tmp_path):
         "_cache/",
         "la_test.acrmg.kml.bak-20261204",
         "ss1/build/",
+        "ss1/ss1.pacenotes.fast.json",
         "ss1/ss1.pacenotes.~draft.json",
         "ss1/stage_ir/",
     ]

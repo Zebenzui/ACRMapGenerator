@@ -42,12 +42,19 @@ def _get_tile(minx: float, miny: float, maxx: float, maxy: float, w: int, h: int
         "HEIGHT": h,
         "FORMAT": "image/geotiff",
     }
+    r, err = None, None
     for attempt in range(4):
-        r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
-        if r.ok and r.headers.get("content-type", "").startswith("image/"):
-            with rasterio.open(BytesIO(r.content)) as src:
-                return src.read(1).astype(np.float32)
+        try:
+            r = requests.get(WMS_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
+        except (requests.Timeout, requests.ConnectionError) as e:  # the service is slow at times: try again
+            r, err = None, e
+        else:
+            if r.ok and r.headers.get("content-type", "").startswith("image/"):
+                with rasterio.open(BytesIO(r.content)) as src:
+                    return src.read(1).astype(np.float32)
         time.sleep(2 * (attempt + 1))
+    if r is None:
+        raise RuntimeError(f"WMS request failed after 4 tries: {err!r}")
     raise RuntimeError(f"WMS request failed ({r.status_code}): {r.text[:300]}")
 
 

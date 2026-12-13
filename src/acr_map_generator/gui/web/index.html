@@ -159,7 +159,7 @@
         </div>
         <p class="muted small hint" title="What is on the map is what the build makes. The map's tools put one by hand (Terrain's Roadside, Props' sets; click where it starts, on its side of the road, then where it ends). Drag an end along the road to move it, right-click one to remove it, click a ditch to set its depth and lining, Ctrl+Z undoes. Save (Ctrl+S) keeps the changes, with the rest of the project.">What is on the map is built. Add one with the map's tools; drag an end to move it, right-click to remove it.</p>
         <div data-part="props" id="rally-box">
-          <h4 class="terrain-sub">Rally day</h4>
+          <h4 class="terrain-sub">Rally items</h4>
           <div class="row tight" title="Signs, tape, barriers, vehicles and spectators along the stage, placed by the rules of the safety guides ([rally] in the stage file). Off: none of it is built">
             <label><input type="checkbox" id="rally-on"> Signs, tape and spectators</label>
           </div>
@@ -173,7 +173,7 @@
             <div class="row tight" title="A prototype: the game's own marshals (Hafren South's) at the start and at the stop zone, moved to this road by the builder: the one who calls the car to the line, the one who stops it after the finish, and those around them. Put in at the install ([rally] marshals in the stage file): a change needs installing again, not building">
               <label><input type="checkbox" id="rally-marshals"> Marshals at the start and the stop (prototype)</label>
             </div>
-            <p class="muted small hint" title="The map's Chicane tool puts bales with chevrons, boards and cones anywhere, on the road too; Rally lines has the tape: click its points, the last one again (or Enter) finishes; Rally day the rest. Drag one to move it; click it to turn it, change which way its chevrons point or add one more; right-click (or Delete) removes it. Ctrl+Z undoes, Save (Ctrl+S) keeps.">Add with the map's tools; drag to move, click to turn, right-click to remove.</p>
+            <p class="muted small hint" title="The map's Chicane tool puts bales with chevrons, boards and cones anywhere, on the road too; Rally lines has the tape: click its points, the last one again (or Enter) finishes; Rally items the rest. Drag one to move it; click it to turn it, change which way its chevrons point or add one more; right-click (or Delete) removes it. Ctrl+Z undoes, Save (Ctrl+S) keeps.">Add with the map's tools; drag to move, click to turn, right-click to remove.</p>
           </div>
         </div>
         <details id="terrain-advanced">
@@ -294,14 +294,8 @@
     <section id="notes-box" hidden>
       <h3 id="notes-title">Pacenotes</h3>
       <div id="notes-meta"></div>
-      <h4 class="terrain-sub" title="Named versions of these pacenotes, kept beside the stage file: copies to go back to. Saving the changes is the project's Save (Ctrl+S)">Versions</h4>
-      <div id="notes-versions" class="row tight">
-        <select id="notes-version"><option value="">versions…</option></select>
-        <button id="notes-load" title="Use this version's pacenotes (the ones shown are replaced; Ctrl+Z brings them back)">Load</button>
-        <button id="notes-save-as" title="Keep as version: the pacenotes as they are under a name, a version to go back to (they are saved with it)">Keep…</button>
-        <button id="notes-revert" title="Back to version: the pacenotes as in the version they come from">Back</button>
-      </div>
       <div id="notes-based" class="muted"></div>
+      <label class="small" title="The calls in words, as the co-driver says them. Off: the pacenote notation (→ into, + and, ⁺ ⁻ plus / minus, ! caution, ᴸᵍ long, &gt; tightens, &lt; opens, @ places, / over); the wiki's Pacenotes page explains it"><input type="checkbox" id="notes-spell"> Spell out the calls (for newcomers)</label>
       <ol id="notes-list" class="list notes"></ol>
     </section>
     <section id="build-box" hidden>

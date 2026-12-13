@@ -112,18 +112,23 @@ class Reader:
         headers = {"User-Agent": USER_AGENT}
         if rng:
             headers["Range"] = f"bytes={rng[0]}-{rng[1] - 1}"
+        r, err = None, None
         for attempt in range(4):
             with self._lock:
                 wait = self.gap - (time.time() - self._last)
                 if wait > 0:
                     time.sleep(wait)
-                r = requests.get(url, params=params, headers=headers, timeout=120)
+                try:
+                    r = requests.get(url, params=params, headers=headers, timeout=120)
+                except (requests.Timeout, requests.ConnectionError) as e:
+                    r, err = None, e
                 self._last = time.time()
-            if r.status_code in (200, 206):
+            if r is not None and r.status_code in (200, 206):
                 break
-            time.sleep(5 * (attempt + 1))  # 429 or a server hiccup: back off
+            time.sleep(5 * (attempt + 1))  # 429, a timeout or a server hiccup: back off
         else:
-            raise RuntimeError(f"point cloud request failed ({r.status_code}): {url}")
+            status = r.status_code if r is not None else repr(err)
+            raise RuntimeError(f"point cloud request failed ({status}): {url}")
         if store:
             _put(f, r.content)
         return r.content
