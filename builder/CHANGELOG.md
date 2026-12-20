@@ -9,6 +9,184 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Menu (fork extension, `MenuDifficulty.cs`): an IR stage's own difficulty. `gen-ir-spec.ps1` passes the Stage IR's
+  `difficulty.level` (1-10) as the variant's `DifficultyLevel`, instead of Hafren South's 7; a new location's
+  `DifficultyLevelData` is the mean of its stages' rounded half up, in its Easy / Medium / Hard band, instead of the
+  surface template's. Round-trip self-checks against the templates' own values; `verify` checks the levels, the
+  location's value and band, and the bands against the game's `DT_TracksDifficultiesRanges`.
+
+### Changed
+
+- Menu (fork extension): the generated location logo is a new rally-plate banner: a charcoal plate with a gold rim, a
+  map with a faint tulip arrow and a gold ACRMG band (`assets/rally-plate/banner-round.png`). "RALLY" and the location
+  name are drawn over it in white Barlow Bold with a soft shadow, and it is scaled into the 485x218 logo
+  (`scripts/menu-location-logos.ps1`, `tools/launcher/Logos.cs`). It replaces the coloured plate with stripes.
+  - A name wider than its slot is squeezed horizontally and keeps its size. Below 80% of its width the build warns and
+    suggests an own `logo.png`.
+  - `logo_colors` / `-LogoColors` only turn the generated logo on: the colours are no longer used.
+  - Barlow (SIL OFL 1.1) is in `assets/rally-plate/` with `OFL.txt`. The launcher embeds it, and the release zip carries
+    `OFL-Barlow.txt` (#424).
+
+### Added
+
+- Menu (fork extension): a stage's own art and a location's own tile. `gen-ir-spec.ps1` passes `<IR>/menu/art.png` and
+  `<IR>/menu/tile.png` (or `-ArtPng` / `-TilePng`) into the spec's `Menu.ArtPng` and `Location.TilePng`, with where to
+  crop them (`-ArtZoom`, `-ArtX`, `-ArtY`, `-TileZoom`, `-TileX`, `-TileY`). `menu-assets --art-png` crops the backdrop,
+  banner and lobby picture from it, `menu-locations` the tile, each the largest crop of its shape around one centre,
+  made smaller by the zoom (`MenuArt.Placed`). Without them the template's pictures stay (#457).
+- Registry (fork extension): a warning when the specs of one new location differ in its name, description or country,
+  naming the stages; the first spec's is used, as before (#413).
+- `verify` (fork extension): a new location's info box (`HistoryAndTrivia`) is the text of one of its specs (#413).
+- Menu (fork extension): the generated location logo comes in eleven styles, picked by the spec's `Location.LogoStyle`
+  (`gen-ir-spec.ps1 -LogoStyle`, `logo_style` in `stages.toml`): charcoal-gold (the default), green-gold, navy-white,
+  petrol-white, burgundy-gold, maroon-white, charcoal-orange, purple-gold, brown-gold, slate-white and orange-white,
+  one background each in `assets/rally-plate/banner-round-<style>.png`. An unknown style is warned about and gets the
+  default; `gen-ir-spec.ps1` refuses one.
+- Menu (fork extension): an own logo image can be put in the rally plate instead of fitted as it is
+  (`gen-ir-spec.ps1 -LogoFrame`, spec `Location.LogoFrame`; `scripts/location-logo-frame.ps1`, called by
+  `mods/additive/build.ps1`). The image covers the inside of the plate, centred, under the frame of the `LogoStyle`; the
+  ACRMG band is left out with `-LogoNoTag` (`Location.LogoTag` false). `-LogoZoom` (0.1 to 8), `-LogoOffsetX`, `-LogoOffsetY`
+  and `-LogoRotate` (`Location.LogoZoom`, `LogoOffsetX`, `LogoOffsetY`, `LogoRotate`) size, move and turn the image,
+  held so that a larger one still covers the plate and a smaller one stays inside it. Its transparent parts show the style's plate colour (`assets/rally-plate/styles.json`) or
+  `-LogoBackground` (`Location.LogoBackground`, #rrggbb). `-LogoText` (`Location.LogoText`) writes "RALLY" and the
+  location name over it as the generated logo has them, in white with its shadow or in black (`-LogoTextColour`,
+  `Location.LogoTextColour`), moved up or down by `-LogoTextOffsetY` (`Location.LogoTextOffsetY`, pixels of the plate); both logos draw the text with `scripts/rally-plate-text.ps1`. The frames are
+  `assets/rally-plate/frame-<style>.png`, `band-<style>.png` and `frame-mask.png`.
+- Menu (fork extension): `gen-ir-spec.ps1 -NoOwnLogo` writes the generated plate even when the IR has an own logo
+  (`<IR>/menu/logo.png`), for a style picked over it.
+- Cars (fork extension): a new location's rally plates. With the spec's `Location.Plates` (written by `gen-ir-spec.ps1`
+  unless `-NoPlates`) the registry adds a `DT_StickersTrackLogos` row for the location, so the cars carry its banners
+  instead of an empty plate: the wide banner beside the race number on the door (800x240) and the round sticker
+  (800x352). `scripts/rally-plates.ps1` draws them in the location's `LogoStyle`: the round sticker is the location's
+  menu logo at full size (the generated one, or an own `LogoPng` put in the plate with its `Logo*` options or fitted as
+  it is), and the wide one from `assets/rally-plate/banner-wide-<style>.png` (the map and an ACRMG tab in
+  the rim's colour) with "RALLY" and the name left-aligned in white and a border in the rim's colour
+  (`assets/rally-plate/styles.json` `rim`; left out with `-PlateNoBorder`, `Location.PlateBorder` false). `menu-locations`
+  writes them over vanilla Greece's textures into the registry container. The row is keyed by the location's row, which
+  the game looks the plates up by (checked in the game), and `verify` checks it. The wide banner can have an own image
+  instead, apart from the logo (`-PlatePng` with `-PlateOptions`, spec `Location.Plate`): it covers the banner, with
+  the border, tab and text over it (`scripts/plate-wide.ps1`, `assets/rally-plate/wide-tab-<style>.png`) (#424).
+- IR stages (fork extension): `acr_tape`'s optional `class` names the game's tape to stretch between the poles; besides
+  the narrow tape (no `class`, as before), `/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence` is Munster's
+  barbed wire, written as Munster's 695 are: its two ties, its end pole and its length (0.96 times the distance), the rest
+  the blueprint's, so it needs no `material`. An unknown class is an error. Poles may be scaled now (Munster's branches:
+  1 to 1.5): the ties are written in the pole mesh's frame not scaled, as the game's. A `knock_over` template's optional
+  `mass_kg` is its mass in place of the mesh's (`BodyInstance` `bOverrideMass`, `MassInKgOverride`, as Munster's branch
+  poles).
+  `stage-check` reads both back (the tapes' class and length, the props' mass); `stage-selftest --barbed-cell <Munster
+  cell>` writes the game's barbed wire again and expects its bytes (`GameMeshInstances.Tape.cs`,
+  `GameMeshInstances.KnockOver.cs`) (#441).
+- Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
+  place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
+  `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
+  else the template's stays, with a message; so does a start that is not a place (not finite, or past ±90 / ±180). `verify`
+  checks it. DR2-ported stages (`gen-stage-specs.ps1`) have no `Start` and keep the template's (#412).
+
+### Changed
+
+- Registry: the specs are read in ordinal order of their paths, the whole list, not each folder's in the culture's
+  order, so which spec of a location comes first does not depend on the machine (#413).
+
+### Fixed
+
+- Menu (fork extension): a stage of one surface kind kept the clone template's Gravel in each sector's `SurfaceType`, so a
+  Tarmac or Snow stage's sectors showed gravel in the menu. Every stage with a `Location.Surface` (IR stages, and DR2 France,
+  Germany, Spain and Sweden) gets its kind now (`MenuSurfaces.cs`), checked first by a round trip of the game's own sector
+  rows; when they do not encode the same way the sectors stay the template's, with a message. `verify` checks each sector's
+  surface and accepts that fallback (#411).
+- IR stages (fork extension): on the ground levelled for the service park each of the ground's sections took its normals
+  from its own triangles only, so the light broke where two textures meet. They are joined across the sections now.
+  `stage-selftest` covers it.
+- `stage-build` (fork extension): its report was written before the checks and looked the same whether they passed or
+  not. It now has `"checks"`: `{"done": false}` until they are done, then `"done": true` with the number of failures and
+  the `FAIL` lines, written again after them (`StageBuild.cs`). The replay cameras' check names the rule and the cameras
+  off it when it fails: `replay cameras: 1.8 to 5.0 m from the road's edge (needs 1.9 to 60 m: camera 5 at 1.8 m, from
+  620 m)`.
+- IR stages (fork extension): the replay's TV cameras stand beside the stage's road (#2; spec `ReplayCameras`,
+  `gen-ir-spec.ps1 -ReplayCameras`, `ReplayCameras.cs`). They were Hafren's, left where they were: hundreds of metres
+  from the road and below the ground, the last one for all of the road after 5.5 km. Now they stand where the IR's
+  `replay/cameras.json` has them (docs/stage-ir.md), or without that file one about every 150 m, placed as the game's own are, by the
+  ground alone. They follow the car and zoom with it. `stage-selftest` and `stage-check` cover it; one from the file can
+  stand up to 60 m from the road's edge (set by hand in the app).
+- IR stages (fork extension): a tree whose branches reach over the road was drawn as a bare orange post, its trunk's
+  collider (#327). It is now drawn as the tree it is; its trunk still has to stand beside the road. Counted in the
+  report's `trees_game_mesh_over_road`.
+
+### Changed
+
+- IR stages (fork extension): the native ground's classes are mixed into each other instead of parted by lines
+  (`ground_blend` in `config/native-ground.toml`, on; `NativeGround.Blend.cs`, `DropIn.GroundMic.cs`). Fields, meadows, forest
+  floor and banks are drawn in copies of the game's service park ground, up to four textures in one by the vertex
+  colour, over 9 m at a border of the land cover map and 8 degrees of slope at a bank, with patches inside each where the colours are near, and in the
+  repeat, tint, saturation and shine the game's stages draw each texture with (`[ground_look.*]`) instead of the same 1.5 times too bright
+  for all. The road's worn edge follows. Same triangles, no more sections than before; the material costs more to
+  draw. Rock, the verge and linings stay as they were, and `ground_blend = false` gives the ground of before.
+  `stage-selftest` (its materials with `--visuals <config/visuals.toml>`) and `stage-check`, which reads each material back, cover it.
+- IR stages (fork extension): the start's marshals stand upright and on the road's level. The one who starts the car was
+  beside a narrow road, on ground up to 13 cm lower, and so stood in the road to his ankles once he walked onto it; he
+  now always stands at the road's height, 3 m from its centre, and so stops in the middle of it. The others are at most 0.9 m from the edge, nearer where the ground is not level with the road, and lean 2 degrees at most (was 6).
+- IR stages (fork extension): where a road's surface changes, its two looks meet on one ragged, slightly oblique line across
+  it, as on the game's own stages, instead of mixing in round patches over 30 m (`RoadLooks.cs`; `road_look_wander_m` in
+  `config/visuals.toml` in place of `road_look_blend_m` and `road_look_patch_m`). The road's edge keeps its worn strip
+  up to the change.
+
+### Added
+
+- IR stages (fork extension): the native ground can follow a land cover map (#360): fields, meadows, forest floor, scrub,
+  yards and wetland each in their own game texture, where there was one grass for all. The map is in the IR
+  (`render/land_cover`, docs/stage-ir.md), `land_cover` in `config/native-ground.toml` turns it on, and a class of the map without a texture there
+  is drawn as the default. The borders are cut smooth through the triangles (`NativeGround.Cover.cs`). Slopes (dirt, rock) and
+  surface codes with a look of their own win over the map; the verge beside a road with a worn edge takes the map's class.
+  Off by default; without it, or without a map, nothing changes. `stage-selftest` covers it.
+- `stage-check` no longer stops at a stage whose only objects are decor (no largest drawn object).
+- IR stages (fork extension): the road's UVs follow `road_line` of `stage.json` when it has one, a point every metre, instead of
+  the gates 10 m apart (`RoadUv.cs`). In a hairpin the wheel lines turned in one or two sharp corners, up to 108 degrees;
+  they now run round it. A side road has its own plain UVs from the road's edge on, without stray triangles of the road's.
+  Without `road_line` nothing changes.
+- IR stages (fork extension): dirt roads, the styles `gravel_dirt`, `gravel_dirt_stony`, `gravel_dirt_dark` and `gravel_dirt_red`
+  (`RoadSoil.cs`, `[textured.gravel_dirt*]` in `config/visuals.toml`): a copy of Elatia's road material with three of the game's
+  soil textures in its layers, their relief and their tints; the worn edge takes it too. `mods/additive/build.ps1` takes the
+  template from the installed game. `report.json` `road_soil`; `stage-check` reads the materials back, and `stage-selftest` the four styles.
+  A gravel ditch beside one (ACRMapGenerator's `DitchDirt`, `DitchDirtStony`, `DitchDirtDark`, `DitchDirtRed`) is drawn in the soil of
+  the road's sides (`ground_look_DitchDirt*`, `[textured.ditch_dirt*]` for its worn outer edge) instead of Wales' grey gravel.
+- IR stages (fork extension): the dust, the dirt thrown up and the tyre marks of the region the road's gravel is from
+  (`WheelEffects.cs`; `wheel_particles`, `skid_material`, `skid_gravel_row` in `config/visuals.toml`). The host's level is
+  Hafren South, so Greece's light gravel threw up Wales' dark mud (#345). With `gravel_fine` or `gravel_elatia` the level's
+  two actors are set as in Elatia and Loutraki; one set per stage, that of the longer part of its gravel. `stage-check`
+  reads them back and `stage-selftest` covers it. Hafren's gravel, asphalt-only and DR2 stages are not changed.
+- IR stages (fork extension): decor that lies on the road. A template with `on_surface: true` (ACRMapGenerator's loose
+  stones on gravel and along asphalt) is kept on the road where other decor is left out, if it has no collider and stands at most 15 cm
+  high as placed (`OnSurface.cs`); the road checks around it stay on, unlike `on_road`'s. `pebble_cull_m`,
+  `pebble_cull_paths` in `config/visuals.toml` fade those stones out from 80 to 100 m, as the game does.
+- IR stages (fork extension, prototype): the road's edge worn into the ground as on the game's own stages (`RoadEdges.cs`),
+  in place of straight lines between road, verge and ditch. A 1.1 m strip along the edge, 0.7 m of it beyond, side roads'
+  too, is cut out of the road and the ground and drawn in the game's edge materials: asphalt into loose stones
+  (`road_edge` in `config/visuals.toml`, the game's own `...SideInner`), then the stones into the very ground texture
+  beside it (`road_edge_ground`, a copy of that material with its textures, tints and tiling changed:
+  `Dr2Materials.EdgeMic`; only with the native ground). A gravel road's own gravel thins out into that ground instead
+  (`road_edge_blend`, from 0.45 m inside the edge to 0.85 m beyond: the game's gravel roadside copied as a child of the
+  stage's road material, so its gravel has the road's textures and tints:
+  `Dr2Materials.EdgeRoadMic`; native ground only). It is all road on its inner line and all ground on its
+  outer one whatever the ground's texture (`road_edge_blend_mix`; with the values of the game's roadsides a high grass
+  stood at full along the inner line), its gravel as coarse as the road's beside it (`road_edge_blend_line`), and both
+  lines are ragged in the mesh, up to 0.3 m either way with teeth of 10 to 30 cm (`road_edge_ragged_m`, `road_edge_detail_m`,
+  `RoadEdges.Ragged.cs`). That makes a gravel stage some 9 % more triangles and its build about 15 s longer for 7.5 km. The
+  build warns of values that would draw a straight line, and `stage-selftest` refuses one. A gravel ditch's outer edge is worn into
+  the bank the same way (`[textured.ditch_gravel]`): 0.9 m, 0.3 m of it in the ditch, in a copy of the game's edge material. Where it
+  begins and ends its gravel narrows over 5.5 m to a ragged tip on the road's edge, the strip round it too, instead of stopping square
+  across; on a short one over at most 0.4 of its length at either end (`RoadEdges.Ends.cs`; `ditch_end_m`, `ditch_end_share`,
+  `ditch_end_ragged_m`). An end at a side road or at another lining stays, as do concrete ditches'. Only how it is drawn. Beside such an edge the earth ditch, the gravel
+  strip and the verge's gravel are drawn as the ground around them (`road_edge_open_codes`), so no band of another
+  texture follows the road; their surface codes, and how they drive, stay. For Monte Carlo's and both Alsace asphalts, and
+  Greece's and Hafren's gravels. No strip beside concrete ditches, where two looks are mixed, or beside a look without the keys.
+- IR stages (fork extension): gravel looks get the road's second and fourth UVs as the game's road meshes have them
+  (`road_uv1_share`, `road_ideal_line_per_m`; `RoadUv.cs`): the road in the middle half of UV1 and, in UV3, the distance
+  from the driven line, which its material lays the wheel lines and the coarser gravel at the sides by. Elatia's gravel
+  no longer 2.7 times too narrow across.
+- IR stages (fork extension, prototype): the native ground's slope classes (grass, dirt, rock) are parted along smooth lines
+  instead of the triangles' saw-teeth (`NativeGround.Borders.cs`; `smooth_borders`, `slope_smooth`, `min_patch_m2` in
+  `config/native-ground.toml`), small patches going to the class around them, and light passes over the borders between
+  surface codes without a crease.
 - The marshals at the start and at the stop zone (fork extension, prototype; seen in game on Perafort SS1): a spec with `Marshals`
   (`gen-ir-spec.ps1 -Marshals`; `stage-build --marshals-legacy`, `Marshals.cs`, `UnvEdit.cs`) gets Hafren South's own
   14, among them the one who calls the car to the line and the one who stops it after the finish, with their
@@ -131,7 +309,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A road look per stretch (fork extension, IR stages): a Stage IR whose `surface_segments` carry a `style` has each
   stretch's road drawn in it (`RoadLooks.cs`: each road triangle takes the stretch its centroid projects to on the
-  centre line), mixed in round patches where it changes as between kinds. `--visuals-road-styles` (`VisualStyles`)
+  centre line), meeting where it changes as between kinds. `--visuals-road-styles` (`VisualStyles`)
   is then for the stretches without one; an IR without styles is drawn by kind as before.
 - IR stages (fork extension): road triangles within `road_follow_max_m` of the centreline whose road-following UV0 is
   stretched past `[textured] road_planar_over_stretch` (1.5x; the mouths of side roads at junctions, the inside of
@@ -162,6 +340,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The tools run on a CPU without AVX2 and BMI2 (fork extension, #328). The `oodle-data-shared.dll` CUE4Parse downloads does
+  not (0xC000001D). There `acr-ref` and `acr-additive` load retoc's `oo2core_9_win64.dll` instead, or an older
+  library beside either tool (`OodleFile.cs`). Nothing changes on other CPUs.
+- A damaged Oodle library is replaced (fork extension, #292). `acr-ref` and `acr-additive` only looked whether
+  `oodle-data-shared.dll` was there, so one cut short or damaged was loaded at every run, and could crash the tool
+  (0xC000001D). It is now checked by its SHA-256 before it is loaded (`OodleFile.cs`): another file is downloaded
+  again and kept as `.other`; offline it is used as it is, with a warning. A download goes to a file of its own first.
+  The build scripts say what 0xC000001D means and what to do (`mods/common/exit-hint.ps1`).
+- IR stages (fork extension): a short stretch of another surface is drawn as road (#272). The road was drawn from
+  the surface codes under 5 % or more of the centreline, so 340 m of GravelHard on a 7 km tarmac stage (3 %) was
+  drawn as the ground, grass where the road is. The codes an IR's `surface_segments` gives are now road whatever
+  their share (`RoadSurfaces.For`, `Ir.RoadCodes`). DR2 stages build as before.
+- The marshals at the stop (fork extension, prototype): they stand on the road (#233). The group a spec with
+  `Marshals` puts at the stop zone stood beside the road, Hafren's open place carried over; now the one who stops
+  the car stands at the middle of the road, as the start's stands at its line, and the rest spread across it, their
+  place on each side in Hafren compressed into the road, at least 0.8 m from each other (`Marshals.cs`). Without `Marshals` nothing changes.
 - IR stages (fork extension): the ground's, walls' and road's textures no longer stretched into streaks. A
   ProceduralMeshComponent draws its UVs as 16-bit floats, so UVs projected from world positions or measured from the
   start were rounded by up to metres. `UvWrap.cs` (new, one-line hooks in `Visuals.cs`) takes whole repeats off them per
@@ -273,12 +467,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`gen-ir-spec.ps1 -VisualStyles "Gravel=gravel_elatia"`, `stage-build --visuals-road-styles`) puts the road's
   triangles of each listed kind (by their physical material: Tarmac, Gravel, Snow) in a section of their own with that
   style's road material, UVs and vertex colour (`RoadLooks.cs`); the rest keep `VisualStyle`'s. Without it the road
-  is one section as before. Where the surface changes the two looks are mixed in round patches over
-  `road_look_blend_m` (30 m, `[textured]` in `config/visuals.toml`; 0 for a straight cut): the new surface starts as
-  scattered circles about `road_look_patch_m` (2.5 m) apart that grow and merge into it, its last gaps round too. The
-  road triangles there are cut into pieces of `road_look_detail_m` (0.4 m), and a piece a patch's edge crosses is cut
-  along it (marching triangles over a metaball field), so the edges are smooth curves rather than a staircase. Only
-  what is drawn: the car drives on each triangle's own surface.
+  is one section as before. Where the surface
+  changes: see Changed above.
 - Ground drawn with a lining texture of its own by surface code (fork extension, IR stages with a ground bake;
   `GroundLooks.cs`): `ground_look_<code> = "<lining>"` in `[textured]` of `config/visuals.toml` puts the collision
   triangles of that code in a section of their own, "terrain:lining_<lining>", drawn with `ground_<lining>_texture`

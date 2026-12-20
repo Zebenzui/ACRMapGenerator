@@ -22,4 +22,9 @@
   <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the generated location logo (Logos.cs): round banners (one per logo style) and Barlow (SIL OFL 1.1, OFL.txt beside them) -->
+    <EmbeddedResource Include="..\..\assets\rally-plate\banner-round-*.png;..\..\assets\rally-plate\Barlow-Bold.ttf"
+                      LogicalName="rally-plate/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

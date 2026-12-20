@@ -29,6 +29,7 @@ from pathlib import Path
 from .core import manifest, registry
 from .core import rally as rally_mod
 from .core.stage import Stage, ir_dir, load_stage
+from .job import Cancelled
 
 PKG = Path(__file__).resolve().parent
 Event = Callable[[dict], None]
@@ -108,10 +109,21 @@ def _reach(st: Stage):
     return build_reach(st)
 
 
+def _terrain(st: Stage) -> Path:
+    from .process.shafts import fill_shafts
+
+    out = _fetch("terrain")(st)
+    fill_shafts(st, tiles_too=False)  # the corridor's are fetched later
+    return out
+
+
 def _corridor(st: Stage):
     from .process.corridor import fetch_corridor
+    from .process.shafts import fill_shafts
 
-    return fetch_corridor(st)
+    out = fetch_corridor(st)
+    fill_shafts(st)
+    return out
 
 
 def _corridor_params(st: Stage) -> dict:
@@ -262,6 +274,33 @@ def _imagery_params(st: Stage) -> dict:
     return out
 
 
+def _landuse(st: Stage):
+    from .process.landuse import fetch_landuse
+
+    return fetch_landuse(st)
+
+
+def _landuse_params(st: Stage) -> dict:
+    from .process import landuse as lu
+
+    out = {
+        "provider": _provider(st, "landuse"),
+        "params": registry.select("landuse", st.area).params,
+        "band": lu.BAND,
+        "tile": lu.TILE,
+        "square": lu.SQUARE,
+    }
+    if down := lu.failed(st.area):  # the squares its server did not give: once they come, ground_classes runs again
+        out["missing"] = down["missing"]
+    return out
+
+
+def _ground_classes(st: Stage):
+    from .process.ground_classes import build_ground_classes
+
+    return build_ground_classes(st)
+
+
 def _provider(st: Stage, kind: str) -> str | None:
     try:
         return registry.select(kind, st.area).info.id
@@ -329,6 +368,18 @@ def _stage_ir_outputs(st: Stage) -> list[Path | None]:
     return [ir_dir(st, irc.variant_id(v)) / "stage.json" for v in irc.variants] if irc else []
 
 
+def _replay_cameras(st: Stage):
+    from .export.replay_cameras import write_all
+
+    return write_all(st)
+
+
+def _replay_cameras_outputs(st: Stage) -> list[Path | None]:
+    from .export.replay_cameras import FILE
+
+    return [stage.parent / FILE for stage in _stage_ir_outputs(st)]
+
+
 def _stage_params(st: Stage) -> dict:
     """Stage-file content the exports depend on (not the route geometry, which the route step covers), and the road's
     edges drawn by hand (the route file's)."""
@@ -364,9 +415,8 @@ CENTRELINE_CODE = _code(
 )
 
 STEPS: list[Step] = [
-    Step(
-        "terrain", (), _area_params("terrain"), _fetch("terrain"), _layer("terrain"), doc="base DTM for the stage area"
-    ),
+    # no code= for the shafts filled in it: that would download it again, and the corridor step fills them too
+    Step("terrain", (), _area_params("terrain"), _terrain, _layer("terrain"), doc="base DTM for the stage area"),
     Step("roads", (), _area_params("roads"), _fetch("roads"), _layer("roads"), doc="OSM roads for the stage area"),
     Step(
         "route",
@@ -420,6 +470,7 @@ STEPS: list[Step] = [
         _corridor,
         _layer("terrain_fine"),
         source=("terrain_fine", "terrain"),
+        code=("process/shafts.py", "core/tiles.py", "core/raster.py"),
         doc="0.5 m DTM around the route and its side roads",
     ),
     Step(
@@ -461,6 +512,33 @@ STEPS: list[Step] = [
         optional=lambda st: _provider(st, "imagery") is not None,
     ),
     Step(
+        "landuse",
+        ("reach",),
+        _landuse_params,
+        _landuse,
+        _layer("landuse"),
+        source=("landuse", "landuse"),
+        doc="outlines of fields, meadows, forest, yards and wetland around the route (the country's topographic map)",
+        optional=lambda st: _provider(st, "landuse") is not None,
+    ),
+    Step(
+        "ground_classes",
+        ("reach", "landuse", "imagery"),
+        lambda st: {},
+        _ground_classes,
+        _layer("ground_classes"),
+        code=(
+            "process/ground_classes.py",
+            "process/landuse.py",
+            "process/imagery.py",
+            "core/land_cover.py",
+            "sources/landuse/wfs.py",
+            "{landuse}",
+        ),
+        doc="what the ground beside the road is (field, meadow, forest, ...): the outlines, the fields by the photo",
+        optional=lambda st: _provider(st, "landuse") is not None,
+    ),
+    Step(
         "centreline",
         ("terrain", "route", "corridor", "canopy", "pointcloud", "imagery"),
         lambda st: {"edges_from_imagery": st.config.route.edges_from_imagery},
@@ -495,14 +573,21 @@ STEPS: list[Step] = [
         _package,
         _package_outputs,
         code=_code(
-            ("export/package.py", "export/terrain_mesh.py", "export/gltf.py", "export/images.py"), CENTRELINE_CODE
+            (
+                "export/package.py",
+                "export/terrain_mesh.py",
+                "export/road_outline.py",
+                "export/gltf.py",
+                "export/images.py",
+            ),
+            CENTRELINE_CODE,
         ),
         doc="stage package (glb tiles, spline, metadata)",
         optional=lambda st: st.config.export.package is not None,
     ),
     Step(
         "stage_ir",
-        ("terrain", "corridor", "vista", "imagery", "centreline", "surface", "junctions", "scenery"),
+        ("terrain", "corridor", "vista", "imagery", "ground_classes", "centreline", "surface", "junctions", "scenery"),
         lambda st: {
             **_stage_params(st),
             "links": [x.model_dump() for x in st.config.links],
@@ -511,6 +596,7 @@ STEPS: list[Step] = [
             "roadside": st.config.roadside.model_dump(),
             "road_lines": st.config.road_lines.model_dump(),
             "scenery": st.config.scenery.model_dump(),
+            **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
             "rally": st.config.rally.model_dump(exclude=set(rally_mod.INSTALL_ONLY)),  # the marshals: the install's
             # the builder places the game's meshes by reference: the scenery's caps (export/scenery.caps)
             "game_mesh_by_reference": _by_reference(),
@@ -524,10 +610,12 @@ STEPS: list[Step] = [
                 "core/pacenote_words.py",
                 "process/surface.py",
                 "export/roadside.py",
+                "core/planting.py",
                 "core/rally.py",
                 "export/rally.py",
                 "export/rally_objects.py",
                 "export/mesh_ground.py",
+                "export/pebbles.py",
                 "export/ir_objects.py",
                 "export/road_lines.py",
                 "export/scenery.py",
@@ -537,11 +625,14 @@ STEPS: list[Step] = [
                 "core/laz.py",
                 "export/game_assets.py",
                 "export/terrain_mesh.py",
+                "export/road_outline.py",
                 "export/banks.py",
                 "export/gltf.py",
                 "export/vista.py",
                 "export/ground_bake.py",
+                "export/land_cover.py",
                 "export/menu_images.py",
+                "export/difficulty.py",
                 "core/image.py",
                 "export/dds.py",
             ),
@@ -550,10 +641,21 @@ STEPS: list[Step] = [
         doc="Stage IR v2 for the ACR builder",
         optional=lambda st: st.config.export.stage_ir is not None,
     ),
+    Step(
+        "replay_cameras",
+        ("stage_ir",),  # in its folder, which that step makes anew: the two are always of the same stage
+        lambda st: st.config.replay.model_dump(),
+        _replay_cameras,
+        _replay_cameras_outputs,
+        code=("export/replay_cameras.py", "export/mesh_ground.py", "core/replay.py"),
+        doc="the replay's cameras beside the road, where they see the car",
+        optional=lambda st: st.config.export.stage_ir is not None,
+    ),
 ]
 BY_NAME = {s.name: s for s in STEPS}
 # the app's Fetch (Route): the data a stage needs, fetched around its line, and the centre line measured on it (its
-# LiDAR suggestion and the stretches to check, under a second); the build makes the rest (road surface, Stage IR)
+# LiDAR suggestion and the stretches to check, under a second), then the trees and buildings beside it where [scenery]
+# is on (the rally day's rules keep clear of them); the build makes the rest (road surface, Stage IR)
 FETCH_STEPS = (
     "terrain",
     "roads",
@@ -566,7 +668,10 @@ FETCH_STEPS = (
     "pointcloud",
     "vista",
     "imagery",
+    "landuse",
+    "ground_classes",
     "centreline",
+    "scenery",
 )
 
 
@@ -630,6 +735,22 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
+# the landuse step's while its provider's server failed: run again, the squares not there are asked for again. Nothing
+# waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a build runs the
+# step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
+SERVER_FAILED = "{failed} failed at the last Fetch"
+
+
+def _waiting(st: Stage, step: Step) -> str | None:
+    """Why a step is out of date only because its server failed (landuse), else None."""
+    if step.name != "landuse":
+        return None
+    from .process.landuse import failed
+
+    down = failed(st.area)
+    return SERVER_FAILED.format(**down) if down else None
+
+
 def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
     """('ok' | 'stale' | 'missing', reason)."""
     rec = recorded.get(step.name)
@@ -645,6 +766,8 @@ def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
     if rec.get("fingerprint") != fps[step.name]:
         stale_deps = [d for d in step.deps if d in fps and fps[d] != (recorded.get(d) or {}).get("fingerprint")]
         return "stale", f"inputs changed: {', '.join(stale_deps)}" if stale_deps else "parameters or code changed"
+    if why := _waiting(st, step):
+        return "stale", why
     return "ok", ""
 
 
@@ -671,7 +794,8 @@ def _closure(targets: list[str] | None) -> list[str]:
 
 
 def status(stage: Stage | str) -> list[dict]:
-    """Per step: name, state (ok / stale / missing / n/a), reason, built_at, seconds."""
+    """Per step: name, state (ok / stale / missing / n/a), reason, built_at, seconds; "waiting": True where it is out of
+    date only because its server failed, and the stage goes without (landuse)."""
     st = _resolve(stage)
     recorded = manifest.load(st.area).get("steps", {})
     # fingerprints as they would be if every step were rebuilt in order from the recorded state
@@ -692,6 +816,7 @@ def status(stage: Stage | str) -> list[dict]:
                 "doc": step.doc,
                 "built_at": rec.get("built_at"),
                 "seconds": rec.get("seconds"),
+                **({"waiting": True} if reason and reason == _waiting(st, step) else {}),
             }
         )
     return rows
@@ -705,7 +830,8 @@ def build(
     on_event: Event | None = None,
 ) -> list[dict]:
     """Run the out-of-date steps needed for targets (default: all), or exactly the `only` steps (always rerun,
-    their inputs must exist). Stops at the first failure."""
+    their inputs must exist). Stops at the first failure. A step that only waits for its server (status: "waiting") runs
+    where targets name it."""
     st = _resolve(stage)
     emit = on_event or (lambda e: None)
     results = []
@@ -719,7 +845,8 @@ def build(
         recorded = m.get("steps", {})
         fp = _fingerprint(st, step, recorded)
         state, reason = _state(st, step, recorded, {**{k: v.get("fingerprint") for k, v in recorded.items()}, name: fp})
-        if state == "ok" and not force:
+        left = bool(reason) and reason == _waiting(st, step) and name not in (targets or [])
+        if (state == "ok" or left) and not force:
             emit({"step": name, "event": "skip"})
             results.append({"step": name, "status": "skipped"})
             continue
@@ -727,6 +854,8 @@ def build(
         t0 = time.perf_counter()
         try:
             out = step.run(st)
+        except Cancelled:  # the user's, not the step's failure
+            raise
         except Exception as e:  # noqa: BLE001 - report and stop
             emit(
                 {

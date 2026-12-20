@@ -114,6 +114,43 @@ The grid is 0.5 m whatever the provider. Where its own model is coarser (Wales a
 30 m: each terrain provider states it, `SourceInfo.res`) the corridor is that model interpolated, with no finer
 detail, and the step's log says so (`warning: ... is a 30 m model: the corridor at 0.5 m interpolates it`).
 
+### False shafts
+
+A LiDAR terrain model can hold points far under the ground. ICGC's has them in clusters: cells tens to hundreds of
+metres down on a wooded slope, and one cone 10 m across and 130 m deep (SS8). `process/shafts.py` fills them in the
+files once fetched, the base DTM's and the corridor's. A shaft is a hollow narrower than 12 m, closed all round (water
+would stand in it) and at least 1.5 times as deep as it is wide. The foot of a cliff or a gorge is open at an end, and a
+pond or a quarry is wider than deep, so they stay. In a hollow whose lower half is a small part of it, only that half
+is looked at: a shaft in the bottom of a real hollow. The cells, and 1 m round them, take the height of the ground
+beyond, interpolated. Each file is gone through once (`build/terrain/shafts.json` lists them as they were left).
+
+| Stage | Shafts filled | Deepest | Nearest to the road | Time, once |
+|---|---|---|---|---|
+| SS4 | 5 | 11 m | 13 m | 3 s |
+| SS6 | 105 | 28 m | 143 m | 3 s |
+| SS7 | 31 | 34 m | 177 m | 13 s |
+| SS8 | 407 | 761 m | 23 m | 7 s |
+
+## Land cover
+
+Where a country's maps are read (France, Estonia), every 1 m cell within 280 m of the route gets a class: field,
+meadow, forest, scrub, yard, wetland, or none (water, the road, other open land). The outlines are the map's
+(`process/landuse.py`), drawn onto the grid by `process/ground_classes.py`; hedges and rows of trees
+are left out: too narrow for the ground's triangles in the game, they would show here and there only. In France
+several maps lie over each other, woods over the farm parcels ([data-sources.md](data-sources.md#france)).
+
+**A field's state is read from the aerial photo**, as the map only knows that it is a field: the median of its pixels, 5 m
+in from the outline, so one field has one class and a shadow on it does not count. Green, or ripe and harvested; never
+bare soil, which colour does not tell from ripe cereal. A vineyard is told the same way: grass between the rows, or bare earth. It is the state on the day of the photo, and a field the map has
+as one while two crops stand on it gets one class. On Vissi SS1 (Estonia) 51 fields meet the corridor: 14 ripe or
+harvested, 37 green, 5 of them not sure and one too small to tell. `index.json` keeps each field's colour and why.
+
+The app's map shows the classes (Land cover, in Route and Terrain). The build puts them in the Stage IR
+(`export/land_cover.py`) as one grid over the ground mesh, with two changes. Cells within 2 m of the drawn road have no
+class, so that a field does not start at the road's edge. Areas under 30 m², a few triangles, go to what is around
+them. On Vissi SS1 that is 2880 x 4256 cells, 115 KB. With `[native_ground] land_cover` the builder draws each class in
+its own game texture ([stage-format.md](stage-format.md#native_ground-optional-off-unless-enabled)).
+
 ## Terrain mesh
 
 Vertices:
@@ -129,17 +166,27 @@ Vertices:
   4 m to 200 m, 16 m beyond. Stage IR (lighter, see below): 1 m to 15 m, 2 m to 60 m, 4 m to 200 m, 16 m beyond;
   a stage whose terrain would exceed 3 M triangles (a long one) takes 8 m from 60 to 200 m, and its log says so.
 
-The grid is global and tiles are 1024 m (a multiple of every spacing), so neighbouring tiles produce identical
-edge vertices and the mesh is crack-free. Normals of shared edge vertices are summed across tiles, so there are no
-shading seams. Each tile is Delaunay-triangulated, not with qhull's joggle (QJ): in a big tile that left gaps.
+All of it is one Delaunay triangulation, cut into 1024 m tiles afterwards: each triangle is whole in the tile its
+centre is in. So the mesh is crack-free, normals have no seams, and the road's edges, lines and ditches run on over a
+tile's edge (triangulated tile by tile, with vertices along the tiles' edges, they had a notch there). Not with qhull's
+joggle (QJ): in a big mesh that left gaps. The grid's plain squares are two triangles each without it, which halves the
+time and memory.
 Triangles are classified by centroid distance to the centreline: `road_<surface>` (per surface stretch), `verge`,
 `terrain`. Road found as an area takes the verge only where it goes on past its outer side (a side road's mouth, a
 widening), and never a lined ditch nor the 6 m beyond the road's edge behind one, side roads' mouths apart.
+The area is a mask of 0.5 m cells, so its edge would be a sawtooth. The mesh takes a smooth outline instead
+(`export/road_outline.py`): the mask, the route's road with it, averaged over 1.2 m, and the line where that is a half.
+The line is a row of vertices 0.75 m apart, the grid's and the verge's points next to it left out, and it ends on a
+vertex of the route's own edge. Corners come out round; patches and holes under 6 m² are left out.
+Past the line's two ends the rules for the verge and the ditches do not count, and there is no painted line or edge strip: the area alone is the road there.
 
 That area (the surface step) is what the LiDAR's ground intensity shows as bright as the road, joined to it, within 7 m
 of the line. Dry soil and rock can be as bright, so it must be level with the road too: more than 2.5 m from the line,
 no steeper than 20°, and no further above or below the road at the nearest line point than 0.25 m plus 8 cm per metre
-from the line.
+from the line. And fields can be as bright as a gravel road for kilometres: where three quarters of the ground 8 to 16 m
+from the lines, further off than a road reaches, look like the road too (averaged over about 15 m), the intensity is not
+used, and the road is its measured width. On Vissi SS1 (Estonia) that is all of it: the area was 14 m wide where the road
+is 5 m.
 
 SS8 package: 56 tiles, 1.75 M vertices, 3.47 M triangles. Road |mesh − DTM| median 1.5 cm, p95 7 cm.
 
@@ -166,11 +213,20 @@ behind it.
 ## Pacenotes
 
 Corners come from the centreline, smoothed with an 8 m Gaussian first: the LiDAR line's ±0.2 m jitter otherwise reads
-as extra corners. Runs with a radius under 140 m over a ±5 m window that turn at least 20° become corners. Severity
+as extra corners. Runs with a radius under 400 m over a ±5 m window that turn at least 5° become corners (200 m and 12°
+in calls changed by hand before 0.10.0, which stay as they were): on the game's own stages this finds 98 % of the calls,
+90 % of the 6s instead of 22 %. Gentle bends one way and the other, less than 20 m apart, are called as kinks, and the
+gentlest bends flat; the game's authors call these 6 as often as flat. Severity
 comes from sqrt(turn°) / min radius, with cut points calibrated against stock ACR calls; hairpins and squares are
 detected separately. Corners less than 40 m apart are linked into one call, at most 4 per call, and none more than
 150 m past the read point. The builder walks a call's corners along the built road, so a long chain drifts onto the
 wrong bends. A straight of 40 m or more adds a distance call, and calls are read 90 m before the corner.
+
+Crests and jumps come from the road's heights: the grade lost over 15 m either side, and a speed estimated from the
+bends and the surface, give the share of its weight the car would lose there (v² · dg / (15 m · g)). From 0.40 it is a
+crest, from 0.55 "jump, maybe", from 0.65 a jump. On the game's own stages this tells the called crests from the others
+better than the shape alone, but the game's authors call few of them and by feel, so it is a first version to look
+through, not a copy of theirs.
 
 SS8 section, checked by the builder against the built road: the first version (10° minimum, unbounded chains) had
 2 of 145 calls on the wrong bend, both in one 8-corner chain. Now there are 60 calls, 70 corners (at most 2 per call)
@@ -181,4 +237,5 @@ and 37 distances.
 `[route] surface` is the surface at the line start, and each `[[route.surfaces]]` point changes it from there on
 (placed on the centreline at build time). Road triangles are split into `road_<surface>` per stretch
 (`road_TarmacSmooth`, `road_GravelHard`, ...), which map to IR surface codes (`TSD+`, `GD0+`, ...; see
-[stage-ir.md](stage-ir.md)). The verge is `DB0+`, the terrain `GRS+`.
+[stage-ir.md](stage-ir.md)). The verge is `DB0+`, the terrain `GRS+`. The builder draws every surface code the IR's `surface_segments`
+gives as road, however short its stretch.

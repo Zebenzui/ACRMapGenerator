@@ -1,15 +1,17 @@
 "use strict";
 // --- the drawn line: points to drag, faint middle points to drag in a new one, right-click to delete ---
-function toggleLine(on) {
-  const want = on === undefined ? !state.lineEdit : on;
+// points: the route's points instead (P: points.js), the line followed along the roads from one to the next
+function toggleLine(on, points = false) {
+  const want = on === undefined ? !(state.lineEdit && state.linePoints === points) : on;
   if (want && !state.stage) {
-    setStatus("Select a stage first, then edit its line");
+    setStatus(t("route.line.selectFirst"));
     return;
   }
   if (want && state.edit) toggleEdit(false);
   if (want && measure.on) measure.finish();
   if (want && isOn(() => edgeEdit.on)) edgeEdit.toggle(false);
   state.lineEdit = want;
+  state.linePoints = want && points;
   extendFrom = null;
   map.getContainer().classList.toggle("line-editing", want);
   // the stage's line as it was drawn (by surface) is hidden while it is edited, as in Build: only the line edited shows
@@ -18,12 +20,11 @@ function toggleLine(on) {
   drawOverview(); // and its overview line (drawn until it is matched to the roads)
   updateTools();
   drawLineHandles();
-  setStatus(
-    want
-      ? `Editing the line of ${shown(state.stage)}: drag a point to move it, double-click one to round the line through it (light red: a corner, not rounded yet), drag a faint middle point to add one, right-click a point to delete it · to extend it: click its start or end (the larger points), then Shift+click the map (${drawing.follow ? "along the roads" : "straight"}, F; ${fmtM(EXTEND_MAX_M)} at a time) · Ctrl+Z undo · L done`
-      : ""
-  );
+  setStatus(want ? lineHint() : "");
+  if (state.linePoints && drawing.follow) routePoints.roads(state.stage);
 }
+const lineHint = () =>
+  t(state.linePoints ? "route.points.editing" : "route.line.editing", { stage: shown(state.stage), how: t(drawing.follow ? "route.line.alongRoads" : "route.line.straight"), max: fmtM(EXTEND_MAX_M) });
 
 // the line's vertices as Build shows them (build.js): few where it is straight, more in bends; moved ones are joined
 // by a smooth curve, the line between untouched ones stays as it was. Each change is one edit (Ctrl+Z). The vertices
@@ -44,9 +45,11 @@ function curveAt(line, i) {
   return turn <= (1.5 * 8 * KEEP_M) / Math.max(s, 0.5) + Math.PI / 180;
 }
 function drawLineHandles() {
+  if (!drawing.on) pointPins.clear();
   lineLayer.clearLayers();
   const o = state.stage;
   if (!state.lineEdit || !o) return;
+  if (state.linePoints) return routePoints.draw();
   if (lineVerts.label !== o.label || !sameLine(lineVerts.line, o.trace)) {
     const b = o.trace.map((c) => [...c]);
     Object.assign(lineVerts, { label: o.label, base: b, verts: editVertices(b), line: b });
@@ -81,20 +84,20 @@ function drawLineHandles() {
     // or where the line is a curve already (refined before, or straight): curveAt
     const refined = p.touched || !!(verts[i - 1] && verts[i - 1].touched) || !!(verts[i + 1] && verts[i + 1].touched) || curveAt(base, p.i);
     const v = end
-      ? L.marker([p.lat, p.lon], { icon: endIcon(extendFrom === end), draggable: true, zIndexOffset: 2100, title: `the line's ${end}: click to extend it from here (then Shift+click the map) · drag to move · right-click to delete` })
+      ? L.marker([p.lat, p.lon], { icon: endIcon(extendFrom === end), draggable: true, zIndexOffset: 2100, title: t(`route.line.${end}Tip`) })
       : L.marker([p.lat, p.lon], { icon: refined ? vIcon : rawIcon, draggable: true, zIndexOffset: 2000 });
     if (!end) // at once on mouse over, not the browser's slow title
       v.bindTooltip(
         refined
-          ? "smooth here: drag to move · right-click to delete"
-          : "a corner: double-click to round the line here, or drag it onto the road · right-click to delete",
+          ? t("route.line.smoothTip")
+          : t("route.line.cornerTip"),
         { direction: "top", offset: [0, -8], className: "vtx-tip" }
       );
     if (end)
       v.on("click", () => {
         extendFrom = extendFrom === end ? null : end; // a second click lets go of it
         drawLineHandles();
-        setStatus(extendFrom ? `Extending ${shown(o)} from its ${end}: Shift+click the map, within ${fmtM(EXTEND_MAX_M)} · click the point again to stop` : "");
+        setStatus(extendFrom ? t(`route.line.extendFrom_${end}`, { stage: shown(o), max: fmtM(EXTEND_MAX_M) }) : "");
       });
     v.on("drag", (e) => poly.setLatLngs(lineFrom(changed(moveTo(i, e.latlng)))));
     if (!end)
@@ -121,7 +124,7 @@ function drawLineHandles() {
       icon: mIcon,
       draggable: true,
       zIndexOffset: 1500,
-      title: "drag to add a point",
+      title: t("route.line.midTip"),
     });
     m.on("drag", (e) => poly.setLatLngs(lineFrom(changed(insertAt(i, e.latlng)))));
     m.on("dragend", () => commit(insertAt(i, m.getLatLng())));
@@ -153,11 +156,7 @@ async function commitLine(o, coords) {
 }
 
 // adding: a click on the map while editing opens a small menu at that point (snapped to the route)
-const TIMING_WORDS = [
-  ["start", "S", TIMING_COLORS.start],
-  ["split", "1·2", TIMING_COLORS.split],
-  ["finish", "F", TIMING_COLORS.finish],
-];
+const TIMING_WORDS = [["start", ""], ["split", "1·2"], ["finish", ""], ["stop", ""]]; // and the text in its badge
 // the surfaces with their own button in the placemark menu (the others are in its list)
 const QUICK_SURFACES = ["TarmacSmooth", "GravelHard", "GravelFine", "Concrete"];
 
@@ -170,38 +169,34 @@ function markMenu(at, title, pick, { current = null, look = null, onDelete = nul
     pick(word);
   };
   const row1 = el("div", { className: "add-row" });
-  for (const [word, text, color] of TIMING_WORDS) {
-    const b = el("button", { className: "badge round", style: `background:${color}`, textContent: text, title: word });
+  for (const [word, text] of TIMING_WORDS) {
+    const b = el("button", { className: `badge timing ${word}`, textContent: text, title: word });
     if (current === word) b.classList.add("current");
     b.onclick = () => choose(word);
     row1.append(b);
   }
-  const stop = el("button", { className: "badge stop", textContent: "STOP", title: "stop" });
-  if (current === "stop") stop.classList.add("current");
-  stop.onclick = () => choose("stop");
-  row1.append(stop);
   const row2 = el("div", { className: "add-row" });
   // the surface is the physics; the look (below) only how the stretch is drawn
-  row2.append(el("span", { className: "muted", textContent: "drives:", title: "The surface from here on: grip, sound and the co-driver's call in the game" }));
+  row2.append(el("span", { className: "muted", textContent: t("route.menu.drives"), title: t("route.menu.drives.title") }));
   for (const s of QUICK_SURFACES) {
-    const b = el("button", { className: "badge surface", textContent: abbrev(s), title: s });
+    const b = el("button", { className: "badge surface", textContent: abbrev(s), title: surfaceLabel(s) });
     if (current === s) b.classList.add("current");
     b.onclick = () => choose(s);
     row2.append(b);
   }
-  const more = el("select", { title: "other surfaces" }, el("option", { value: "", textContent: "more…" }));
+  const more = el("select", { title: t("route.menu.more.title") }, el("option", { value: "", textContent: t("route.menu.more") }));
   // as Terrain's menu: the road's surfaces first, the others (short stretches, not a road's) apart
   const rest = state.info.surfaces.filter((s) => !QUICK_SURFACES.includes(s.name));
   const isRoad = (s) => s.looks && s.looks.length;
-  for (const [label, list] of [["Road", rest.filter(isRoad)], ["Other: short stretches, not a road's", rest.filter((s) => !isRoad(s))]]) {
-    if (list.length) more.append(el("optgroup", { label }, ...list.map((s) => el("option", { value: s.name, textContent: s.name, selected: current === s.name }))));
+  for (const [label, list] of [[t("route.menu.road"), rest.filter(isRoad)], [t("route.menu.other"), rest.filter((s) => !isRoad(s))]]) {
+    if (list.length) more.append(el("optgroup", { label }, ...list.map((s) => el("option", { value: s.name, textContent: surfaceLabel(s.name), selected: current === s.name }))));
   }
   more.onchange = () => more.value && choose(more.value);
   row2.append(more);
   box.append(el("div", { className: "muted", textContent: title }), row1, row2);
-  // a surface change's look: which of the game's stages its stretch is drawn like (how it drives is its surface's)
+  // a surface change's look: the road its stretch is drawn as (how it drives is its surface's)
   if (look && looksOf(look.surface).length) {
-    const sel = roadLookSelect(look.surface, look.value, "look: "); // as the Terrain step's (view.js)
+    const sel = roadLookSelect(look.surface, look.value, t("route.menu.look")); // as the Terrain step's (view.js)
     sel.onchange = () => {
       map.closePopup();
       look.pick([look.surface, sel.value].filter(Boolean).join(" "));
@@ -209,7 +204,7 @@ function markMenu(at, title, pick, { current = null, look = null, onDelete = nul
     box.append(el("div", { className: "add-row" }, sel));
   }
   if (onDelete) {
-    const del = el("button", { className: "danger", textContent: "Delete" });
+    const del = el("button", { className: "danger", textContent: t("route.menu.delete") });
     del.onclick = () => {
       map.closePopup();
       onDelete();
@@ -222,7 +217,7 @@ function markMenu(at, title, pick, { current = null, look = null, onDelete = nul
 map.on("click", (e) => {
   if (!state.edit || measure.on || drawing.on) return;
   const at = snapToRoute(e.latlng, 30);
-  markMenu(at, at === e.latlng ? "Add here:" : "Add on the route:", (word) =>
+  markMenu(at, at === e.latlng ? t("route.menu.addHere") : t("route.menu.addOnRoute"), (word) =>
     editMarks((ms) => ms.push({ name: markName(word), lat: at.lat, lon: at.lng }))
   );
 });
@@ -234,13 +229,14 @@ document.addEventListener("contextmenu", (e) => {
 });
 
 // --- drawing a new stage: click points; legs between them follow the roads (F: straight), Enter / double-click
-// to finish, Backspace to take back the last leg, Esc to cancel ---
+// to finish, Backspace to take back the last leg, Esc to cancel. The points and the line can be dragged meanwhile
+// (points.js), Ctrl+Z takes back the last change ---
 const drawLayer = L.layerGroup().addTo(map);
 const drawing = {
   on: false,
   name: "",
-  coords: [], // [lon, lat], the line so far (legs that have come back)
-  legs: [], // points each click added, for Backspace
+  pts: [], // the points so far, each with its leg (points.js), for the clicks that have come back
+  past: [], // `pts` before each change, for Ctrl+Z
   queue: [], // clicks still waiting for their leg (drawn straight meanwhile)
   follow: true,
   busy: false,
@@ -249,7 +245,7 @@ const drawing = {
     if (state.edit) toggleEdit(false);
     if (state.lineEdit) toggleLine(false);
     if (measure.on) measure.finish();
-    Object.assign(this, { on: true, name, coords: [], legs: [], queue: [], busy: false });
+    Object.assign(this, { on: true, name, pts: [], past: [], queue: [], busy: false, finishing: false });
     map.getContainer().classList.add("drawing");
     // the stage shows in the tree right away
     const tree = $("tree").querySelector("ul");
@@ -258,13 +254,13 @@ const drawing = {
         el(
           "li",
           { id: "drawing-node" },
-          el("div", { className: "node stage sel" }, el("span", { className: "twisty" }), el("span", { className: "lineicon", style: `background:${view.colour}` }), el("span", { className: "name", textContent: name }), el("span", { className: "info", textContent: "drawing…" }))
+          el("div", { className: "node stage sel" }, el("span", { className: "twisty" }), el("span", { className: "lineicon", style: `background:${view.colour}` }), el("span", { className: "name", textContent: name }), el("span", { className: "info", textContent: t("route.draw.drawing") }))
         )
       );
     }
     this.draw();
     // the roads around the map's centre now, so the first legs come back fast
-    this.hint("getting the roads around here…");
+    this.hint(t("route.draw.gettingRoads"));
     const c = map.getCenter();
     api("draw_snap", [c.lng, c.lat])
       .then(() => this.on && !this.busy && this.hint())
@@ -274,8 +270,7 @@ const drawing = {
   hint(extra) {
     if (!this.on) return;
     setStatus(
-      `Drawing ${this.name} (${this.lengthText()}): click to add points · ${this.follow ? "following the roads" : "straight lines"} (F) · ` +
-        `right-click or Backspace: take back a point · Enter or double-click to finish · Esc cancel` + (extra ? ` · ${extra}` : "")
+      t("route.draw.hint", { stage: this.name, length: this.lengthText(), how: t(this.follow ? "route.draw.following" : "route.draw.straight") }) + (extra ? ` · ${extra}` : "")
     );
   },
   toggleFollow() {
@@ -285,6 +280,7 @@ const drawing = {
   stop() {
     this.on = false;
     this.queue = [];
+    pointPins.clear();
     drawLayer.clearLayers();
     if (this.rubber) map.removeLayer(this.rubber), (this.rubber = null);
     const node = $("drawing-node");
@@ -293,13 +289,49 @@ const drawing = {
     setStatus("");
   },
   cancel() {
-    if (this.coords.length + this.queue.length > 1 && !confirm(`Throw away the line of ${this.name}?`)) return;
+    if (this.pts.length + this.queue.length > 1 && !confirm(t("route.draw.cancel", { stage: this.name }))) return;
     this.stop();
   },
+  // the last point away
   undo() {
+    if (pointPins.dragging) return;
     if (this.queue.length) this.queue.pop();
-    else if (this.legs.length) this.coords.splice(this.coords.length - this.legs.pop());
+    else if (this.pts.length && !this.busy) this.set(this.pts.slice(0, -1));
     this.draw();
+  },
+  // the last change taken back: a point added, dragged or deleted
+  undoChange() {
+    if (pointPins.dragging) return;
+    if (this.queue.length) this.queue.pop();
+    else if (this.past.length && !this.busy) this.pts = this.past.pop();
+    this.draw();
+    this.hint();
+  },
+  set(pts) {
+    this.past.push(this.pts);
+    this.pts = pts;
+  },
+  // a point dragged (or a new one, out of the line) or deleted: the legs beside it again
+  async change(i, to, insert) {
+    if (!this.on || this.busy) return;
+    const { pts, follow } = this;
+    this.busy = true;
+    pointPins.wait();
+    this.hint(follow ? t("route.draw.followingWait") : "");
+    let r = null;
+    try {
+      r = await changePoint(pts, i, to, { insert, follow });
+    } catch (e) {
+      reportError(e.message);
+    }
+    pollLog(false);
+    if (!this.on || this.pts !== pts) return; // cancelled meanwhile (another stage may be being drawn)
+    this.busy = false;
+    if (r) this.set(r.pts);
+    this.draw();
+    if (r) this.hint(follow && !r.onRoads ? t("route.draw.noRoad") : "");
+    if (this.queue.length) this.next(); // clicks made meanwhile
+    else if (this.finishing) this.finish();
   },
   add(latlng) {
     this.queue.push({ p: [latlng.lng, latlng.lat], follow: this.follow });
@@ -312,19 +344,21 @@ const drawing = {
     this.busy = true;
     const { p, follow } = this.queue[0];
     try {
-      if (!this.coords.length) {
-        this.hint("finding the road…");
+      if (!this.pts.length) {
+        this.hint(t("route.draw.findingRoad"));
         const r = await api("draw_snap", p);
-        this.coords.push(...r.coords);
-        this.legs.push(r.coords.length);
+        if (this.on) this.set([{ p: r.coords[0], leg: [] }]);
       } else {
-        this.hint(follow ? "following the roads… (a new area downloads its roads first)" : "");
-        const last = this.coords[this.coords.length - 1];
+        this.hint(follow ? t("route.draw.followingWait") : "");
+        const last = this.pts.at(-1).p;
         const r = await api("draw_leg", last, p, follow);
-        const add = r.coords.filter((c, i) => !(i === 0 && c[0] === last[0] && c[1] === last[1]));
-        this.coords.push(...add);
-        this.legs.push(add.length);
-        if (follow && !r.on_roads) setTimeout(() => this.hint("no road there: a straight line"), 0);
+        const add = r.coords.filter((c, i) => {
+          const q = i ? r.coords[i - 1] : last;
+          return c[0] !== q[0] || c[1] !== q[1];
+        });
+        // none: the same place again (the second click of a double-click), no point of its own
+        if (add.length && this.on) this.set([...this.pts, { p: add.at(-1), leg: [last, ...add] }]);
+        if (follow && !r.on_roads) setTimeout(() => this.hint(t("route.draw.noRoad")), 0);
       }
     } catch (e) {
       reportError(e.message);
@@ -339,12 +373,15 @@ const drawing = {
     else this.hint();
     if (this.finishing) this.finish();
   },
+  measured: { pts: null, m: 0 }, // the length of `pts`: asked for at every move of the mouse
   lengthKm() {
-    const pts = this.coords.map(ll);
-    let m = 0;
-    for (let i = 1; i < pts.length; i++) m += map.distance(pts[i - 1], pts[i]);
+    if (this.measured.pts !== this.pts) {
+      const line = lineThrough(this.pts).map(ll);
+      this.measured = { pts: this.pts, m: line.slice(1).reduce((s, q, i) => s + map.distance(line[i], q), 0) };
+    }
+    const { m } = this.measured;
     let pend = 0;
-    let prev = pts.length ? pts[pts.length - 1] : null;
+    let prev = this.pts.length ? ll(this.pts.at(-1).p) : null;
     for (const q of this.queue) {
       const p = ll(q.p);
       if (prev) pend += map.distance(prev, p);
@@ -359,45 +396,49 @@ const drawing = {
   draw() {
     drawLayer.clearLayers();
     const info = document.querySelector("#drawing-node .info");
-    if (info) info.textContent = `drawing… ${this.lengthText()}`;
-    const pts = this.coords.map(ll);
+    if (info) info.textContent = `${t("route.draw.drawing")} ${this.lengthText()}`;
     const pending = this.queue.map((q) => ll(q.p));
-    if (pts.length) {
-      L.polyline(pts, { pane: "lineEdit", color: "#fff", weight: 7, opacity: 0.9, interactive: false }).addTo(drawLayer);
-      L.polyline(pts, { pane: "lineEdit", color: view.colour, weight: 4, interactive: false }).addTo(drawLayer);
-    }
+    pointPins.draw({
+      layer: drawLayer,
+      pts: this.pts,
+      colour: view.colour,
+      on: !this.busy && !pending.length,
+      change: (i, to, insert) => this.change(i, to, insert),
+      remove: (i) => (i === this.pts.length - 1 ? this.undo() : this.change(i, null, null)),
+      click: (at) => this.add(at), // as on the map: a stage can pass the same place again
+      dblclick: () => setTimeout(() => this.finish(), 0),
+      context: () => this.undo(),
+    });
     if (pending.length) {
-      const from = pts.length ? [pts[pts.length - 1]] : [];
+      const from = this.pts.length ? [ll(this.pts.at(-1).p)] : [];
       L.polyline([...from, ...pending], { pane: "lineEdit", color: view.colour, weight: 3, dashArray: "4 6", interactive: false }).addTo(drawLayer);
-    }
-    let i = 0;
-    for (const n of this.legs) {
-      i += n;
-      if (i > 0) L.circleMarker(pts[i - 1], { pane: "lineEdit", radius: 5, color: "#111", weight: 2, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(drawLayer);
     }
     for (const q of pending) {
       L.circleMarker(q, { pane: "lineEdit", radius: 5, color: "#111", weight: 2, fillColor: "#ffd400", fillOpacity: 1, interactive: false }).addTo(drawLayer);
     }
   },
   async finish() {
+    if (!this.on || pointPins.dragging) return;
     if (this.busy || this.queue.length) {
       this.finishing = true; // once the waiting legs are in
-      this.hint("finishing…");
+      this.hint(t("route.draw.finishing"));
       return;
     }
     this.finishing = false;
-    if (this.coords.length < 2) {
-      this.hint("click at least two points");
+    if (this.pts.length < 2) {
+      this.hint(t("route.draw.twoPoints"));
       return;
     }
     const name = this.name,
-      coords = this.coords;
+      pts = this.pts,
+      coords = lineThrough(pts);
     this.stop();
     try {
       const r = await api("add_stage", name, coords, this.place || "");
       state.file = r.file;
+      routePoints.keep(r.label, pts); // P shows the points it was drawn with
       await reloadStages(r.label);
-      setStatus(`${name} added: press E to put its start, splits, finish and stop, then Save`);
+      setStatus(t("route.draw.added", { stage: name }));
     } catch (e) {
       reportError(e.message);
     }
@@ -406,8 +447,11 @@ const drawing = {
 // a dashed line from the last point to the mouse while drawing
 map.on("mousemove", (e) => {
   if (!drawing.on) return;
-  const last = drawing.queue.length ? ll(drawing.queue[drawing.queue.length - 1].p) : drawing.coords.length ? ll(drawing.coords[drawing.coords.length - 1]) : null;
-  if (!last) return;
+  const last = drawing.queue.length ? ll(drawing.queue.at(-1).p) : drawing.pts.length ? ll(drawing.pts.at(-1).p) : null;
+  if (!last || pointPins.dragging) {
+    if (drawing.rubber) map.removeLayer(drawing.rubber), (drawing.rubber = null);
+    return;
+  }
   if (!drawing.rubber) {
     drawing.rubber = L.polyline([last, e.latlng], { pane: "lineEdit", color: view.colour, weight: 2, dashArray: "2 6", interactive: false }).addTo(map);
     drawing.rubber.bindTooltip("", { sticky: true, className: "measure-label" });
@@ -418,6 +462,12 @@ map.on("mousemove", (e) => {
   drawing.rubber.setTooltipContent(`~${total.toFixed(2)} km`).openTooltip(e.latlng);
 });
 map.on("click", (e) => drawing.on && drawing.add(e.latlng));
+// another language (Settings) while a stage is drawn: its row in the tree and its hint, in it
+onLanguage(() => {
+  if (!drawing.on) return;
+  drawing.draw();
+  drawing.hint();
+});
 
 // extending a stage's line: while its line is edited, its start or end chosen (a click on it), a Shift+click on the map
 // adds a leg from that end to there. Both asked for: a plain click (to pan, or to let go of something) added
@@ -428,7 +478,7 @@ const EXTEND_MAX_M = 1000;
 let extending = false;
 let extendFrom = null; // "start" or "end": the end of the line chosen to extend from (a click on it)
 map.on("click", async (e) => {
-  if (!state.lineEdit || drawing.on || measure.on || extending || !state.stage) return;
+  if (!state.lineEdit || state.linePoints || drawing.on || measure.on || extending || !state.stage) return;
   const o = state.stage;
   // a click right by the line was meant for it (a handle), not for extending
   const at = map.latLngToContainerPoint(e.latlng);
@@ -436,8 +486,8 @@ map.on("click", async (e) => {
   if (!extendFrom || !e.originalEvent.shiftKey) {
     setStatus(
       extendFrom
-        ? `Shift+click the map to extend ${shown(o)} from its ${extendFrom}`
-        : `To extend ${shown(o)}: click its start or end (the larger points), then Shift+click the map`
+        ? t(`route.line.shiftClick_${extendFrom}`, { stage: shown(o) })
+        : t("route.line.howToExtend", { stage: shown(o) })
     );
     return;
   }
@@ -445,11 +495,11 @@ map.on("click", async (e) => {
     last = o.trace[o.trace.length - 1];
   const atEnd = extendFrom === "end";
   const p = [e.latlng.lng, e.latlng.lat];
-  const tooFar = (m) => setStatus(`Too far to extend in one go (${fmtM(m)}): Shift+click within ${fmtM(EXTEND_MAX_M)} of the line's ${atEnd ? "end" : "start"}, and again from there`);
+  const tooFar = (m) => setStatus(t(atEnd ? "route.line.tooFar_end" : "route.line.tooFar_start", { far: fmtM(m), max: fmtM(EXTEND_MAX_M) }));
   const straight = map.distance(e.latlng, ll(atEnd ? last : first));
   if (straight > EXTEND_MAX_M) return tooFar(straight);
   extending = true;
-  setStatus(`Extending ${shown(o)} ${atEnd ? "at its end" : "at its start"}… (a new area downloads its roads first)`);
+  setStatus(t(atEnd ? "route.line.extending_end" : "route.line.extending_start", { stage: shown(o) }));
   try {
     const r = atEnd ? await api("draw_leg", last, p, drawing.follow) : await api("draw_leg", p, first, drawing.follow);
     const leg = r.coords;
@@ -460,7 +510,7 @@ map.on("click", async (e) => {
       else c.unshift(...leg.filter((q, i) => !(i === leg.length - 1 && q[0] === first[0] && q[1] === first[1])));
     });
     toggleLine(true); // the hint again
-    if (drawing.follow && !r.on_roads) setStatus("No road there: extended with a straight line · Ctrl+Z to take it back");
+    if (drawing.follow && !r.on_roads) setStatus(t("route.line.noRoad"));
   } catch (err) {
     reportError(err.message);
   } finally {
@@ -486,13 +536,13 @@ function nextStageName() {
 
 function newStage() {
   if (!state.file || drawing.on) return;
-  const name = (prompt("Stage code of the new stage (e.g. SS3):", nextStageName().trim()) || "").trim();
+  const name = (prompt(t("route.new.code"), nextStageName().trim()) || "").trim();
   if (!name) return;
-  const asked = prompt(`Place of ${name}, its menu name (e.g. Fridefont; can be left empty):`, "");
+  const asked = prompt(t("route.new.place", { stage: name }), "");
   if (asked === null) return; // Esc / Cancel: no new stage (OK on an empty box leaves the place empty)
   const place = asked.trim();
   if (state.outlines.some((o) => shown(o).toLowerCase() === name.toLowerCase())) {
-    reportError(`another stage is called ${name}`);
+    reportError(t("route.new.taken", { stage: name }));
     return;
   }
   showAll();

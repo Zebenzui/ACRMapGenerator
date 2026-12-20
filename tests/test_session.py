@@ -836,7 +836,10 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         "rockface": 0,
         "wire_fence": 0,
         "wooden_fence": 0,
-        "crowd_barrier": 0,
+        "barbed_net": 0,
+        "crowd_barrier_line": 0,
+        "tape_line": 0,
+        "barbed_wire": 0,
     }
     assert s.looks()["SS1 Test"]["placed"] == placed  # Build's panel says so
     raw = _saved(res)
@@ -859,6 +862,11 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         {"kind": "wall", "side": "left", "start": run["start"], "end": run["end"]},
         ditch,
     ]
+    # a barbed wire's poles too, the GUI's keys it does not know left out
+    barbed = {"kind": "barbed_wire", "side": "left", "start": run["start"], "end": run["end"], "poles": "post"}
+    s.set_roadside_runs("SS1 Test", [barbed | {"color": None, "i": 3}])
+    assert _saved(res)["roadside"]["runs"] == [barbed]
+    assert s.looks()["SS1 Test"]["placed"]["barbed_wire"] == 1
     s.set_roadside_runs("SS1 Test", None)
     assert "runs" not in _saved(res)["roadside"]
 
@@ -878,6 +886,18 @@ def test_the_rally_day_edited_from_the_app(tmp_path, monkeypatch):
     assert _saved(res)["rally"] == {"max_spectators": 40, "objects": [bale]}
     s.set_rally("SS1 Test", {"objects": None, "max_spectators": None})
     assert "rally" not in _saved(res)
+    tree = {"at": [round(lon, 7), round(lat, 7)], "kind": "conifer", "height": 12.0}
+    assert s.set_planting("SS1 Test", [tree])["trees"] == [tree | {"at": tuple(tree["at"])}]
+    s.write("SS1 Test")
+    assert _saved(res)["planting"] == {"trees": [tree]}
+    s.set_planting("SS1 Test", [])
+    assert "planting" not in _saved(res)
+    at = [round(lon, 7), round(lat, 7)]
+    s.set_replay("SS1 Test", {"cameras": [{"at": at, "over_road": 3.5}], "off": [at]})
+    s.write("SS1 Test")
+    assert _saved(res)["replay"] == {"cameras": [{"at": at, "over_road": 3.5}], "off": [at]}
+    s.set_replay("SS1 Test", {"cameras": [], "off": []})
+    assert "replay" not in _saved(res)
 
 
 def test_auto_place_keeps_the_other_kinds_runs(tmp_path, monkeypatch):

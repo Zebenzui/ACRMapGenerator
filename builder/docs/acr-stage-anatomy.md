@@ -26,7 +26,7 @@ DT_TracksVariants[...] ── DataLayers ──► DT_DataLayers[...] ─► DL_
 | `DT_TracksLocations` `Wales` | `Tracks[]`, `DefaultVariant`, `Country`, `Discipline=Rally`, `Difficulty`, `Surface` (Gravel 1.0) | [V] |
 | `DT_Tracks` `WalesS4HafrenSouth` | `Name` (string table `ST_Track` key `TRACK_STAGE_WALES_HAFRENSOUTH`), `Map`/`TrackImage`/`LobbyTrackImage` (rows in `TracksTextures`), `Asset` (→ DT_Levels row), `Location`, `Variants[]`, `WeatherTypesDistribution`, `OptimalAirTemperature` | [V] |
 | `DT_Levels` `WelesS4HafrenSouth` | soft path to the umap | [V] |
-| `DT_TracksVariants` `WelesS4HafrenSouthFullForward` | `Name`/`StageName` (ST_Track keys; "Afon Bidno", "Afon Bidno - Severn"), `Track`, `Surface` (Gravel 100), `TireCompounds`, `Length` 4.8, `Elevation` (345, 410), `ElevationAtStart` 478.28683, `AverageRoadWidness` 4.5, `StartLocation` (lat/long ints), 4 texture refs (location, lobby, variant map, elevation profile), `DifficultyLevel`, `DegradationLevel`, `DataLayers.Common[]`, `Sectors[]` (3 × length/surface/difficulty), `CarsData` (→ `AITrackVariantsCarsData` row), `WeatherConfig` (→ `WeatherTrackConfigs` row), `bIsCircuit=false` | [V] |
+| `DT_TracksVariants` `WelesS4HafrenSouthFullForward` | `Name`/`StageName` (ST_Track keys; "Afon Bidno", "Afon Bidno - Severn"), `Track`, `Surface` (Gravel 100), `TireCompounds`, `Length` 4.8, `Elevation` (345, 410), `ElevationAtStart` 478.28683, `AverageRoadWidness` 4.5, `StartLocation` (lat/long ints), 4 texture refs (location, lobby, variant map, elevation profile), `DifficultyLevel`, `DegradationLevel`, `DataLayers.Common[]`, `Sectors[]` (3 × length / surface / tyre wear `DegradationLevel`; no difficulty per sector), `CarsData` (→ `AITrackVariantsCarsData` row), `WeatherConfig` (→ `WeatherTrackConfigs` row), `bIsCircuit=false` | [V] |
 | `DT_DataLayers` | row → `DataLayerAsset` (runtime type) | [V] |
 | `DT_PacenoteHafrenSouthForward/Reverse` | pacenote rows, referenced by `PacenoteSetupActor` in the gameplay cell | [V] (row schema not decoded in detail) |
 
@@ -96,6 +96,18 @@ Forward set in cell `22VG0QIP9ATUQI633K86KWPFP`; reverse set in `7FF9A0XR2HIRJVF
 
 - 87 `TrackTile` actors (StaticMeshComponents `Terrain_0` + `Road_0`, tag `PCG_Ground`).
 - 160 `StaticMeshActor`s, PCG partition actors, foliage, crowd, tapes and HLODs.
+- Tapes [V]: each length is an actor of its own between two `TapePoleActor`s (a `StaticMeshComponent0` and a
+  `PhysicsActorComponent`). Its `TapeComponent` (`Tape`) is attached to the first pole's mesh (`AttachParent`,
+  `RelativeLocation`) and to the second by `AttachEndToActor`, `AttachEndToPathToComponent` "StaticMeshComponent0"
+  and `EndLocation`. Both ties are in the pole mesh's own frame, not scaled: world = the mesh's place + its turn x
+  its scale x the tie. Hafren South's 636 are `BC_NarrowTapeActor_C`, with `InitialParticlesPositions`, `TapeTension`,
+  `AutoTileMaterialSize`, `bAutoTileMaterial` and `OverrideMaterials` too. Munster's 695 barbed wire lengths are
+  `BC_LargeTapeActorBarbedWireFence_C` (a child of `BC_LargeTapeActor_C`; neither is in the usmap, so the actor's slots
+  are `TapeActor`'s): only the five properties above and `TapeLength`, the rest the blueprint's (TapeHeight 80, 3 rows,
+  6 segments, tension 0.6, `MI_BarbedWireFence`). `TapeLength` is 0.96 times the distance between the two ties in the
+  world in all of them: 1.2 - 0.4 x tension. Munster's poles are branches (`SM_OldTreeBranchWgquchfs_Rotated`, scaled
+  1 to 1.5, tied at the top, 53.24 cm up in the mesh) with `BodyInstance` `bOverrideMass` and `MassInKgOverride` 150;
+  Sisteron's are `SM_SmallFencesPole4` (tied at 112.85 cm), no mass of their own.
 - Render meshes are Nanite static meshes cooked into the cell packages.
 
 ## 3. Physics: `UBakedDataContainer` (`DA_<Stage>BakedData`) [V]

@@ -18,11 +18,14 @@ everything the app fetches and builds from it, is in that folder.
 ```
                       you                                  the app
  1 Route      draw the line, its marks ───── Fetch ───► data around the line, centre line measured on it
- 2 Pacenotes  change, add, remove calls ◄──────────────  calls computed from the centre line
- 3 Menu       images, descriptions, credits
- 4 Terrain    road surfaces and look, guardrails, ditches, walls
- 5 Build                                     ─────────► Stage IR: ground, scenery, road, gates, calls, menu
- 6 Install                                   ─────────► the builder makes the ACR mod from the Stage IR
+ 2 Terrain    surfaces and their look,  ◄──────────────  roadside, trees and buildings found in the data
+              roadside runs
+ 3 Props      move, add, remove props   ◄──────────────  guardrails, rally-day signs, tape, spectators placed by rules
+ 4 Pacenotes  change, add, remove calls ◄──────────────  calls computed from the centre line
+ 5 Cameras    move, lock, turn off      ◄──────────────  replay cameras placed where they see the car
+ 6 Build                                     ─────────► Stage IR: ground, scenery, road, gates, calls, cameras, menu
+ 7 Menu       logo, rally plates        ◄──────────────  what the game's menu will show, from the Stage IRs
+ 8 Install                                   ─────────► the builder makes the ACR mod from the Stage IR
 ```
 
 - **What is yours** is small (the route files, the stage files, your pacenote changes, images): keep it, share it.
@@ -69,7 +72,9 @@ ACR Map Generator/              the work folder
           roads/ route/ reach/          OSM roads; the line as the build reads it; the line the data was fetched around
           side_candidates/ junctions/   side roads: those that may be kept, those kept
           canopy/ pointcloud/ imagery/  canopy height, LiDAR ground intensity (read from the project's _cache/lidar/), aerial imagery
+          landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia); the ground's classes
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
+          scenery/                      the trees and buildings found in the point cloud ([scenery] on)
           surface/ package/             Build: the road surface as an area; the stage package (optional)
           viewer/ import/               pictures for the app's map
         stage_ir/<IR id>/             the results: the Stage IR the builder reads (docs/stage-ir.md), with its CREDITS.md
@@ -77,7 +82,7 @@ ACR Map Generator/              the work folder
       ...
 ```
 
-`terrain/` to `centreline/` are what **Fetch** makes; `surface/`, `package/` and `stage_ir/` what **Build** makes.
+`terrain/` to `scenery/` are what **Fetch** makes; `surface/`, `package/` and `stage_ir/` what **Build** makes.
 The tile folders keep what was fetched around an earlier line too (shown on the map, not used by the build).
 
 Outside the projects, the app data folder (`%LOCALAPPDATA%\ACRMapGenerator` on Windows) has the settings, the
@@ -116,9 +121,10 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   map (right-click the location in the tree: New stage, or N). From a route file (KML, KMZ, GPX, GeoJSON) made
   elsewhere: one stage per folder of the file; the file itself is only read, the project keeps its own copy of each
   stage's route.
-- **Fetch** (Route) gets a stage's data around its line (terrain, OSM roads, canopy, point cloud, aerial imagery)
-  and measures the line on it: the LiDAR suggestion and the stretches to check are listed under Checks, and the map's
-  LiDAR views turn on. It is on for a stage with no data yet or whose line changed; data is downloaded again only
+- **Fetch** (Route) gets a stage's data around its line (terrain, OSM roads, canopy, point cloud, aerial imagery, in
+  France and Estonia the land cover) and measures the line on it: the LiDAR suggestion and the stretches to check are listed under Checks, and the map's
+  LiDAR views turn on. With Place trees and buildings ticked (Terrain) it finds them too, so they show on the map before
+  a build. It is on for a stage with no data yet, whose line changed, or whose trees were turned on since; data is downloaded again only
   where the line moved more than 10 m from the line it was fetched around (those stretches show as red dashes).
   Edits are saved first.
 - **Delete stage** (right-click a stage in the tree): a new stage not saved yet is removed at once. A stage in the
@@ -150,7 +156,8 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
 
 The location's name (e.g. "La Fauge") is the project's, and the project folder's name is that name as an id
 (`la_fauge`). Write it without the country: the country is the project file's `country`, shown by its flag in
-the game's menu.
+the game's menu. A name the game already has for a location of its own (e.g. "Wales") is a location of the project's,
+beside the game's: the menu then shows the name twice, so give the project a name of its own (e.g. "Wales Forest").
 
 A stage's place (Route) can be typed, or picked from **Suggest**: the villages at its start and finish, from
 OpenStreetMap, as "Start – Finish" or either one.

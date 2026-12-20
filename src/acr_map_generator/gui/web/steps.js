@@ -1,6 +1,6 @@
 "use strict";
-// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Menu, 6 Build, 7 Install (STEP); the stage tree stays, the toolbar and the main view
-// change ---
+// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Build, 7 Menu, 8 Install (STEP); the stage tree stays, the
+// toolbar and the main view change ---
 function setStep(n) {
   if (n !== STEP.route) {
     if (drawing.on) drawing.cancel();
@@ -16,23 +16,34 @@ function setStep(n) {
   if ((before === STEP.route || onTerrainStep(before)) && !across) hideProfile(); // Build draws its own
   if (before === STEP.build) build.leave();
   if (before === STEP.notes) notes.leave();
+  if (before === STEP.replay) replay.leave();
   if (onTerrainStep(before) && !across) terrain.leave();
   state.stepNo = n;
   document.body.classList.toggle("step-install", n === STEP.install);
   for (const b of document.querySelectorAll("#steps .step")) b.classList.toggle("on", +b.dataset.step === n);
   for (const el of document.querySelectorAll("#topbar .step-tools")) el.hidden = !el.dataset.step.split(" ").map(Number).includes(n);
   drawFetch(); // Route only
+  placeSearch.show(n === STEP.route); // finding where a route goes: Route only (#279)
   markFetch();
   for (const el of document.querySelectorAll("#step-pane .step-card")) el.hidden = +el.dataset.step !== n;
-  const onMap = n === STEP.route || n === STEP.build || n === STEP.notes || onTerrainStep(n);
+  const onMap = n === STEP.route || n === STEP.build || n === STEP.notes || n === STEP.replay || onTerrainStep(n);
   $("step-pane").hidden = onMap;
   for (const id of ["map", "legend"]) $(id).style.visibility = onMap ? "" : "hidden";
   if (n === STEP.build) build.enter();
   if (n === STEP.notes) notes.enter();
-  if (n === STEP.install) inst.enter();
+  if (n === STEP.replay) replay.enter();
+  if (n === STEP.menu) {
+    logo.enter();
+    menuView.enter(); // menu.js
+  }
+  if (n === STEP.install) {
+    inst.enter();
+    askOldNamed();
+  }
   if (across) terrain.switchPart();
   else if (onTerrainStep(n)) terrain.enter();
-  terrain.applyScenery(); // the trees and buildings stay on the map in Terrain, Props and Pacenotes
+  terrain.applyScenery(); // the trees and buildings stay on the map from Terrain to Cameras and in Build
+  boxes.draw(); // what the legend's boxes show that the step does not draw itself
   updateTools(); // L edits the line in Route, refines it in Build
   if (n === STEP.route) {
     if (state.route3d) set3d(true);
@@ -47,6 +58,49 @@ function setStep(n) {
   }
 }
 
+// the Route step's drawing away while a step draws its own (Pacenotes, Cameras): the overview too (the route file's lines, in
+// the location's colour); showRoute() puts back what was there
+let routeHidden = [];
+const ROUTE_TOOLS = ["tools-view", "tools-edit"];
+function hideRoute() {
+  for (const id of ROUTE_TOOLS) {
+    const b = document.getElementById(id);
+    if (b) b.style.display = "none";
+  }
+  $("route-views").hidden = true;
+  state.routeStale = true;
+  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer];
+  routeHidden = drawn.filter((g) => map.hasLayer(g));
+  routeHidden.forEach((g) => map.removeLayer(g));
+  for (const id of ["stage-box", "location-edit", "toml-panel", "legend"]) $(id).hidden = true;
+}
+function showRoute() {
+  for (const id of ROUTE_TOOLS) {
+    const b = document.getElementById(id);
+    if (b) b.style.display = "";
+  }
+  routeHidden.forEach((g) => g.addTo(map));
+  routeHidden = [];
+  $("legend").hidden = true;
+  $("route-views").hidden = false;
+}
+// no stage chosen: every stage's line in `layer`, each one a click away (pick)
+function stageLines(layer, pick, keepView) {
+  const there = state.outlines.filter((o) => state.visible.has(o.label) && o.trace && o.trace.length > 1);
+  for (const o of there) {
+    L.polyline(o.trace.map(ll), { color: stageColor(o), weight: 4, opacity: 0.9 })
+      .bindTooltip(`${shown(o)} · ${km(o.length_km)}`, { sticky: true })
+      .on("click", () => pick(o))
+      .addTo(layer);
+    L.tooltip({ permanent: true, direction: "center", className: "mark-label" })
+      .setLatLng(ll(o.trace[Math.floor(o.trace.length / 2)]))
+      .setContent(shown(o))
+      .addTo(layer);
+  }
+  const all = there.flatMap((o) => o.trace.map(ll));
+  if (!keepView && all.length > 1) map.fitBounds(L.latLngBounds(all).pad(0.08));
+}
+
 // a click on a dialog's dimmed backdrop closes it: pressed and let go there both (a drag that selects text in a box
 // and ends outside it is not a click on the backdrop)
 function closeOnBackdrop(d) {
@@ -59,25 +113,23 @@ function closeOnBackdrop(d) {
 }
 
 // --- projects: New project, Import, Settings (the projects folder) ---
-// another project replaces the one open: its unsaved edits would be lost, asked first (Terrain's and Pacenotes' are
-// kept in their drafts and show again when it opens)
+// another project replaces the one open: its unsaved edits would be lost, asked first (Terrain's, Pacenotes' and
+// 7 · Menu's pictures are kept in their drafts and show again when it opens)
 function leaveOk() {
   const f = state.file;
   if (!f || !anyEdits()) return true;
-  const kept = (f.terrain_unsaved || []).length || (f.pacenotes_unsaved || []).length;
+  const kept = (f.terrain_unsaved || []).length || (f.pacenotes_unsaved || []).length || f.menu_unsaved;
   const lost = state.outlines.some((x) => x.edited) || f.location_edited || !f.saved;
   if (!lost) return true; // only drafts: they wait for it
-  return confirm(
-    `${f.location.name || f.location.id} has Route edits not saved yet: they are lost.` +
-      (kept ? " (Terrain and Pacenotes changes not saved are kept and show again when it opens.)" : "") +
-      " Go on?"
-  );
+  return confirm(t(kept ? "map.leave.confirmKept" : "map.leave.confirm", { name: f.location.name || f.location.id }));
 }
 function wireProjects() {
   const np = $("new-project-dialog");
+  let npFolder = ""; // the projects folder the dialog names
+  const folderLine = () => $("np-folder").replaceChildren(t("map.np.in"), el("span", { className: "mono", textContent: npFolder }));
   const showFolder = async () => {
-    const s = await api("settings");
-    $("np-folder").replaceChildren("In ", el("span", { className: "mono", textContent: s.projects_dir }));
+    npFolder = (await api("settings")).projects_dir;
+    folderLine();
   };
   // the country: typed by name (or code), picked from a list with the flags; #np-country keeps its code
   const cq = $("np-country-q"),
@@ -135,14 +187,25 @@ function wireProjects() {
   };
   pickCountry($("np-country").value);
   let importing = null; // the route file being imported (the dialog then names its project)
+  // the dialog's text for the route file being imported (or none), drawn again in another language
+  const npTexts = () => {
+    const imp = importing;
+    $("np-title").textContent = t(imp ? "map.np.importTitle" : "map.np.title");
+    $("np-from").textContent = imp ? t("map.np.from", { file: imp.file, count: imp.stages }) : "";
+    $("np-from").hidden = !imp;
+  };
+  onLanguage(() => {
+    if (!np.open) return;
+    npTexts();
+    folderLine();
+    if (cq.value && $("np-country").value) cq.value = countryName($("np-country").value);
+  });
   const showDialog = async (imp) => {
     importing = imp;
-    $("np-title").textContent = imp ? "Import as a new project" : "New project";
-    $("np-from").textContent = imp ? `From ${imp.file}: ${imp.stages} stage line${imp.stages === 1 ? "" : "s"}. The file is left as it is.` : "";
-    $("np-from").hidden = !imp;
+    npTexts();
     $("np-name").value = imp ? imp.name : "";
     if (imp && imp.country) pickCountry(imp.country);
-    $("np-error").textContent = imp && imp.exists ? "A project of this name is there already: give it another name" : "";
+    $("np-error").textContent = imp && imp.exists ? t("map.np.exists") : "";
     $("np-error").hidden = !(imp && imp.exists);
     await showFolder();
     if (!np.open) np.showModal();
@@ -164,7 +227,7 @@ function wireProjects() {
     e.preventDefault(); // the dialog stays open on an error
     if (!$("np-name").reportValidity()) return;
     if (!/^[A-Z]{2}$/.test($("np-country").value)) {
-      cq.setCustomValidity("Pick the country from the list");
+      cq.setCustomValidity(t("map.np.pickCountry"));
       cq.reportValidity();
       cq.setCustomValidity("");
       return;
@@ -174,23 +237,29 @@ function wireProjects() {
       const r = importing ? await api("import_route", importing.path, name, $("np-country").value) : await api("new_project", name, $("np-country").value);
       np.close();
       await openFile(r);
-      if (!importing) setStatus(`New project ${r.location.name || r.location.id}: draw its first stage: right-click the location, New stage (or N)`);
+      if (!importing) setStatus(t("map.np.made", { name: r.location.name || r.location.id }));
     } catch (err) {
       $("np-error").textContent = err.message;
       $("np-error").hidden = false;
     }
   };
   const sd = $("settings-dialog");
+  let shown = null; // the settings last shown: drawn again in another language
   const showSettings = (s) => {
+    shown = s;
     $("st-check-updates").checked = s.check_updates !== false;
+    $("st-theme").value = s.theme;
+    $("st-language").replaceChildren(
+      ...Object.entries(LANGUAGES).map(([code, name]) => el("option", { value: code, textContent: name, selected: code === s.language })),
+    );
     $("st-work-dir").textContent = s.work_dir;
     $("st-default").disabled = s.work_dir === s.default_work_dir;
     $("st-warning").textContent = s.warning ? `⚠ ${s.warning}` : "";
     $("st-warning").hidden = !s.warning;
-    // 7 · Install: the game's folder and the builder's work folder
-    $("st-acr-dir").textContent = s.acr_dir || "not found";
+    // 8 · Install: the game's folder and the builder's work folder
+    $("st-acr-dir").textContent = s.acr_dir || t("settings.notFound");
     $("st-acr-default").disabled = !s.acr_dir_chosen;
-    $("st-builder-work").textContent = s.builder_work || "not chosen";
+    $("st-builder-work").textContent = s.builder_work || t("settings.notChosen");
     $("st-builder-warning").textContent = s.builder_work_problem ? `⚠ ${s.builder_work_problem}` : "";
     $("st-builder-warning").hidden = !s.builder_work_problem;
   };
@@ -267,7 +336,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
       document.execCommand("copy");
       t.remove();
     }
-    setStatus(`Log copied (${text.split("\n").filter(Boolean).length} lines)`);
+    setStatus(t("map.log.copied", { count: text.split("\n").filter(Boolean).length }));
   };
   // the projects in the old folder go with it: move or copy, asked
   const askMove = (a) =>
@@ -276,8 +345,8 @@ What was found in it stays, so its stages still build. It is downloaded again on
       const n = a.projects.length;
       const gb = a.bytes / 1e9;
       const size = gb >= 0.1 ? `${gb.toFixed(1)} GB` : `${Math.max(1, Math.round(a.bytes / 1e6))} MB`;
-      const slow = a.same_drive ? "" : " Another drive: a copy, it can take minutes.";
-      $("mv-what").textContent = `${n} project${n > 1 ? "s" : ""} (${a.projects.join(", ")}; ${size}) to ${a.folder}, in its Projects folder.${slow}`;
+      $("mv-what").textContent =
+        t("map.mv.what", { count: n, projects: a.projects.join(", "), size, folder: a.folder }) + (a.same_drive ? "" : ` ${t("map.mv.slow")}`);
       md.returnValue = "cancel";
       md.addEventListener("close", () => done(md.returnValue), { once: true });
       md.showModal();
@@ -288,9 +357,9 @@ What was found in it stays, so its stages still build. It is downloaded again on
       if (s && s.ask) {
         const mode = await askMove(s.ask);
         if (mode !== "move" && mode !== "copy") return;
-        setStatus(`${mode === "move" ? "Moving" : "Copying"} the projects to ${s.ask.folder}…`);
+        setStatus(t(mode === "move" ? "map.mv.moving" : "map.mv.copying", { folder: s.ask.folder }));
         s = await api("set_work_dir", s.ask.folder, mode);
-        setStatus(`Projects ${mode === "move" ? "moved" : "copied"} to ${s.projects_dir}${s.notes.length ? ` (${s.notes.join("; ")})` : ""}`);
+        setStatus(t(mode === "move" ? "map.projectsMoved" : "map.projectsCopied", { folder: s.projects_dir }) + (s.notes.length ? ` (${s.notes.join("; ")})` : ""));
       }
       if (s) showSettings(s);
       if (s && s.file) await openFile(s.file); // the project open went too
@@ -317,5 +386,20 @@ What was found in it stays, so its stages still build. It is downloaded again on
   $("st-acr-default").onclick = install("set_acr_dir", null);
   $("st-builder-change").onclick = install("choose_builder_work");
   $("st-check-updates").onchange = async (e) => showSettings(await api("set_check_updates", e.target.checked));
+  // the app's language: kept in the settings, and the page in it at once
+  onLanguage(() => shown && showSettings(shown));
+  $("st-language").onchange = async (e) => {
+    const s = await api("set_language", e.target.value);
+    if (s.error) return reportError(s.error);
+    shown = s; // drawn again in the new language with its own choice in the list
+    const code = await setLanguage(s.language);
+    setStatus(t("settings.language.changed", { name: LANGUAGES[code] }));
+  };
+  $("st-theme").onchange = async (e) => {
+    const s = await api("set_theme", e.target.value);
+    if (s.error) return reportError(s.error);
+    showSettings(s);
+    setTheme(s.theme);
+  };
   for (const d of [np, sd, $("move-dialog")]) closeOnBackdrop(d);
 }

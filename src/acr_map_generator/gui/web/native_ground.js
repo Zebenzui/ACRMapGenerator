@@ -1,20 +1,18 @@
 // Terrain: Ground look ([native_ground] in the stage file; native_terrain_texturing.py). The ground drawn in the game's
 // own tiling textures instead of the aerial imagery: grass by default, dirt on banks, rock on the steepest faces, gravel
-// on the verge, each a choice of the game's textures; their size, the slopes, how big the patches mixing a class's
-// textures are and the seed that places them, with a preview of what the slopes and the patches do (the bar, and the
-// drawing behind ⓘ). Each change goes into the stage's Terrain draft (the stage file on Save); Install (7) uses it (the
+// on the verge. In view: the aerial imagery, or a regional style, the four textures together, and with those a tick box,
+// the land cover map's fields, meadows and forest floor in their own textures. In Advanced settings: each texture, their
+// size, the slopes, how big the patches mixing a class's textures are and the seed that places them, with a preview of
+// what the slopes and the patches do (the bar, and the drawing behind ⓘ). Each change goes into the stage's Terrain draft
+// (the stage file on Save); Install (8) uses it (the
 // stage needs no new build). terrain.render calls nativeGround.render. Uses the globals of app.js and the files loaded after it (api, el, $, state, ...).
 "use strict";
 
 const nativeGround = { label: null, data: null, explain: false };
 
-// class -> [name, what it covers]
-const NG_CLASSES = {
-  grass: ["Grass", "Open ground: everything not taken by the others"],
-  dirt: ["Banks", "Ground at least as steep as Dirt from"],
-  rock: ["Steep faces", "Ground at least as steep as Rock from"],
-  verge: ["Verge", "The strip beside the road the build makes (drives as hard gravel)"],
-};
+// the classes, and each one's [name, what it covers] in the language chosen (terrain.ground.<class>, .title)
+const NG_CLASSES = ["grass", "dirt", "rock", "verge"];
+const ngClass = (cls) => [t(`terrain.ground.${cls}`), t(`terrain.ground.${cls}.title`)];
 
 nativeGround.render = function (o) {
   if (!o) return;
@@ -38,14 +36,13 @@ nativeGround.load = async function (o) {
   nativeGround.draw();
 };
 
-nativeGround.set = async function (change) {
-  const o = state.stage;
+nativeGround.set = async function (change, o = state.stage) {
   if (!o) return;
   try {
     const d = await api("set_native_ground", o.label, change);
     terrain.markUnsaved(o);
     if (nativeGround.label === o.label) nativeGround.data = d;
-    setStatus(`${shown(o)}: ground look · Save (Ctrl+S) keeps it; Install (7) uses it (no new build needed)`);
+    setStatus(t("terrain.ground.status", { stage: shown(o) }));
   } catch (e) {
     reportError(e.message);
   }
@@ -107,7 +104,7 @@ function ngSection(v) {
     }
   });
   const road = svgEl("text", { x: piece / 2, y: h - 3, "text-anchor": "middle", class: "ng-road" });
-  road.textContent = "road";
+  road.textContent = t("terrain.ground.road");
   s.append(road);
   return s;
 }
@@ -146,89 +143,122 @@ function ngPatches(canvas, patch, seed) {
   g.putImageData(img, 0, 0);
 }
 
+// in Advanced settings: what a regional style does not say, and its four textures one by one
+const NG_NUMBERS = ["tile_scale", "dirt_slope_deg", "rock_slope_deg", "patch_m", "seed", "mixed"];
+function ngAdvanced(d, c) {
+  const rows = [];
+  for (const cls of NG_CLASSES) {
+    const [name, title] = ngClass(cls);
+    const sel = el("select", { title });
+    for (const [value, text] of Object.entries(d.choices[cls])) sel.append(el("option", { value, textContent: text }));
+    sel.value = c[cls];
+    sel.onchange = () => nativeGround.set({ [cls]: sel.value });
+    rows.push(el("label", { className: "field", title }, name, sel));
+  }
+  const size = el("select", { title: t("terrain.ground.size.title") });
+  for (const s of d.tile_scales) size.append(el("option", { value: s, textContent: s === 1 ? t("terrain.ground.size.one") : `× ${s}` }));
+  if (!d.tile_scales.includes(c.tile_scale)) size.append(el("option", { value: c.tile_scale, textContent: `× ${c.tile_scale}` }));
+  size.value = c.tile_scale;
+  size.onchange = () => nativeGround.set({ tile_scale: Number(size.value) });
+  rows.push(el("label", { className: "field" }, t("terrain.ground.size"), size));
+  // rock must be steeper than dirt (the stage file refuses it otherwise): each stops a degree short of the other
+  const [dLo, dHi] = d.ranges.dirt_slope_deg, [rLo, rHi] = d.ranges.rock_slope_deg;
+  // the preview follows the sliders while they are dragged: the bar always, the drawing when it is open
+  const v = { dirt: c.dirt_slope_deg, rock: c.rock_slope_deg, patch: c.patch_m };
+  const strip = el("div", { className: "ng-strip-box" });
+  const section = el("div", { className: "ng-section-box" });
+  const canvas = el("canvas", { className: "ng-patches", width: 270, height: 54 });
+  const redraw = () => {
+    strip.replaceChildren(ngStrip(v));
+    if (nativeGround.explain) {
+      section.replaceChildren(ngSection(v));
+      ngPatches(canvas, v.patch, c.seed);
+    }
+  };
+  rows.push(ngRange("dirt_slope_deg", t("terrain.ground.dirtFrom"), t("terrain.ground.dirtFrom.title"), dLo, Math.min(dHi, c.rock_slope_deg - 1), 1, c.dirt_slope_deg, "°", (x) => ((v.dirt = x), redraw())));
+  rows.push(ngRange("rock_slope_deg", t("terrain.ground.rockFrom"), t("terrain.ground.rockFrom.title"), Math.max(rLo, c.dirt_slope_deg + 1), rHi, 1, c.rock_slope_deg, "°", (x) => ((v.rock = x), redraw())));
+  const info = el("button", { type: "button", className: "ng-info", textContent: "ⓘ", title: t("terrain.ground.info.title") });
+  info.onclick = () => {
+    nativeGround.explain = !nativeGround.explain;
+    nativeGround.draw();
+  };
+  rows.push(
+    el("div", { className: "row tight ng-strip-row", title: t("terrain.ground.strip.title") },
+      el("span", { className: "adv-label" }), strip, info)
+  );
+  if (nativeGround.explain)
+    rows.push(
+      el("div", { className: "ng-explain" },
+        el("p", { className: "muted small", textContent: t("terrain.ground.explain.section") }),
+        section,
+        el("div", { className: "ng-key small" },
+          ...["grass", "dirt", "rock"].map((k) =>
+            el("span", {}, el("i", { style: `background:${NG_COLOURS[k]}` }), ngClass(k)[0]))),
+        el("p", { className: "muted small", textContent: t("terrain.ground.explain.patches") }),
+        canvas
+      )
+    );
+  rows.push(ngRange("patch_m", t("terrain.ground.patch"), t("terrain.ground.patch.title"), ...d.ranges.patch_m, 5, c.patch_m, " m", (x) => ((v.patch = x), redraw())));
+  redraw();
+  const seed = el("input", { type: "number", min: 0, max: 999999, step: 1, value: c.seed, title: t("terrain.ground.seed.title") });
+  seed.onchange = () => seed.checkValidity() && nativeGround.set({ seed: Number(seed.value) });
+  const shuffle = el("button", { type: "button", textContent: t("terrain.ground.shuffle"), title: t("terrain.ground.shuffle.title") });
+  shuffle.onclick = () => nativeGround.set({ seed: Math.floor(Math.random() * 1000000) });
+  rows.push(el("div", { className: "row tight" }, el("span", { className: "adv-label", textContent: t("terrain.ground.seed") }), seed, shuffle));
+  const mixed = el("input", { type: "checkbox", id: "ground-mixed", checked: c.mixed });
+  mixed.onchange = () => nativeGround.set({ mixed: mixed.checked });
+  rows.push(el("label", { className: "row tight", title: t("terrain.ground.mixed.title") }, mixed, el("span", { textContent: t("terrain.ground.mixed") })));
+  const defaults = el("button", { type: "button", textContent: t("terrain.adv.defaults"), title: t("terrain.ground.defaults.title") });
+  defaults.onclick = () => nativeGround.set(nativeGround.defaults());
+  rows.push(el("div", { className: "row tight" }, defaults));
+  return rows;
+}
+
+// the numbers back to their defaults, the textures to the style's (the country's when they are a mix of one's own): the
+// change for nativeGround.set, null while the ground is off
+nativeGround.defaults = function () {
+  const d = nativeGround.data;
+  if (!d || !d.config.enabled) return null;
+  return { ...Object.fromEntries(NG_NUMBERS.map((k) => [k, null])), style: d.style === "custom" ? d.style_here : d.style };
+};
+
+// the land cover map (fields, forest floor, ...): off and struck through, the reason in its tooltip, where no source serves the stage
+function ngCover(d, c) {
+  const none = d.land_cover_map === "none";
+  const title = t(none ? "terrain.ground.cover.none" : "terrain.ground.cover.title");
+  const box = el("input", { type: "checkbox", id: "ground-cover", checked: c.land_cover && !none, disabled: none });
+  box.onchange = () => nativeGround.set({ land_cover: box.checked });
+  const rows = [el("label", { className: none ? "row tight muted unavailable" : "row tight", title }, box, el("span", { textContent: t("terrain.ground.cover") }))];
+  if (!none && c.land_cover && d.land_cover_map === "build") rows.push(el("p", { className: "muted small", textContent: t("terrain.ground.cover.build") }));
+  return rows;
+}
+
 nativeGround.draw = function () {
   const box = $("terrain-ground");
   const d = nativeGround.data;
+  $("ground-advanced").hidden = !(d && d.config.enabled);
   if (!d) {
-    box.replaceChildren(el("div", { className: "muted small", textContent: "reading the stage…" }));
+    box.replaceChildren(el("div", { className: "muted small", textContent: t("terrain.reading") }));
     return;
   }
   const c = d.config;
-  const on = el("input", { type: "checkbox", checked: !!c.enabled, disabled: !d.file });
-  on.onchange = () => nativeGround.set({ enabled: on.checked });
-  const head = el(
-    "div",
-    {
-      className: "row tight",
-      title:
-        "The ground in the game's own tiling textures (grass, dirt on banks, rock on steep faces, gravel on the verge) instead of the aerial photo stretched over it. Only the look: the heights and what the car drives on stay the same",
-    },
-    el("label", {}, on, " The game's own textures (not the aerial photo)")
-  );
-  const rows = [head];
-  if (!d.file) rows.push(el("p", { className: "muted small", textContent: "No stage file yet: fetch the stage first (1 · Route)." }));
-  if (c.enabled) {
-    for (const [cls, [name, title]] of Object.entries(NG_CLASSES)) {
-      const sel = el("select", { title });
-      for (const [value, text] of Object.entries(d.choices[cls])) sel.append(el("option", { value, textContent: text }));
-      sel.value = c[cls];
-      sel.onchange = () => nativeGround.set({ [cls]: sel.value });
-      rows.push(el("label", { className: "field", title }, name, sel));
-    }
-    const size = el("select", { title: "How big the textures are drawn: larger repeats less often" });
-    for (const s of d.tile_scales) size.append(el("option", { value: s, textContent: s === 1 ? "× 1 (as the game's)" : `× ${s}` }));
-    if (!d.tile_scales.includes(c.tile_scale)) size.append(el("option", { value: c.tile_scale, textContent: `× ${c.tile_scale}` }));
-    size.value = c.tile_scale;
-    size.onchange = () => nativeGround.set({ tile_scale: Number(size.value) });
-    rows.push(el("label", { className: "field" }, "Texture size", size));
-    // rock must be steeper than dirt (the stage file refuses it otherwise): each stops a degree short of the other
-    const [dLo, dHi] = d.ranges.dirt_slope_deg, [rLo, rHi] = d.ranges.rock_slope_deg;
-    // the preview follows the sliders while they are dragged: the bar always, the drawing when it is open
-    const v = { dirt: c.dirt_slope_deg, rock: c.rock_slope_deg, patch: c.patch_m };
-    const strip = el("div", { className: "ng-strip-box" });
-    const section = el("div", { className: "ng-section-box" });
-    const canvas = el("canvas", { className: "ng-patches", width: 270, height: 54 });
-    const redraw = () => {
-      strip.replaceChildren(ngStrip(v));
-      if (nativeGround.explain) {
-        section.replaceChildren(ngSection(v));
-        ngPatches(canvas, v.patch, c.seed);
-      }
-    };
-    rows.push(ngRange("dirt_slope_deg", "Dirt from", "Ground at least this steep (degrees from level) is drawn as dirt", dLo, Math.min(dHi, c.rock_slope_deg - 1), 1, c.dirt_slope_deg, "°", (x) => ((v.dirt = x), redraw())));
-    rows.push(ngRange("rock_slope_deg", "Rock from", "Ground at least this steep is drawn as rock (steeper than Dirt from)", Math.max(rLo, c.dirt_slope_deg + 1), rHi, 1, c.rock_slope_deg, "°", (x) => ((v.rock = x), redraw())));
-    const info = el("button", { type: "button", className: "ng-info", textContent: "ⓘ", title: "What the slopes and the patch size do" });
-    info.onclick = () => {
-      nativeGround.explain = !nativeGround.explain;
-      nativeGround.draw();
-    };
-    rows.push(
-      el("div", { className: "row tight ng-strip-row", title: "The slope (0-90°) each texture covers: Grass, Banks from Dirt from, Steep faces from Rock from" },
-        el("span", { className: "adv-label" }), strip, info)
-    );
-    if (nativeGround.explain)
-      rows.push(
-        el("div", { className: "ng-explain" },
-          el("p", { className: "muted small", textContent: "A cut through a hillside beside the road: each piece of ground is drawn with the texture of its slope." }),
-          section,
-          el("div", { className: "ng-key small" },
-            ...["grass", "dirt", "rock"].map((k) =>
-              el("span", {}, el("i", { style: `background:${NG_COLOURS[k]}` }), NG_CLASSES[k][0]))),
-          el("p", { className: "muted small", textContent: "Patch size: a class's textures (e.g. two grasses) are mixed in patches about this wide; the seed moves them. 200 m of ground:" }),
-          canvas
-        )
-      );
-    rows.push(ngRange("patch_m", "Patch size", "A class's textures (e.g. two grasses) are mixed in patches about this wide", ...d.ranges.patch_m, 5, c.patch_m, " m", (x) => ((v.patch = x), redraw())));
-    redraw();
-    const seed = el("input", { type: "number", min: 0, max: 999999, step: 1, value: c.seed, title: "Which texture goes where: another number, other patches" });
-    seed.onchange = () => seed.checkValidity() && nativeGround.set({ seed: Number(seed.value) });
-    const shuffle = el("button", { type: "button", textContent: "Shuffle", title: "Another seed: the patches elsewhere" });
-    shuffle.onclick = () => nativeGround.set({ seed: Math.floor(Math.random() * 1000000) });
-    rows.push(el("div", { className: "row tight" }, el("span", { className: "adv-label", textContent: "Seed" }), seed, shuffle));
-    const defaults = el("button", { type: "button", textContent: "Defaults", title: "Every ground look setting back to its default (still on)" });
-    defaults.onclick = () => nativeGround.set(Object.fromEntries(Object.keys(d.defaults).filter((k) => k !== "enabled").map((k) => [k, null])));
-    rows.push(el("div", { className: "row tight" }, defaults));
-    rows.push(el("p", { className: "muted small", textContent: "Install (7) uses it: install the stage again to see it in the game." }));
-  }
+  // one list: the aerial photo (off), or the game's textures in a regional style (on)
+  const styleName = (s) => t(`terrain.ground.style.${s}`);
+  const look = el("select", { title: t("terrain.ground.style.title"), disabled: !d.file });
+  const styles = el("optgroup", { label: t("terrain.ground.styles") });
+  for (const s of d.styles) styles.append(el("option", { value: s, textContent: s === d.style_here ? t("terrain.ground.style.here", { style: styleName(s) }) : styleName(s) }));
+  if (d.style === "custom") styles.append(el("option", { value: "custom", textContent: styleName("custom") }));
+  look.append(el("option", { value: "aerial", textContent: t("terrain.ground.aerial") }), styles);
+  look.value = c.enabled ? d.style : "aerial";
+  look.onchange = () => {
+    const v = look.value;
+    // one's own textures are in the stage file still: only turned on
+    nativeGround.set(v === "aerial" ? { enabled: false } : v === "custom" ? { enabled: true } : { enabled: true, style: v });
+  };
+  const rows = [el("label", { className: "field", title: t("terrain.ground.style.title") }, t("terrain.ground.style"), look)];
+  if (!d.file) rows.push(el("p", { className: "muted small", textContent: t("terrain.ground.noFile") }));
+  if (c.enabled && d.file) rows.push(...ngCover(d, c));
+  if (c.enabled) $("ground-advanced-rows").replaceChildren(...ngAdvanced(d, c));
+  if (d.file) rows.push(el("p", { className: "muted small", textContent: t("terrain.ground.install") }));
   box.replaceChildren(...rows);
 };

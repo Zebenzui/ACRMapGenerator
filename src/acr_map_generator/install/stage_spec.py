@@ -10,7 +10,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from .. import weather
+from .. import logo_style, menu_pictures, weather
 from . import folders
 
 # --- names ---
@@ -23,12 +23,19 @@ def _pascal(text: str) -> str:
 
 
 def acr_id(location_id: str, stage_id: str) -> str:
-    """The stage's ACR row and package name: the location's and the stage's names in PascalCase, a stage named like a
-    special stage in capitals ("perafort", "perafort_ss1" -> PerafortSS1). Letters and digits, starting with a letter."""
+    """The stage's ACR row and package name: AcrMg (folders.ROW_PREFIX), then the location's and the stage's names in
+    PascalCase, a stage named like a special stage in capitals ("perafort", "perafort_ss1" -> AcrMgPerafortSS1)."""
     rest = stage_id[len(location_id) + 1 :] if stage_id.startswith(location_id + "_") else stage_id
     tail = rest.upper() if re.fullmatch(r"[A-Za-z]{1,4}\d+", rest) else _pascal(rest)
-    out = _pascal(location_id) + tail
-    return out if out[:1].isalpha() else "Amg" + out
+    return folders.ROW_PREFIX + _pascal(location_id) + tail
+
+
+def location_row(location: dict) -> str:
+    """The location's row in the game's menu tables: AcrMg and its menu name in PascalCase ("Corsica" ->
+    AcrMgCorsica); "" when the name has no letter or digit to keep, so gen-ir-spec.ps1 stops rather than every such
+    project sharing one row."""
+    name = _pascal(menu_name(location))
+    return folders.ROW_PREFIX + name if name else ""
 
 
 def menu_name(location: dict) -> str:
@@ -36,16 +43,47 @@ def menu_name(location: dict) -> str:
     return (location.get("name") or location.get("id") or "").split(",")[0].strip()
 
 
-def spec_options(location: dict) -> dict:
+def spec_options(location: dict, stage_ids: list[str] | None = None) -> dict:
     """The spec options for a project, from its location: the menu row from its name, its country (the legal time
     of the sky's sun, sky_time_zone) and the game region whose weather its stages draw from (weather.region: its
-    [location] weather, else by its climate)."""
-    return {
-        "location_row": _pascal(menu_name(location)),
+    [location] weather, else by its climate). With its stages (stage_ids, all of the project's): the location's info
+    box (credits.menu_text, from the project file and every stage's Stage IR), the same text in every stage's spec,
+    since the menu takes a location's text from one of them."""
+    out = {
+        "location_row": location_row(location),
         "country": (location.get("country") or "").upper(),
         "weather": weather.region(location),
+        "logo_style": logo_style.install_style(location),  # the generated logo's, or an own logo's frame
+        "logo_own": logo_style.own_used(location),  # an own logo.png used ([location] logo_own)
+        # an own logo.png put in the plate ([location] logo_frame), with its ACRMG band (logo_tag)
+        **{f"logo_{k}": v for k, v in logo_style.frame_options(location).items()},  # and zoomed and moved in it
+        "plate_border": logo_style.plate_border(
+            location
+        ),  # the door's rally plate banner's border ([location] plate_border)
+        **{f"{p}_options": logo_style.part_args(location, p) for p in logo_style.PARTS},  # own images of the plates
         "edge_posts": bool(location.get("edge_posts")),  # the project file's [install] edge_posts
+        "tile": menu_pictures.tile_placement(location),  # the location's own tile's crop, with its file below
     }
+    if location.get("id"):
+        from ..core.stage import is_project, project_dir
+
+        project = project_dir(location["id"])
+        hit = menu_pictures.found("tile", project) if is_project(project) else None
+        out["tile_png"] = str(hit[0]) if hit else None  # the location's own tile (local/ first); None: the template's
+    if stage_ids is not None and location.get("id"):
+        from ..core import credits
+        from ..core.stage import project_dir
+
+        attributions: list[str] = []
+        for sid in stage_ids:
+            try:
+                ir = ir_folder(sid)
+            except Exception:  # noqa: BLE001 - a stage file that does not load: its data is left out
+                ir = None
+            head = ir_head(ir) if ir is not None else None
+            attributions += (head or {}).get("attribution") or []
+        out["description"] = credits.menu_text(project_dir(location["id"]), attributions)
+    return out
 
 
 # --- the sky: the sun of the stage's own place (the builder's gen-ir-spec.ps1 writes the spec's Sky) ---
@@ -56,7 +94,7 @@ SKY_DAY = 15  # the builder's sky date: 15 July 2025, 15 January south of the eq
 @functools.lru_cache(maxsize=64)
 def _ir_head(path: str, mtime: float) -> dict:
     """What install needs of a Stage IR's stage.json (read once per version of the file): its name, length, location,
-    menu surface and start."""
+    menu surface, start and data credit."""
     from ..core.stage import CATEGORY
 
     d = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -86,6 +124,7 @@ def _ir_head(path: str, mtime: float) -> dict:
         "country": loc.get("country") or "",
         "surface": loc.get("surface") or "",
         "start_geo": (d.get("coordinates") or {}).get("start_geo"),
+        "attribution": [str(a) for a in (d.get("sources") or {}).get("attribution") or [] if a],  # the info box
         # the road's narrowest width 30 m either side of the start line (export/stage_ir.py start_check)
         "start_width_m": ((d.get("validation") or {}).get("start_line") or {}).get("width_m"),
     }
@@ -100,7 +139,7 @@ def start_min_width() -> float:
 
 
 def ir_head(ir: Path) -> dict | None:
-    """The Stage IR's name, length, location, menu surface and start; None when it cannot be read."""
+    """The Stage IR's name, length, location, menu surface, start and data credit; None when it cannot be read."""
     f = Path(ir) / "stage.json"
     try:
         return _ir_head(str(f), f.stat().st_mtime)
@@ -168,19 +207,21 @@ def road_style(ir: Path, look: dict[str, str] | str | None = None) -> str | None
 
 
 def looks_used(ir: Path) -> list[dict]:
-    """The looks a Stage IR's road is drawn with, most of the road first: [{kind, style, text, km}] (style None: the
-    kind's own, text: what it looks like, core/surfaces.py ROAD_LOOKS); [] for an IR from before the looks per
+    """The looks a Stage IR's road is drawn with, most of the road first: [{kind, style, look, text, km}] (style, look
+    None: the kind's own; text: what it looks like, core/surfaces.py ROAD_LOOKS); [] for an IR from before the looks per
     stretch."""
     from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS
 
     styles = (ir_head(ir) or {}).get("styles")
     if not styles:
         return []
+    look = {by[k][0]: key for key, by in ROAD_LOOKS.items() for k in by}
     text = {by[k][0]: by[k][1] for by in ROAD_LOOKS.values() for k in by}
     out = [
         {
             "kind": kind,
             "style": st,
+            "look": look.get(st),
             "text": text.get(st, st) if st else f"{kind}: its own ({ROAD_AUTO[kind]})",
             "km": m / 1000,
         }
@@ -294,6 +335,23 @@ def ir_folder(stage_id: str) -> Path | None:
     return None
 
 
+def renamed(stage_id: str, built: str) -> str | None:
+    """The name the Stage IR was built with (built: its `name`) when the stage file's name has changed since, else
+    None. The game would show the built one, a stage the project no longer has, so the stage is built again first. A
+    part of the stage is built as "<name> (<from>-<to> km)" (export/stage_ir.py)."""
+    name = stage_name(stage_id)
+    if not name or built == name or built.startswith(f"{name} ("):
+        return None
+    return built
+
+
+def stage_name(stage_id: str) -> str | None:
+    """The stage file's menu name ([stage] name), None without a stage file."""
+    from ..core.stage import load_stage, stage_exists
+
+    return load_stage(stage_id).config.stage.name if stage_exists(stage_id) else None
+
+
 def spec_args(
     ir: Path,
     acr: str,
@@ -304,11 +362,13 @@ def spec_args(
     styles: str | None = None,
     native: str | None = None,
     marshals: bool = False,
+    art: tuple[Path | None, dict] | None = None,
 ) -> list[str]:
     """gen-ir-spec.ps1's arguments for a stage; time_zone: the legal time of its sky (sky_time_zone); style: its road
     look (road_style); out_dir: where the spec is written (specs_dir); styles: the other surface kinds' looks
     (road_styles); native: its ground in the game's own textures (native_terrain_texturing.stage_value); marshals: the
-    game's marshals at the start and the stop zone (marshals)."""
+    game's marshals at the start and the stop zone (marshals); art: the stage's own art and its placement
+    (menu_pictures.for_stage). The location's tile is in options (spec_options' tile_png and tile)."""
     args = [
         "-Ir",
         str(ir),
@@ -321,6 +381,10 @@ def spec_args(
     ]
     if options.get("location_row"):
         args += ["-LocationRow", options["location_row"]]
+    if options.get("description"):
+        args.append(
+            f"-Description:{options['description']}"
+        )  # one argument: a text starting with "-" is not a parameter
     if time_zone is not None:
         args.append(f"-SkyTimeZone:{time_zone:g}")  # one argument: a negative value is not read as a parameter
     if style:
@@ -331,8 +395,41 @@ def spec_args(
         args += ["-NativeGround", native]
     if options.get("weather"):
         args += ["-Weather", options["weather"]]
+    if options.get("logo_style"):
+        args += ["-LogoStyle", options["logo_style"]]
+    if not options.get("logo_own", True):
+        args.append("-NoOwnLogo")  # a style picked over the own logo.png
+    if options.get("logo_frame", True):  # used only with an own logo
+        args += ["-LogoFrame"] + ([] if options.get("logo_tag", True) else ["-LogoNoTag"])
+        if options.get("logo_text"):
+            args += ["-LogoText", "-LogoTextColour", options.get("logo_text_colour") or "white"]
+            if options.get("logo_text_y"):
+                args.append(f"-LogoTextOffsetY:{float(options['logo_text_y'])!r}")
+        if options.get("logo_background"):
+            args += ["-LogoBackground", options["logo_background"]]
+        moves = (
+            ("logo_zoom", "-LogoZoom", 1),
+            ("logo_x", "-LogoOffsetX", 0),
+            ("logo_y", "-LogoOffsetY", 0),
+            ("logo_rotate", "-LogoRotate", 0),
+        )
+        for key, arg, default in moves:
+            if options.get(key, default) != default:  # one argument: a negative value is not read as a parameter
+                args.append(f"{arg}:{float(options[key])!r}")
+    if not options.get("plate_border", True):
+        args.append("-PlateNoBorder")
+    for part, arg in (("plate", "-PlateOptions"),):
+        if options.get(f"{part}_options"):  # used only with the project's <part>.png, in the Stage IR's menu/
+            args += [arg, options[f"{part}_options"]]
+    if "tile_png" in options:  # the project's own tile, or none: the template's even if the Stage IR has a copy
+        args += menu_pictures.args(
+            "tile", Path(options["tile_png"]) if options["tile_png"] else None, options.get("tile") or {}
+        )
+    if art is not None:
+        args += menu_pictures.args("art", art[0], art[1])
     if options.get("edge_posts"):
         args.append("-EdgePosts")
     if marshals:
         args.append("-Marshals")
+    args.append("-ReplayCameras")  # always: without it the replay's cameras stay beside the host level's road (#2)
     return args

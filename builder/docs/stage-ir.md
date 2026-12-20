@@ -375,7 +375,7 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 | `schema`, `version` | must be `"acrxs/stage-ir"`, `>= 2` (`scripts/gen-ir-spec.ps1` refuses anything else) |
 | `name` | track and stage name in the menu, as written (any Unicode) |
 | `length_m` | stage length in the menu (km) |
-| `coordinates` | the convention in "Coordinate convention"; `y` is used as **absolute elevation** for the menu's min / max / start elevation |
+| `coordinates` | the convention in "Coordinate convention"; `y` is used as **absolute elevation** for the menu's min / max / start elevation. **Fork extension:** `start_geo` {`lat`, `lon`} (WGS84) is the menu's start location (`StartLocation`) and the sky's place |
 | `centreline`, `gates`, `timing` | as above: placement, splines, start / splits / finish, respawn, menu maps and height profile |
 | `collision` + its `.glb` | physics ground. Mesh material names are the surface codes listed in `surfaces[]` |
 | `surfaces[]` | `code` -> `acr_physical_material` (an ACR `PM_*` name); `dr2` may be `null`. Any code works (none has to be in `config/surface-map.toml`, which only `stage-ir` reads): physics comes from `collision.meshes[].acr_asset_path`, which must be in DA_PhysMaterialsMappingCommon (else remapped to `--unregistered-ground`); e.g. ACRMapGenerator's `DitchConcrete` (`PM_SurfaceGravelHard`) and `GroundRock` (`PM_SurfaceRock`), drawn by `[textured] ground_look_<code>` (fork extension) |
@@ -386,16 +386,67 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 |---|---|---|
 | `location.name` | menu location: the text before the first comma ("Corsica, FR" -> "Corsica"); also the location row (PascalCase) | the stage `name` |
 | `location.country` | flag and "Nation": an ISO 3166 alpha-2 code (`FR`) or an English country name, matched to a vanilla `DT_Countries` row | the template location's flag |
+| `road_line[]` (fork extension) | `[x, y, z, width]` (m) every metre or so along the road, optional: the road's UVs, its wheel lines among them, follow it instead of `centreline`, whose points 10 to 15 m apart make a corner of a hairpin; what lies over 1.5 m beyond the road's edge there (a side road) gets world-planar UVs |
 | `surface_segments[]` | `{from, to, surface}`: the longest `surface` picks the menu surface (asphalt / tarmac / concrete / paved -> Tarmac, snow / ice -> Snow, else Gravel) and the vanilla location copied for it (Alsace / Livigno / Wales). **Fork extension:** `style`, a `[textured.<style>]` of `config/visuals.toml`: that stretch's road is drawn in it (`RoadLooks.cs`); null or absent: its kind's (`--visuals-road-styles`), else the stage's (`--visuals-style`) | Gravel; one road look |
 | `sources.attribution[]` | the location's info-box text ("<location.name>. Built from <attribution>.") | `location.name` |
 | `sources.credit` | appended to the info-box text ("... <credit>."), e.g. the producer tool's credit line | nothing appended |
 | the file `render/vista.glb` (listed in `render[]` as `kind: "vista"`) | distant terrain ring (`--visuals-vista 1`) | no vista |
 | the file `render/ground_bake/manifest.json` (schema `ground_bake/1`, as in "ground_bake" above; **fork extension** for IRs) | ground colour: one BC1 texture and M_Simple MIC per tile on the collision ground, tile UVs; ground over no tile keeps the `[textured]` terrain material. Any top-down colour source works (ACRMapGenerator: aerial imagery) | `[textured]` terrain material everywhere |
+| the file `render/land_cover/manifest.json` (schema `land_cover/1`, "land_cover" below; **fork extension**) | native ground with `land_cover` on: what grows on the ground, a class per cell, each drawn in its own texture. Not read otherwise | the native ground's default class everywhere (with `land_cover` on: and a warning) |
+| the file `replay/cameras.json` (schema `replay_cameras/1`, "replay cameras" below; **fork extension**) | with the spec's `ReplayCameras`: where the replay's TV cameras stand and from where on the road each is in use | placed by the ground alone (docs/ir-stages.md) |
 | `pacenotes.tokens[]` | co-driver calls, see below | the host pace note table is emptied (no calls) |
 | `objects` | object collision (`config/object-collision.toml`); drawn from `render/objects.glb`, or from a game mesh named in a template's `acr_render` (**fork extension**, below) | none |
 
 Ignored by the build (kept for the producer's own use): `structures`, `surface_segments` beyond the menu surface and `style` (its `look`, `code`, ...),
-`validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
+`land_cover` (a summary; the file is what counts), `validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
+
+### land_cover (fork extension)
+
+`render/land_cover/` says what the ground is covered with, as a grid of classes. `stage-build --visuals-native-ground`
+draws each class in its own texture when its config has `land_cover` on (`NativeGround.Cover.cs`,
+docs/ir-stages.md); it finds the map from the IR folder. Only the look changes, never a surface code.
+
+```json
+{ "schema": "land_cover/1", "grid": "cover.u8.gz", "width": 2981, "height": 4347, "cell_m": 1.0,
+  "min_x": -1487.14, "min_z": -2169.02, "classes": ["", "soil", "straw", "crop"],
+  "source": { "provider": "...", "title": "...", "attribution": "..." } }
+```
+
+| field | meaning |
+|---|---|
+| `grid` | the file beside the manifest: gzip of `width` x `height` bytes, one per cell, row by row. Row 0 is the north edge (`min_z`), column 0 the west edge (`min_x`). Any other size stops the build |
+| `cell_m` | a cell's side. 1 m is enough: the borders are cut smooth between the cells, and what is lost is lost to the ground's triangles, not the cells (below) |
+| `min_x`, `min_z` | the grid's north-west corner in IR coordinates, as the bounds of `ground_bake`. Ground outside the grid takes the class of the nearest cell at its rim |
+| `classes[]` | the names; a cell's byte is the place in this list. `""`: no class, the native ground's default |
+| `source` | not read by the build |
+
+A name is a class of `config/native-ground.toml` (`class_<name>` or `material_<name>`): `soil`, `straw`, `crop`, `meadow`, `forest`,
+`forest_conifer`, `scrub`, `yard`, `wetland`. One that is not there is drawn as the default, with a warning. The producer should
+leave the cells along the road, side roads too, at `""`, so a field does not start at the road's edge: nothing else keeps
+it off there, as beside a road with a worn edge the verge is ground like the rest (docs/ir-stages.md). It should also drop
+areas smaller than a few triangles (a triangle's side is 1.4 m near the road and 6 m or more far from it).
+
+A narrow strip (a hedge) needs a width too, not only an area: the map is read at the triangles' corners, so a strip
+narrower than about one and a half of their sides breaks up or is gone, without a warning. Make it at least 3 m wide near the road and
+8 m far from it, or leave it out. On a real stage, strips 4 m wide kept 31 % of their area, 6 m 64 % and 8 m 80 %.
+
+### replay cameras (fork extension)
+
+`replay/cameras.json` says where the replay's TV cameras stand. `stage-build --replay-cameras 1` (the spec's
+`ReplayCameras`) reads it from the IR folder (`ReplayCameras.cs`); how a camera follows the car and zooms is the builder's.
+
+```json
+{ "schema": "replay_cameras/1", "length_m": 11253.468, "coverage": 0.983, "gaps": [],
+  "cameras": [ { "from_m": 0.0, "at_m": 55.0, "side": "left", "position": [2505.1, 237.2, 1462.3], "seen": 1.0 } ] }
+```
+
+| Field | Meaning |
+|---|---|
+| `cameras[]` | in the order of the road (none: as without the file) |
+| `from_m` | from here on the camera is in use, to the next one's `from_m` or the end of the road (`gates[].distance` scale). The first is 0, each is past the one before |
+| `at_m`, `side` | the point of the road it stands beside (same scale), `left` or `right` of it. The zoom is widest there |
+| `position` | the lens, in IR coordinates (x east, y up, z south, m). At least 2 m from the edges of the road, 60 m at most: `stage-check` fails outside, and so does `stage-build` (exit 5, no container). The edge is measured as `RoadCorridor` does: from the line through `centreline`, to each side as far as the gate's `left` / `right` is from its centre point, from one gate to the next in between. Where a gate's edge point is not abreast of its centre point the road is wider so than its edge points: 2 m from those is not enough |
+| `seen`, `coverage`, `gaps`, `length_m`, `fixed`, `by_hand`, `left_out` | for people and the app, not read: the part of its stretch on which it sees the car, the same for the whole road, the stretches without (`[from, to]`), the road's length; the cameras set by hand in the app (which of them this is, all of them, those left out) |
 
 ### objects.templates.*.acr_render (fork extension)
 
@@ -422,7 +473,8 @@ every render mesh: `road_overlap_tolerance_m`, from car height up to `overhang_h
 shapes. Tree templates (a shape with a `[objects] tree_shape_classes` class or a `PM_WallWoodTreeTrunks` wall), e.g.
 ACRMapGenerator's `acrmg_tree_<mesh>` with one `cylinder` trunk (`sSolidTreeLeafy`, `PM_WallWoodTreeTrunks`), are drawn
 with their game mesh the same way, and as trunk shapes otherwise (the glb proxy of a tree is never drawn, as for DR2
-trees). Instance transforms may scale non-uniformly (ACRMapGenerator's `acrmg_building`, a unit box with a
+trees). Placed by reference, a tree whose branches reach over the road is drawn with them
+(`trees_game_mesh_over_road`): only its trunk has to stand beside it. Instance transforms may scale non-uniformly (ACRMapGenerator's `acrmg_building`, a unit box with a
 `PM_WallConcrete` box collider). The report's `objects` block lists each game mesh (`game_meshes`), its sections
 (`game_mesh_sections`) and the trees drawn with it or not (`trees_game_mesh`, `trees_game_mesh_on_road`,
 `trees_game_mesh_too_heavy`; `render_mesh_road_fallback` per template).
@@ -532,6 +584,13 @@ where the IR has it even on the road: its shapes are not dropped from BakedData 
 reaching into the road corridor. `stage-check`'s road corridor checks skip what is within 4 m of one of its instances
 (`OnRoad.cs`).
 
+#### objects.templates.*.on_surface (fork extension)
+
+A `decor` template with `"on_surface": true` (ACRMapGenerator's loose stones on a gravel road and along an asphalt one) may lie on the road: an
+instance that stands at most 15 cm high as placed, square to the surface, is drawn there, where other decor that reaches
+into the road corridor is left out, and `stage-check` expects it. A higher one, or a template with shapes, is treated as
+any other. The checks around it stay on (`OnSurface.cs`).
+
 #### objects.templates.*.knock_over (fork extension)
 
 A template with `"knock_over": true` (ACRMapGenerator's rally signs, cones and barriers) is placed as the game's stages place their
@@ -545,7 +604,11 @@ A stage's ground has no Unreal collision (the car drives on BakedData), so a pro
 world: the ground within 15 m of each one is laid with 3 m boxes of the engine's cube, not drawn, their tops 1 cm under
 the ground drawn, of two roads over each other the one the prop stands on (`AcrMgKnockOverGround`, one instanced
 component). The report's `knock_over` has the instances and tiles;
-`stage-check` reads the actors, their meshes and places back (`GameMeshInstances.KnockOver.cs`).
+`stage-check` reads the actors, their meshes, places and masses back (`GameMeshInstances.KnockOver.cs`).
+
+`"mass_kg": 150` (optional, a number > 0, beside `knock_over`) gives the prop that mass in place of its mesh's: its
+`StaticMeshComponent`'s `BodyInstance` has `bOverrideMass` and `MassInKgOverride`, as Munster's branches that hold the
+barbed wire.
 
 #### objects.templates.*.acr_strip (fork extension)
 
@@ -573,12 +636,35 @@ along it, its v from the upper edge down. Every strip with the same texture goes
 }
 ```
 
+```json
+"acrmg_rally_barbed_0": {
+  "acr_strip": { ... },
+  "acr_tape": { "poles": ["rally_barbed_0_0", ...], "ties": [[0, 1.38, 0], ...],
+                "class": "/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence", "tension": 0.6 }
+}
+```
+
 With `acr_strip`: the game's own tape in place of the band, which waves and breaks when a car runs into it. `poles` are
-the ids of `knock_over` instances, not scaled, and `ties` where the tape is tied at each (metres, the tape template's
-frame). The poles become `TapePoleActor` actors (`AcrMgTapePole_<n>`) instead of `BC_PhysicsActor_C`, and each two
-neighbours get one `BC_NarrowTapeActor_C` (`AcrMgTape_<n>`) tied to both, 1.2 - 0.4 `tension` times as long as they are
-apart, as in the game's stages. A tape whose poles are not all placed by reference is drawn as its `acr_strip`. The
-report's `knock_over.tapes` lists them; `stage-check` reads their ends back (`GameMeshInstances.Tape.cs`).
+the ids of `knock_over` instances, scaled the same in all three axes if at all, and `ties` where the tape is tied at
+each (metres, the tape template's frame). The poles become `TapePoleActor` actors (`AcrMgTapePole_<n>`) instead of
+`BC_PhysicsActor_C`, and each two neighbours get one tape actor tied to both, 1.2 - 0.4 `tension` times as long as the
+ties are apart in the world, as in the game's stages; the ties are written in each pole mesh's own frame, not scaled,
+as the game's are.
+
+`class` is the tape's blueprint, one the fork knows (another is an error):
+
+- absent, or `/Game/Data/Environments/Common/BC_NarrowTapeActor`: `BC_NarrowTapeActor_C` (`AcrMgTape_<n>`), as
+  Hafren South's; `material` is needed.
+- `/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence`: `BC_LargeTapeActorBarbedWireFence_C`
+  (`AcrMgBarbedWire_<n>`), Munster's barbed wire, written as Munster's: its two ties, its end pole and its length, the
+  rest (height, rows, tension, `MI_BarbedWireFence`) the blueprint's. `material` is optional: without it the
+  blueprint's (with it, `OverrideMaterials`). `tension` sets only its length here, the blueprint's own being 0.6: give
+  0.6, as the game's stages do (0.96 times as long as the ties are apart).
+
+A tape whose poles are not all placed by reference is drawn as its `acr_strip`. The report's `knock_over.tapes` lists
+them with their class; `stage-check` reads their class, ends and lengths back (`GameMeshInstances.Tape.cs`).
+`stage-selftest --barbed-cell <a legacy cell of Munster's>` writes the game's barbed wire again from its own values and
+expects its bytes.
 
 #### objects.templates.*.acr_facade (fork extension)
 
@@ -639,7 +725,7 @@ is accepted; each image is cover-cropped (centred, aspect kept) to its target. P
 
 | file | menu use | target size | when missing |
 |---|---|---|---|
-| `menu/logo.png` | location logo plate (main menu, track select). **Implemented**: `gen-ir-spec.ps1` sets `Location.LogoPng` to it (or `-LogoPng <file>`); `scripts/location-logo-png.ps1` clears a white background connected to the border, crops to the logo and fits it (contain, not cover) | 485 x 218, transparent background | generated "RALLY <location>" plate |
+| `menu/logo.png` | location logo plate (main menu, track select). **Implemented**: `gen-ir-spec.ps1` sets `Location.LogoPng` to it (or `-LogoPng <file>`); `scripts/location-logo-png.ps1` clears a white background connected to the border, crops to the logo and fits it (contain, not cover); with `-LogoFrame`, `scripts/location-logo-frame.ps1` puts it in the rally plate instead (cover, under the style's frame, with or without the ACRMG band) | 485 x 218, transparent background | generated "RALLY <location>" plate |
 | `menu/tile.png` | location tile (portrait card on the main menu) | 406 x 737 | the vanilla template location's tile |
 | `menu/art.png` | stage backdrop 1325 x 922, variant banner 1720 x 448, lobby thumbnail 170 x 100, all cropped from this one image | at least 1920 x 1080, landscape, no text near the edges | the template stage's (Hafren South) photos |
 

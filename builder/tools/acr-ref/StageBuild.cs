@@ -76,6 +76,10 @@ internal static class StageBuild
         /// fork extension: an IR from another producer (stage-build --ir-producer 1, which build.ps1 passes for a spec with
         /// IrDir; kept in the report's options for stage-check): the rules for such IRs only, so DR2 stages build as before
         public bool FromProducer;
+        /// fork extension: the road's surface codes as an IR from another producer says them (each surface_segments
+        /// entry's "code"), drawn as road however short their stretch (RoadSurfaces.For); none for DR2 stages
+        public IReadOnlyCollection<string> RoadCodes => !FromProducer ? [] : (Json["surface_segments"] as JsonArray ?? [])
+            .Select(x => x?["code"]?.GetValue<string>()).OfType<string>().ToHashSet();
 
         public static Ir Load(string dir)
         {
@@ -197,6 +201,9 @@ internal static class StageBuild
             report["options"]!["sky_section"] = skySection;
             report["sky"] = Sky.Build(legacy, outRoot, Toml.Load(skyCfg), o, skySection);
         }
+        // fork extension: the dust and the tyre marks of the region the road's gravel is from (WheelEffects.cs)
+        if (o.Named.GetValueOrDefault("visuals") is { } wheelCfg && WheelEffects.Build(legacy, outRoot, ir, Visuals.Options.From(o.Named), wheelCfg, o.Usmap) is { } wheels)
+            report["wheel_effects"] = wheels;
         if (bounds)
             report["bounds"] = Bounds.Build(legacy, outRoot, pl.World!, o);
         if (park is not null)
@@ -207,19 +214,66 @@ internal static class StageBuild
         // fork extension (spec Marshals): Hafren's marshals at the start and the stop zone, moved to this road (Marshals.cs)
         if (o.Named.GetValueOrDefault("marshals-legacy") is { } hostCells) report["marshals"] = Marshals.Build(o, hostCells, outRoot, cellInfo, road);
 
+        // fork extension: the report is written before the checks with "checks" not done, and again after them with their
+        // verdict, so that a build that failed them, or stopped in them, does not leave a report that looks good
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
+        report["checks"] = new JsonObject { ["done"] = false };
         File.WriteAllText(reportPath, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine($"report -> {reportPath}");
 
-        int failures = Check(outRoot, ir, pl, hostColliders, Console.Out, report);
+        var checkOut = new FailLines(Console.Out);
+        int failures = Check(outRoot, ir, pl, hostColliders, checkOut, report);
+        checkOut.Flush();
+        report["checks"] = new JsonObject
+        {
+            ["done"] = true,
+            ["failures"] = failures,
+            ["fail"] = new JsonArray([.. checkOut.Fails.Select(l => (JsonNode?)JsonValue.Create(l))]),
+        };
+        File.WriteAllText(reportPath, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        if (failures > 0) Console.WriteLine($"stage-check: {failures} FAIL, in the report's \"checks\" ({reportPath})");
         return failures == 0 ? 0 : 5;
+    }
+
+    /// fork extension: the checks' output passed on to `inner`, its FAIL lines kept (without "FAIL ") for the report.
+    sealed class FailLines(TextWriter inner) : TextWriter
+    {
+        readonly System.Text.StringBuilder _line = new();
+        public List<string> Fails { get; } = [];
+        public override System.Text.Encoding Encoding => inner.Encoding;
+        public override void Write(char c)
+        {
+            inner.Write(c);
+            Keep(c);
+        }
+        public override void Write(string? s)
+        {
+            inner.Write(s);
+            foreach (char c in s ?? "") Keep(c);
+        }
+        void Keep(char c)
+        {
+            if (c == '\n') End();
+            else if (c != '\r') _line.Append(c);
+        }
+        public override void Flush()
+        {
+            if (_line.Length > 0) End();
+            inner.Flush();
+        }
+        void End()
+        {
+            var line = _line.ToString();
+            _line.Clear();
+            if (line.StartsWith("FAIL ", StringComparison.Ordinal)) Fails.Add(line[5..]);
+        }
     }
 
     static RoadProbe NewProbe(Ir ir, Placement pl, string objCfg)
     {
         var cfg = Toml.Load(objCfg);
         var surf = new SurfaceGrid(Path.Combine(ir.Dir, "collision.glb"), pl);
-        return new RoadProbe(Road(ir, pl), surf, cfg, RoadSurfaces.For(cfg.Arr("road", "surfaces"), surf, ir.Centre.Select(pl.ToUe).ToList(), underLine: ir.FromProducer));   // fork extension: underLine
+        return new RoadProbe(Road(ir, pl), surf, cfg, RoadSurfaces.For(cfg.Arr("road", "surfaces"), surf, ir.Centre.Select(pl.ToUe).ToList(), underLine: ir.FromProducer, declared: ir.RoadCodes));   // fork extension: underLine, declared
     }
 
     internal static RoadCorridor Road(Ir ir, Placement pl) =>
@@ -442,7 +496,7 @@ internal static class StageBuild
         {
             var surfaces = new SurfaceGrid(Path.Combine(ir.Dir, "collision.glb"), pl);
             objs = ObjectColliders.Build(ir.Objects, pl, objectsCfg, road, InPhysicsBounds, surfaces, ir.Centre.Select(pl.ToUe).ToList(),
-                                        underLine: ir.FromProducer);   // fork extension: underLine
+                                        underLine: ir.FromProducer, declared: ir.RoadCodes);   // fork extension: underLine, declared
             var objRemap = new JsonObject();
             foreach (var s in objs.Kept.Where(s => !registry.Contains(ObjPrefix + s.Material)))
             {
@@ -780,13 +834,16 @@ internal static class StageBuild
             var vopt = Visuals.Options.From(o.Named);
             var vcfg = vopt.LoadConfig(visualsCfg);
             // texture / MIC writer: DR2 textures, or (IR stages) the ground-bake tiles alone
-            // fork extension: or the native ground's game textures (Visuals.MicWriter) or the buildings' façades (Visuals.HasFacades)
-            var dr2 = Visuals.MicWriter(vopt) || Visuals.HasFacades(ir, vopt) ? new Dr2Materials(vcfg, ir.Dir, legacy, outRoot, packageRoot) : null;
+            // fork extension: or the native ground's game textures (Visuals.MicWriter) or the buildings' façades (Visuals.HasFacades) or a dirt road (RoadSoil)
+            var dr2 = Visuals.MicWriter(vopt) || Visuals.HasFacades(ir, vopt) || RoadSoil.Used(ir, vopt, vcfg) ? new Dr2Materials(vcfg, ir.Dir, legacy, outRoot, packageRoot) : null;
             r["visuals"] = Visuals.Build(cell, ir, pl, vcfg, vopt, objectShapes, InPhysicsBounds, dr2, () => Program.Open(o), pad);   // fork extension: the game files for acr_render meshes
         }
         r["actors"] = actors;
         r["dr2_centre_length_m"] = newLine.Length / 100;
         foreach (var a in actors) Console.WriteLine($"  {a}");
+        // fork extension (spec ReplayCameras, #2): the replay's TV cameras along this road (ReplayCameras.cs)
+        if (o.Named.GetValueOrDefault("replay-cameras") == "1")
+            r["replay_cameras"] = ReplayCameras.Place(cell, ReplayCameras.Mappings(o.Usmap), ir, pl, newLine, road, outRoot, cm => PolyToSpline(cm) * 100);
         cell.SaveTo(Path.Combine(outRoot, HostPaths.Cell + Path.GetExtension(path)));
 
         double sm(double cm) => Math.Clamp(cm, minS, maxS) / 100;
@@ -978,6 +1035,7 @@ internal static class StageBuild
             failures += TrackNames.Check(root, Toml.Load(namesCfg), w);
         if (report["bounds"] is { } boundsReport && pl.World is not null)
             failures += Bounds.Check(root, pl.World, boundsReport, w);
+        if (report["wheel_effects"] is { } wheels) failures += WheelEffects.Check(root, wheels, new Options().Usmap, w);   // fork extension
         if (report["marshals"] is { } marshals) failures += Marshals.Check(root, marshals, new Options().Usmap, w);   // fork extension
         if (report["options"]?["sky"]?.GetValue<string>() is { } skyCheckCfg)
             failures += Sky.Check(root, Toml.Load(skyCheckCfg), new Options(), w,
@@ -1000,7 +1058,7 @@ internal static class StageBuild
         {
             var cfg = Toml.Load(report["options"]!["objects"]!.GetValue<string>());
             var surf = new SurfaceGrid(Path.Combine(ir.Dir, "collision.glb"), pl);
-            var roadSurf = RoadSurfaces.For(cfg.Arr("road", "surfaces"), surf, ir.Centre.Select(pl.ToUe).ToList(), underLine: ir.FromProducer);   // fork extension: underLine
+            var roadSurf = RoadSurfaces.For(cfg.Arr("road", "surfaces"), surf, ir.Centre.Select(pl.ToUe).ToList(), underLine: ir.FromProducer, declared: ir.RoadCodes);   // fork extension: underLine, declared
             failures += CheckObjects(data, simpleStart, mapStart, simple, addedNode.GetValue<int>(), road,
                                      (x, y) => surf.At(x / 100, y / 100) is { } s && roadSurf.Contains(s), new OnRoad(ir.Objects, pl), w);   // fork extension: OnRoad.cs
         }
@@ -1051,6 +1109,7 @@ internal static class StageBuild
         C(missLine == 0, $"ground raycast every <=1 m along the centreline: {samples} samples, {missLine} without ground (max |dy| to the chord {maxLine * 100:0.#} cm)");
 
         var cell = new LegacyPackage(HostPaths.Resolve(root, HostPaths.Cell));
+        if (report["cell"]?["replay_cameras"] is { } cameras) failures += ReplayCameras.Check(cell, cameras, Road(ir, pl), new Options().Usmap, w);   // fork extension
         var cs = Splines.SplitComponent(cell.GetExportData(cell.FindExport("CenterSpline", "DMSplineComponent"))).Curves;
         double len = cs.Reparam.Points[^1].InVal / 100;
         double polyLen = 0;

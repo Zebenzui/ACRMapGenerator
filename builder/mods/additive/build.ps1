@@ -47,12 +47,13 @@ if (-not $Stages) { $Stages = @(Join-Path $workRoot 'acr\specs') }
 if (-not $Retoc) { $Retoc = Join-Path $workRoot 'bin\bin\retoc.exe' }
 if (-not (Test-Path $Retoc)) { throw "retoc not found at $Retoc" }
 . (Join-Path $root 'mods\common\vanilla.ps1')
+. (Join-Path $root 'mods\common\exit-hint.ps1')   # fork extension
 . (Join-Path $root 'scripts\native-ground-lib.ps1')   # fork extension: the spec's NativeGround
 
 function Run([string]$exe) {
     # Out-Host: keep native stdout off the success stream so callers' return values stay clean
     & $exe @args 2>&1 | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "$exe failed ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "$exe failed ($LASTEXITCODE)$(Get-ExitHint $exe $LASTEXITCODE)" }
 }
 
 function Copy-Tree([string]$src, [string]$dst) {
@@ -150,6 +151,8 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
         # fork extension: the spec's Marshals (gen-ir-spec.ps1 -Marshals): Hafren's marshals at the start and the stop zone, moved to this
         # road. Their levels are below the host level's path, so the relocation below takes them with it.
         if ($s.Marshals) { $sbArgs += @('--marshals-legacy', $legacy) }
+        # fork extension: the spec's ReplayCameras (gen-ir-spec.ps1 -ReplayCameras): the replay's TV cameras along this road (ReplayCameras.cs)
+        if ($s.ReplayCameras) { $sbArgs += @('--replay-cameras', '1') }
         # road look: the spec's VisualStyle (gen-ir-spec.ps1: gravel_fine for a mostly GravelFine stage), else by the menu
         # surface: [textured.<style>] in config/visuals.toml (e.g. Tarmac -> Alsace asphalt, gravel_fine -> Loutraki gravel)
         if ($s.VisualStyle) { $sbArgs += @('--visuals-style', ([string]$s.VisualStyle).ToLowerInvariant()) }
@@ -157,6 +160,9 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
         # fork extension: a mixed road, each surface kind's stretches in its own look (RoadLooks.cs); a Stage IR with a style
         # per stretch (surface_segments) is drawn by those, this only for the stretches without one
         if ($s.VisualStyles) { $sbArgs += @('--visuals-road-styles', [string]$s.VisualStyles) }
+        # fork extension: a dirt road's material is a copy of one of the game's gravel roads (RoadSoil.cs)
+        $looks = @($s.VisualStyle) + @([string]$s.VisualStyles -split '[,=]') + @($irJson.surface_segments | ForEach-Object { $_.style })
+        if (@(Get-SoilStyles $root | Where-Object { $_ -in $looks })) { Confirm-ReliefTemplate $stageLegacy $Retoc $paks 'soil_mic_template' }
         # fork extension: the edge posts (white posts along both road edges, a check of the road's width) only when the
         # spec asks for them (gen-ir-spec.ps1 -EdgePosts); they stand at the gate edges, not where the real road has posts
         if (-not $s.EdgePosts) { $sbArgs += @('--visuals-edge-posts', '0') }
@@ -194,7 +200,7 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
     $bake = Join-Path $ir 'render\ground_bake\manifest.json'
     # fork extension: an IR stage whose spec has NativeGround is drawn in the game's own textures, not the ground bake
     $nativeGround = if ($irMode) { New-NativeGroundConfig $s $root $work $idLower } else { $null }
-    if ($nativeGround) { $sbArgs += @('--visuals-native-ground', $nativeGround); Confirm-ReliefTemplate $stageLegacy $Retoc $paks }   # fork extension: the relief's MIC template
+    if ($nativeGround) { $sbArgs += @('--visuals-native-ground', $nativeGround); Confirm-ReliefTemplate $stageLegacy $Retoc $paks; 'edge_mic_template', 'edge_road_mic_template', 'ground_mic_template' | ForEach-Object { Confirm-ReliefTemplate $stageLegacy $Retoc $paks $_ } }   # fork extension: the templates of the ground's materials
     elseif (Test-Path $bake) { $sbArgs += @('--visuals-ground-bake', $bake) }
     Run $acrRef @sbArgs
 
@@ -229,6 +235,11 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
             if (-not (Test-Path $art)) { throw "${id}: missing DR2 loading art $art" }
             $menuArgs += @('--art', $art)
         }
+        elseif ($s.Menu.ArtPng) {
+            # fork extension: the stage's own art (an IR's menu/art.png), as placed (#457)
+            $menuArgs += @('--art-png', $s.Menu.ArtPng)
+            foreach ($k in 'Zoom', 'X', 'Y') { if ($null -ne $s.Menu."Art$k") { $menuArgs += @("--art-$($k.ToLowerInvariant())", ([double]$s.Menu."Art$k").ToString([cultureinfo]::InvariantCulture)) } }
+        }
         Run $additiveTool @menuArgs
     }
     # stage-build output: its Tex/Mat are copied into $outMod above, nothing reads it after this point
@@ -253,13 +264,17 @@ if (-not $stamped -or (Compare-Object $stamped $current)) {
 $filters = @('Data/Database/Main/')
 # templates of the generated menu textures (Menu.cs Images)
 if (@($specs | ? { $_.Menu -and $_.Menu.Images })) { $filters += 'Data/UITextures/Tracks/Tracks/Wales' }
-if (@($specs | ? { $_.Menu -and $_.Menu.Images -and $_.Menu.Art })) {
+if (@($specs | ? { $_.Menu -and $_.Menu.Images -and ($_.Menu.Art -or $_.Menu.ArtPng) })) {
     $filters += @('Data/UITextures/Tracks/T_HafrenSouthBackground', 'Data/UITextures/Tracks/TracksImages/Wales/T_Severne',
         'Data/UITextures/Tracks/LobbyImages/SingleStage/Wales/T_Afon_Lobby')
 }
 # templates of the generated location tile / logo (MenuLocations.cs)
-if (@($specs | ? { $_.Location.Template -and ($_.Location.TileArt -or $_.Location.GenLogo) })) {
+if (@($specs | ? { $_.Location.Template -and ($_.Location.TileArt -or $_.Location.TilePng -or $_.Location.GenLogo) })) {
     $filters += @('Data/UITextures/Tracks/T_WalesRally', 'Data/UITextures/Tracks/T_RallyWales')
+}
+# templates of the car's rally plate banners (MenuLocations.cs Round, Wide)
+if (@($specs | ? { $_.Location.Template -and $_.Location.Plates })) {
+    $filters += @('VehiclesShared/Textures/RallyPlates/T_GreeceRound_B', 'VehiclesShared/Textures/RallyPlates/T_GreeceWide_B')
 }
 foreach ($s in $specs) {
     # fork extension: the service park level of an IR spec, for stage-build's copy
@@ -342,15 +357,38 @@ if (-not $SkipRegistry) {
     $logoDir = Join-Path $work 'location-logos'
     & pwsh -NoProfile -File (Join-Path $root 'scripts\menu-location-logos.ps1') -Specs ($regSpecs -join ';') -Out $logoDir | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'menu-location-logos.ps1 failed' }
-    # own logo images (Location.LogoPng): fitted into the plate, replacing a generated one of the same row
+    # the car's rally plates (Location.Plates): <Row>.round.png and <Row>.wide.png, written into DT_StickersTrackLogos
+    & pwsh -NoProfile -File (Join-Path $root 'scripts\rally-plates.ps1') -Specs ($regSpecs -join ';') -Out $logoDir | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'rally-plates.ps1 failed' }
+    # own logo images (Location.LogoPng): fitted into the logo, or with Location.LogoFrame put in the plate of its
+    # LogoStyle (with the ACRMG band unless LogoTag is false); either replaces a generated one of the same row
     $ownLogos = @{}
     foreach ($f in $regSpecs) {
         $l = (Get-Content $f -Raw | ConvertFrom-Json).Location
-        if ($l.LogoPng -and $l.Template -and -not $l.Logo -and -not $ownLogos.ContainsKey($l.Row)) { $ownLogos[$l.Row] = $l.LogoPng }
+        if ($l.LogoPng -and $l.Template -and -not $l.Logo -and -not $ownLogos.ContainsKey($l.Row)) { $ownLogos[$l.Row] = $l }
     }
     foreach ($row in $ownLogos.Keys) {
-        & pwsh -NoProfile -File (Join-Path $root 'scripts\location-logo-png.ps1') -In $ownLogos[$row] -Out (Join-Path $logoDir "$row.png") | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "location-logo-png.ps1 failed for $row" }
+        $l = $ownLogos[$row]
+        $out = Join-Path $logoDir "$row.png"
+        if ($l.LogoFrame) {
+            $fa = @('-In', $l.LogoPng, '-Out', $out)
+            if ($l.LogoStyle) { $fa += @('-Style', $l.LogoStyle) }
+            if ($l.LogoTag -eq $false) { $fa += '-NoTag' }
+            if ($l.LogoBackground) { $fa += @('-Background', $l.LogoBackground) }
+            if ($l.LogoText) {
+                $fa += @('-Text', $l.Name.ToUpperInvariant(), '-TextColour', $(if ($l.LogoTextColour) { $l.LogoTextColour } else { 'white' }))
+                if ($null -ne $l.LogoTextOffsetY) { $fa += @('-TextOffsetY', ([double]$l.LogoTextOffsetY).ToString([Globalization.CultureInfo]::InvariantCulture)) }
+            }
+            foreach ($k in 'Zoom', 'OffsetX', 'OffsetY', 'Rotate') {
+                if ($null -ne $l."Logo$k") { $fa += @("-$k", ([double]$l."Logo$k").ToString([Globalization.CultureInfo]::InvariantCulture)) }
+            }
+            & pwsh -NoProfile -File (Join-Path $root 'scripts\location-logo-frame.ps1') @fa | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "location-logo-frame.ps1 failed for $row" }
+        }
+        else {
+            & pwsh -NoProfile -File (Join-Path $root 'scripts\location-logo-png.ps1') -In $l.LogoPng -Out $out | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "location-logo-png.ps1 failed for $row" }
+        }
     }
     $artDir = Join-Path $workRoot 'dr2\menu-art\frontend\streamed_textures\loading'
     # DR2 loading art is read only for generated tiles (Location.TileArt); IR-only registries need no DR2 install

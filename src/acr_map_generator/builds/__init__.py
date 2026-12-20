@@ -11,9 +11,10 @@ The package, by what it does:
 - view_cache: what the views share: Viewer (an image remade only when what it was made from changed), overlay (a
   georeferenced PNG for the map), the stage's Stage IR files;
 - map_views: the map's views of a built stage (the centre line, the Stage IR, the point cloud, terrain, surface and
-  canopy images, the fetch preview, the road's edges);
+  canopy and land cover images, the fetch preview, the road's edges);
 - scene3d: the 3D view's scene of a Stage IR (ground texture, trees, buildings, roadside);
-- pacenotes: the calls for the map and the store of their edits (draft, saved versions).
+- pacenotes: the calls for the map and the store of their edits (draft, saved versions);
+- replay: the replay's cameras, placed again at each change by hand.
 
 Each module calls the others through their module (view_cache.Viewer(...)), so a test replaces a function in the
 module that has it.
@@ -27,6 +28,7 @@ from .map_views import (
     canopy_view,
     fetch_view,
     ir_view,
+    land_cover_view,
     pointcloud_view,
     road_edges_view,
     surface_view,
@@ -42,6 +44,7 @@ from .pacenotes import (
     set_pacenote_edits,
     unsaved_pacenotes,
 )
+from .replay import replay_view
 from .scene3d import GROUND_PX, _ground_texture, ir_roadside, ir_scene, ir_scenery
 
 __all__ = [
@@ -59,10 +62,12 @@ __all__ = [
     "ir_scene",
     "ir_scenery",
     "ir_view",
+    "land_cover_view",
     "pacenote_draft",
     "pacenote_guess",
     "pacenote_view",
     "pointcloud_view",
+    "replay_view",
     "road_edges_view",
     "save_pacenote_drafts",
     "set_pacenote_edits",
