@@ -19,7 +19,7 @@
    추가 정보, 실행을 누르세요.
 2. **앱을 열고 Settings**(오른쪽 위)에서 폴더를 확인합니다. 스테이지를 게임에 넣기 전에 **빌더 작업 폴더**를
    골라야 하며, **게임과 같은 드라이브**에 있어야 합니다.
-3. **스테이지를 게임에 넣으려면**(7단계 Install) PC에 무료 도구 몇 가지가 더 필요합니다: PowerShell 7,
+3. **스테이지를 게임에 넣으려면**(8단계 Install) PC에 무료 도구 몇 가지가 더 필요합니다: PowerShell 7,
    .NET 10 SDK, Rust, C++ Build Tools. 설치 파일의 마지막 페이지에 각각의 링크가 있고, Install 단계에서 아직
    없는 것을 보여 줍니다.
 
@@ -28,7 +28,7 @@
 
 ## 어떻게 동작하나
 
-프로젝트 하나는 게임 메뉴의 로케이션이고, 그 아래 스테이지들은 지도 위의 Route가 됩니다. 앱은 일곱 단계를 거쳐 게임에 설치하도록 설계되어 있습니다:
+프로젝트 하나는 게임 메뉴의 로케이션이고, 그 아래 스테이지들은 지도 위의 Route가 됩니다. 앱은 여덟 단계를 거쳐 게임에 설치하도록 설계되어 있습니다:
 
 | 단계 | 하는 일 |
 |---|---|
@@ -36,9 +36,10 @@
 | **2. Terrain** | 노면 종류와 모양, 지면, 도로 옆 배수로·벽·암벽, 나무와 건물 |
 | **3. Props** | 가드레일과 펜스, 그리고 랠리 대회에 관련한 아이템들 : 표지판, 테이프, 바리케이드, 마샬과 관중을 안전 규칙에 따라 배치할 수 있습니다 |
 | **4. Pacenotes** | 도로에서 계산한 페이스노트 제안 : 직접 수정하고, 2D나 3D로 직접 달려보면서 확인합니다. |
-| **5. Menu** | 게임 메뉴의 그림과 글 (준비 중) |
+| **5. Cameras** | 리플레이 카메라를 도로 옆, 차가 보이는 곳에 놓습니다: 하나를 옮기거나, 반대편이나 더 높이 두거나, 끄고, 그 카메라로 스테이지를 봅니다 |
 | **6. Build** | 스테이지별 **Stage IR**(데이터로 된 스테이지)을 만듭니다 |
-| **7. Install** | 직접 설치된 Assetto Corsa Rally를 이용해 Stage IR에서 스테이지 모드를 빌드해, 다른 스테이지 모드 옆에 설치합니다 |
+| **7. Menu** | 장소 로고, 타일과 스테이지 그림, 차량의 랠리 번호판, 그리고 게임 메뉴에 나올 내용: 스테이지마다 길이, 출발 위치, 구간, 노면 |
+| **8. Install** | 직접 설치된 Assetto Corsa Rally를 이용해 Stage IR에서 스테이지 모드를 빌드해, 다른 스테이지 모드 옆에 설치합니다 |
 
 앱이 만드는 산출물에 관한 문서는 [What ACRMG makes](docs/glossary.ko.md#acrmg가-만드는-것)를 살펴보세요. <br/>
 각 단계별 자세한 설명은 [위키의 앱 설명](https://github.com/icq4ever/ACRMapGenerator/wiki/App)(영어)를 살펴보세요.<br/>
@@ -60,19 +61,21 @@
 
 ## 표기와 라이선스
 
-- **앱은 무료입니다.** 공식 배포판에는 설치할 때 동의하는 [사용 조건](TERMS.md)(영어)이 붙어 있습니다.
+- **앱은 [사용 조건](TERMS.md)(영어) 아래 무료입니다.** 설치할 때 이 조건에 동의합니다.
 - **스테이지를 배포할 때는 도구를 반드시 표기해야 합니다.** 내보낸 스테이지에 들어간 도구 표기("Made with ACR Map
   Generator"와 이 저장소 링크, 게임의 로케이션 정보창에 표시)를 지우지 말고, 배포하는 곳(다운로드 페이지, 릴리스
   노트, 설명)에 ACR Map Generator와 이 저장소 링크를 표기하여야 합니다. 도구 표기를 지우는 것은 허용되지 않습니다.
   표기가 없는 스테이지는 사용 조건 위반이며, 공식 배포판을 쓸 권리가 끝납니다. 무료 배포는 이것만 지키면 됩니다.
   판매는 먼저 이슈로 문의해 허락을 받아야 합니다.
+- **영상에도 도구와 데이터를 표기해야 합니다.** 스테이지의 영상, 스트림, 사진을 공개할 때는 설명란에 "Made with
+  ACR Map Generator"와 이 저장소 링크, 그리고 스테이지의 CREDITS.md에 있는 공개 데이터 출처를 적어야 합니다.
 - **공개 데이터의 출처도 표기해야 합니다.** 각 데이터의 라이선스가 요구하는 의무이며, 선택이 아닙니다. 스테이지마다
   필요한 표기는 `build/manifest.json`에 정리되어 있습니다. 예: **© IGN – LiDAR HD (Etalab 2.0)**,
   **© OpenStreetMap contributors (ODbL)**.
 - **스테이지마다 CREDITS.md**에 이 모든 표기(제작자, 도구, 설계 라이선스, 공개 데이터)가 들어 있습니다. Build와
   Install단계에서 스테이지 파일 옆에 md파일로 만들어두니, 공유할 때 함께 넣어 주세요.
 - **스테이지 설계를 공유하면**(Settings, Export this project) 다른 사람이 그것으로 빌드할 수 있습니다. 원래 만든
-  사람의 정보는 그대로 유지됩니다.
+  사람의 정보와 설계의 라이선스는 그대로 유지됩니다.
 - 코드는 오픈소스(MIT 또는 Apache-2.0)이고, 예제 스테이지 설계는 CC BY-SA 4.0입니다. 데이터 라이선스와 게임 약관을
   지키는 것은 스테이지를 배포하는 사람의 책임입니다. 전체 내용: 아래 [라이선스](#라이선스)와
   [docs/licensing.md](docs/licensing.md)(영어).
@@ -106,6 +109,7 @@ ESA, LiDAR와 항공사진을 공개하는 각국과 지역의 측량 기관(프
 테스트, 필요한 도구를 유지하는 데 쓰입니다.
 
 - [GitHub Sponsors](https://github.com/sponsors/icq4ever)
+- [Ko-fi](https://ko-fi.com/studio42)
 - 카카오페이: <br/>
 <img src="assets/kakaoDonation.jpg" alt="카카오페이" width="160">
 
@@ -176,7 +180,7 @@ blender --python scripts/blender_view_package.py -- <project>/<stage>/build/pack
 원 저장소의 라이선스 파일과 고지문은 `builder/` 안에 있습니다.
 
 
-앱의 7단계가 아래 명령을 대신 실행합니다. 직접 하려면 Windows, 게임, [.NET 10 SDK](https://dotnet.microsoft.com/),
+앱의 8단계가 아래 명령을 대신 실행합니다. 직접 하려면 Windows, 게임, [.NET 10 SDK](https://dotnet.microsoft.com/),
 [PowerShell 7](https://github.com/PowerShell/PowerShell), [Rust](https://rustup.rs/)(retoc과 매핑 도구용), git이
 필요합니다. 빌더는 게임 파일을 하드 링크로 재사용하므로 작업 폴더(`ACRXS_WORK`)가 **게임과 같은 드라이브**에 있어야
 합니다. (처음 한 번 준비할 것: [builder/docs/ir-stages.md](builder/docs/ir-stages.md#one-time-setup).)
@@ -230,5 +234,6 @@ Thiérache 등)의 메뉴 표 위에 ACRMG의 표를 쌓습니다. 다른 스테
 - 코드와 문서: MIT 또는 Apache-2.0 중 선택 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE))
 - `builder/`: ACR Extra Stages (cherrymcgerry), MIT 또는 Apache-2.0, `builder/` 안의 자체 라이선스 파일을 따름
 - 스테이지 정의(프로젝트 파일, 스테이지 파일과 경로, `examples/`): [CC BY-SA 4.0](locations/LICENSE)
-- 공식 배포판(설치 파일): 무료로 자유롭게 사용, [사용 조건](TERMS.md) 적용. 어떤 형태로 배포하든 도구 표기는 필수이고, 판매는 먼저 문의해 허락을 받아야 합니다.
+- "ACR Map Generator"라는 이름과 로고: 코드 라이선스에 포함되지 않습니다. 수정한 버전을 배포할 때는 다른 이름을 써야 하며, ACR Map Generator를 바탕으로 했다고 밝히는 것은 괜찮습니다.
+- 공식 배포판(설치 파일): 무료로 자유롭게 사용, [사용 조건](TERMS.md) 적용. 어떤 형태로 배포하든, 그리고 스테이지의 영상, 스트림, 사진에도 도구 표기는 필수이고, 판매는 먼저 문의해 허락을 받아야 합니다.
 - 이 도구로 만든 스테이지에는 원본 데이터의 라이선스도 함께 적용됩니다. [docs/licensing.md](docs/licensing.md)를 참고하세요. 이 라이선스와 게임 약관을 지키는 것은 스테이지를 배포하는 사람의 책임입니다 ([사용 조건](TERMS.md#your-responsibility)).

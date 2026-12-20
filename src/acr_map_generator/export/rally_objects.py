@@ -2,11 +2,13 @@
 and the app's map.
 
 Each piece is one of the game's own meshes, drawn where it is by the builder (acr_render). As in the game's own stages,
-bales and vehicles are solid (a collider), and signs, cones, plastic barriers and the tape's poles are loose props the
+bales, crowd barriers and vehicles are solid (a collider), and signs, cones, plastic barriers and the tape's poles are loose props the
 car knocks over (`knock_over`, by the builder), with a tape between the poles that breaks (`acr_tape`). People are decor.
 `on_road` on a template lets it stand on the road (the builder otherwise leaves out what reaches into it): a chicane is
 placed there by hand. The tape is the game's own, stretched by the builder from pole to pole; a build that cannot place
-it draws a band along a line instead (`acr_strip`) with the generator's texture, render/rally_tape.dds.
+it draws a band along a line instead (`acr_strip`) with the generator's texture (TAPE_TEXTURE). The barbed wire
+([roadside] barbed_wire) is the game's barbed wire tape the same way, on branches or wooden posts; drawn as a band, one
+wire (BARBED_TEXTURE).
 
 Measured with the game's files (acr-ref mesh-uv): the signs' front is the mesh's +Y, the vehicles' nose +X. A template's
 frame is x = mesh X, y = mesh Z, z = mesh Y; unturned, its z points south.
@@ -21,18 +23,26 @@ from pathlib import Path
 
 import numpy as np
 
-from ..core.rally import GROUPS, RallyConfig
+from ..core.rally import GROUPS, LINES, MODELS, RallyConfig, livery_of
 from .ir_objects import box, collider, game_mesh, quad_mesh, quat, template, unique_ids, yaw_quat
-from .rally import SideRoads, Track, Where, place
+from .rally import SideRoads, Track, Where, in_buildings, place
+from .roadside import BARBED_GAP, BARBED_WIRE, LINE_PROPS, feet_height, line_prop_mesh, piece_transform, tape_lines
 
 PROPS = "/Game/Props/RallyProps/"
 SIGNS = PROPS + "Signs/"
 CARS = "/Game/Props/NonDrivableVehicles/"
 CROWD = "/Game/Data/Crowd/CrowdMeshes/"
 PREFIX = "acrmg_rally_"
-TAPE_TEXTURE = "render/rally_tape.dds"
+# a tape's texture where it is drawn as a band (write_tape), by its color; None: red and white
+TAPE_TEXTURE = {
+    None: "render/rally_tape.dds", "red": "render/rally_tape_red.dds", "green": "render/rally_tape_green.dds",
+}  # fmt: skip
+TAPE_RGB = {"red": (196, 22, 28), "green": (44, 110, 44), "white": (232, 232, 228)}
 
 HAY, BODY = "PM_WallHayBale", "PM_WallBasic"
+WRAPPED = "/Game/Props/WalesProps/WalHafHaybaleA/SM_WalHafHaybaleA1"
+STRAW = "/Game/Props/Misc/RoundHayBaleRlCay/"
+BARRIER = LINE_PROPS["crowd_barrier_line"]
 
 
 @dataclass(frozen=True)
@@ -49,6 +59,9 @@ class Piece:
     tilt: bool = False  # lies on the ground's slope (the others stand upright)
     loose: bool = False  # the car knocks it over
     round: bool = False  # the collider is a cylinder
+    materials: tuple[str | None, ...] = ()  # in place of the mesh's own, by its slots (None: its own)
+    place: tuple | None = None  # the mesh's (position, rotation, scale) in the template's frame, when it is not as made
+    mass: float | None = None  # kg, when loose: in place of what the game makes of its size
 
 
 def _sign(name: str, half: float = 0.38, top: float = 0.73, look: str = "rally_sign", bottom: float = 0.0) -> Piece:
@@ -75,12 +88,23 @@ PIECES: dict[str, Piece] = {
         PROPS + "PlasticBarrierA/SM_PlasticBarrierAFix", (-0.76, 0.76, 0.0, 0.81, -0.27, 0.27), "rally_white",
         tilt=True, loose=True,
     ),
+    # Wales' wrapped (silage) bale, dark grey, and the straw one of Alsace's fields, each lying on its side or standing
+    # on end. The game has the straw one both ways; the wrapped one only lying, so it is stood up here: turned 90°
+    # about x (its length, z -0.98..0.83, then up from the ground) and its middle brought back over the place
     "hay_bale": Piece(
-        "/Game/Props/WalesProps/WalHafHaybaleA/SM_WalHafHaybaleA1", (-0.75, 0.75, 0.0, 1.5, -0.92, 0.83), "rally_hay",
-        solid=("sHaybail", HAY), tilt=True,
+        WRAPPED, (-0.75, 0.75, 0.0, 1.5, -0.92, 0.83), "rally_wrapped", solid=("sHaybail", HAY), tilt=True,
     ),
-    "ambulance": Piece(
-        CARS + "VanA/SM_VanCrew", (-3.12, 2.94, 0.0, 2.7, -1.24, 1.24), "rally_white", "x", 1, ("sMetalCar", BODY), True
+    "hay_bale_standing": Piece(
+        WRAPPED, (-0.76, 0.76, 0.0, 1.81, -0.76, 0.76), "rally_wrapped", solid=("sHaybail", HAY), tilt=True, round=True,
+        place=((0.0, 0.83, -0.75), (0.7071068, 0.0, 0.0, 0.7071068), 1.0),
+    ),
+    "straw_bale": Piece(
+        STRAW + "SM_RoundHayBaleRlCay", (-0.79, 0.81, 0.0, 1.42, -0.62, 0.7), "rally_hay", solid=("sHaybail", HAY),
+        tilt=True,
+    ),
+    "straw_bale_standing": Piece(
+        STRAW + "SM_RoundHayBaleClosedRlCay", (-0.77, 0.77, 0.0, 1.2, -0.77, 0.77), "rally_hay",
+        solid=("sHaybail", HAY), tilt=True, round=True,
     ),
     "intervention_car": Piece(
         CARS + "SuvA/SM_SuvA", (-2.55, 2.55, 0.0, 1.88, -1.19, 1.19), "rally_red", "x", 2, ("sMetalCar", BODY), True
@@ -101,7 +125,128 @@ PIECES: dict[str, Piece] = {
     "chevron_left": _sign("SM_ChicaneSignLeftB", 0.45, 1.0, "rally_red", -0.25),
     "chevron_right": _sign("SM_ChicaneSignRightB", 0.45, 1.0, "rally_red", -0.25),
     "cone": Piece(PROPS + "TrafficConeA/SM_TrafficConeA2", (-0.12, 0.12, 0.0, 0.71, -0.12, 0.12), "rally_cone", tilt=True, loose=True),
+    # the one beside the road too (roadside.py): a piece runs along x from 0 to BARRIER.seg
+    "crowd_barrier": Piece(
+        BARRIER.mesh, (0.0, BARRIER.seg, 0.0, BARRIER.height, -BARRIER.thick / 2, BARRIER.thick / 2), "barrier_metal",
+        "x", solid=(BARRIER.shape_class, BARRIER.wall),
+    ),
 }  # fmt: skip
+
+
+def _vehicles() -> dict[str, Piece]:
+    """The pieces of core.rally.MODELS, by name(): the game's parked vehicles, painted with its own materials."""
+    # model: mesh, extent, LOD, the body's slot (of three) and its material's stem, color -> what is after it
+    cars = {
+        "hatchback": ("HatchbackA/SM_HatchbackA", (-2.19, 2.22, 0.0, 1.46, -0.99, 0.99), 1, 2, "MI_HatchbackAMain",
+                      {"white": "White1", "black": "BlackMetal", "blue": "BlueMetal", "red": "RedMetal"}),
+        "sedan": ("SedanB/SM_SedanB", (-2.37, 2.38, 0.0, 1.47, -1.03, 1.03), 2, 0, "MI_SedanBMain",
+                  {"white": "White1", "gray": "Gray2", "black": "Black", "blue": "Blue", "beige": "Cappuccino"}),
+        "estate": ("StationWagonA/SM_StationWagon", (-2.34, 2.39, 0.0, 1.47, -1.03, 1.03), 2, 0,
+                   "MI_StationWagonAMain",
+                   {"white": "White", "gray": "Gray", "black": "Black", "blue": "Blue", "red": "Red"}),
+        "mpv": ("MpvA/SM_MpvA", (-2.56, 2.45, 0.0, 1.94, -1.12, 1.12), 2, 0, "MI_MpvAMain",
+                {"white": "White", "black": "Black", "blue": "Blue", "beige": "Cream", "red": "Red"}),
+        "suv": ("SuvA/SM_SuvA", (-2.55, 2.55, 0.0, 1.88, -1.19, 1.19), 2, 0, "MI_SuvAMain",
+                {"white": "1", "gray": "4", "blue": "2", "red": "", "beige": "3", "brown": "5", "yellow": "9"}),
+        "motorhome": ("MotorhomeA/SM_MotorhomeA", (-3.46, 3.47, 0.0, 3.1, -1.26, 1.26), 2, 0, "MI_MotorhomeAMain",
+                      {"white": "", "beige": "1", "gray": "4", "blue": "5"}),
+        **{m: (f"VanA/SM_Van{m.title()}", (-3.12, 2.96, 0.0, 2.7, -1.24, 1.24), 2, 2, "MI_VanAMain",
+               {"white": "02", "gray": "01", "black": "03", "blue": "05", "red": "06"}) for m in ("cargo", "passenger")},
+        "tractor": ("TractorA/SM_TractorA", (-2.78, 2.66, 0.0, 3.45, -1.36, 1.36), 2, 0, "MI_TractorAMain",
+                    {"green": "Green", "red": "Red", "blue": "Blue2"}),
+    }  # fmt: skip
+    out = {}
+    for kind in GROUPS["parked"]:
+        for model, colors in MODELS[kind].items():
+            mesh, size, lod, slot, stem, paint = cars[model]
+            folder = CARS + mesh.split("/")[0] + "/"
+            for c in colors:
+                own: list[str | None] = [None, None, None]
+                own[slot] = f"{folder}{stem}{paint[c]}"
+                if model == "mpv":  # its own has every light on, the indicators too
+                    own[1] = f"{folder}MI_MpvAMiscAllLightsOff"
+                out[f"{kind}_{model}_{c}"] = Piece(
+                    CARS + mesh, size, f"rally_paint_{c}", "x", lod, ("sMetalCar", BODY), True, materials=tuple(own)
+                )
+    return out
+
+
+PIECES |= _vehicles()
+
+
+def _ambulances() -> tuple[dict[str, Piece], dict[str, Piece]]:
+    """The game's ambulance (BC_Ambulance) in each livery, by name(): the van, and the lights and boards on it."""
+    a, vans, lights = CARS + "Ambulance/", {}, {}
+    for v in MODELS["ambulance"]:
+        its = v.title().replace("_", "")  # monte_carlo: MonteCarlo
+        vans[f"ambulance_{v}"] = Piece(
+            CARS + "VanA/SM_VanCrew", (-3.12, 2.94, 0.0, 2.7, -1.24, 1.24), "rally_white", "x", 1, ("sMetalCar", BODY),
+            True, materials=(None, None, f"{a}MI_VanAmbulance{its}"),
+        )  # fmt: skip
+        lights[f"ambulance_{v}_lights"] = Piece(
+            a + "SM_AmbulanceAccessories01", (-2.86, 3.04, 2.4, 2.71, -1.08, 1.08), "rally_blue", "x",
+            materials=(f"{a}MI_AmbulanceAccessoriesGlass{its}", f"{a}MI_VanAmbulanceAccessories{its}"),
+        )  # fmt: skip
+    return vans, lights
+
+
+_vans, LIGHTS = _ambulances()
+PIECES |= _vans
+
+
+def _boards() -> tuple[dict[str, Piece], dict[str, Piece]]:
+    """The course marking's pieces of core.rally.MODELS, by name(), and the distance boards on a rubber foot (a road)."""
+    out, footed = {}, {}
+    # the game's own junction sign (BC_JunctionDirectionSign): the arrow, made pointing left, on its pole at ARROW_H,
+    # turned about its face to point another way
+    turned = {
+        "left": ((0.0, 0.0, 0.0, 1.0), (-0.46, 0.07, 0.9, 1.14)),
+        "right": ((0.0, 0.0, 1.0, 0.0), (-0.07, 0.46, 0.9, 1.14)),
+        "straight": ((0.0, 0.0, -0.7071068, 0.7071068), (-0.12, 0.12, 0.95, 1.48)),
+    }
+    for way, (rot, box_) in turned.items():
+        for c, m in (("orange", "Orange1"), ("yellow", "Yellow")):
+            out[f"junction_arrow_{way}_{c}"] = Piece(
+                SIGNS + "SM_JunctionDirectionArrowA", (*box_, -0.03, 0.02), f"rally_paint_{c}", loose=True,
+                materials=(f"{SIGNS}MI_JunctionDirectionA{m}",), place=((0.0, ARROW_H, 0.007), rot, 1.19),
+            )  # fmt: skip
+    for n in MODELS["distance_sign"]:
+        for c in ("white", "yellow"):
+            own, look = (f"{SIGNS}MI_DistanceSigns{c.title()}",), f"rally_paint_{c}"
+            key, mesh = f"distance_sign_{n}_{c}", f"{SIGNS}SM_DistanceSign{n}"
+            out[key] = Piece(mesh, (-0.24, 0.24, 0.0, 0.7, -0.015, 0.015), look, loose=True, materials=own)
+            footed[key + FOOT] = Piece(
+                mesh + "B", (-0.24, 0.24, 0.0, 0.77, -0.17, 0.17), look, tilt=True, loose=True, materials=own
+            )
+    for n in MODELS["jump_measure"]:  # the meshes of 40, 50 and 60 are not named by what they read
+        mesh = {"40": "06", "50": "11", "60": "26"}.get(n, f"{int(n):02d}")
+        out[f"jump_measure_{n}_white"] = Piece(
+            f"{SIGNS}SM_JumpMeasure{mesh}", (-0.18, 0.18, 0.0, 0.6, -0.015, 0.015), "rally_paint_white", loose=True
+        )
+    return out, footed
+
+
+FOOT = "_foot"
+ARROW_H = 1.022  # m: where the junction arrow hangs on its pole
+_stuck, _footed = _boards()
+PIECES |= _stuck
+# as big as the game has it where it stands (BC_CornerCutting_Cone)
+PIECES["corner_cut"] = Piece(
+    PROPS + "CornerCuttingA/SM_CornerCuttingA", (-0.14, 0.14, 0.0, 1.93, -0.14, 0.14), "rally_red", tilt=True,
+    loose=True, place=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), 1.4),
+)  # fmt: skip
+
+
+def name(o: dict) -> str:
+    """An object's piece: its kind, with its model and colour where it has several (the first when not given)."""
+    models = MODELS.get(o["kind"])
+    if not models:
+        return o["kind"]
+    model = o.get("model") or next(iter(models))
+    color = o.get("color") or next(iter(models[model]), None)
+    return f"{o['kind']}_{model}" + (f"_{color}" if color else "")
+
+
 BALE_FLIP = 1.13  # m up once upside down: what was 0.09 m in the ground is again
 
 # the tape's poles: the red and white tube on its black foot (tarmac, a side road), the wooden stake (soft ground; not the one
@@ -117,12 +262,48 @@ POLES = {
         loose=True,
     ),
 }
+# the other pieces that go with one: the distance boards' on a foot, the junction arrow's pole
+POLES |= _footed
+POLES["arrow_pole"] = Piece(
+    SIGNS + "SM_JunctionDirectionPoleB", (-0.02, 0.02, -0.17, 1.05, -0.01, 0.01), "rally_wood", loose=True,
+    place=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), 0.7),
+)  # fmt: skip
 STAKE_LIFT = 0.5  # m: the stake's mesh is centred on its middle
 TAPE_TOP, TAPE_H, TAPE_SAG = 0.97, 0.08, 0.05  # m: its upper edge at a pole, its height, how much it hangs between two
 POLE_GAP = 4.0  # m between two poles at most
-TAPE_GAME = PROPS + "SafetyNetting/M_NarrowTapes_Inst1"  # the game's tape: red and white
+SHORT = 0.5  # m: no crowd barrier shorter than this
+# the game's tapes, by color: red and white stripes, and (its Stripes switch off) all red, all green
+TAPE_GAME = {
+    None: PROPS + "SafetyNetting/M_NarrowTapes_Inst1",
+    "red": PROPS + "SafetyNetting/M_NarrowTapes_Inst",
+    "green": PROPS + "SafetyNetting/M_NarrowTapes_Green",
+}
 TAPE_TENSION = 0.65  # of the game's (0.5 to 0.8): how tight it is between two poles
 TAPE_REPEAT = 0.4  # m of tape per repeat of its texture: a red and a white stripe
+
+# the barbed wire's poles, as the game's own stages have them: Munster's crooked branches (the mesh centred on its middle,
+# 1.06482 m long, scaled 1.0 to 1.5, 150 kg), Sisteron's wooden posts (1.129 m, its base at 0, the Sisteron wood)
+BRANCH = "/Game/Props/Nature/OldTreeBranchWgquchfs/SM_OldTreeBranchWgquchfs_Rotated"
+BRANCH_HALF, BRANCH_KG, BRANCH_SCALES = 0.53241, 150, (1.1, 1.3, 1.5)
+FENCE_POLES = "/Game/Props/Fences/SmallFencesPoles/"
+POST_TIE = 1.1285  # m: where the wire is tied on a post (the branch's: its top)
+for _s in BRANCH_SCALES:
+    POLES[f"barbed_branch_{round(_s * 100)}"] = Piece(
+        BRANCH, (-0.06, 0.06, 0.0, round(2 * BRANCH_HALF * _s, 3), -0.06, 0.06), "rally_wood", loose=True,
+        place=((0.0, round(BRANCH_HALF * _s, 5), 0.0), (0.0, 0.0, 0.0, 1.0), _s), mass=BRANCH_KG,
+    )  # fmt: skip
+POLES["barbed_post"] = Piece(
+    FENCE_POLES + "SM_SmallFencesPole4", (-0.05, 0.05, 0.0, 1.129, -0.05, 0.05), "rally_wood", loose=True,
+    materials=(FENCE_POLES + "MI_WoodenFenceXfrobaziySisteron",),
+)  # fmt: skip
+BARBED_LEAN = {"branch": 8.0, "post": 5.0}  # degrees a pole leans at most, any way
+# the game's barbed wire tape (its height, rows and material its class's own), as tight as the game's stages have it
+BARBED_CLASS = "/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence"
+BARBED_TENSION = 0.6
+BARBED_ROWS = (0.12, 0.40, 0.66)  # m below the tie: its three wires (the game's texture: 15, 50 and 83 % of its 0.8 m)
+BARBED_SAG = 0.03  # m a wire hangs between two poles in the preview
+# drawn as a band where the game's cannot be placed: one wire, its texture made here (write_barbed)
+BARBED_TEXTURE, BARBED_H, BARBED_REPEAT = "render/barbed_wire.dds", 0.02, 0.5
 
 # the game's spectators: mesh folder -> (material name's stem, its hands-in-pockets set); by their clothes
 _SUMMER = ("Amit_Summer", "Carla_Summer", "Isabelle_Summer", "James_Summer", "Nathan_Summer", "Rin_Summer")
@@ -131,13 +312,6 @@ _WINTER = ("Carla_Winter", "Corey_Winter", "Isabelle_Winter", "Otto_Winter", "Ph
 _POCKETS_2 = ("Carla_Summer", "Carla_Winter", "Corey_Autumn")
 PERSON = (-0.25, 0.25, 0.0, 1.75, -0.15, 0.15)
 POSES = ("standing", "standing", "pockets", "talking")  # standing twice: half of them
-
-# the ambulance's livery by country (the game's eight); others: the nearest in looks
-LIVERY = {
-    "ES": "Spain", "FR": "France", "GR": "Greece", "JP": "Japan", "MC": "MonteCarlo", "SE": "Sweden", "FI": "Finland",
-    "GB": "Wales", "IE": "Wales", "NO": "Sweden", "DK": "Sweden", "EE": "Finland", "LV": "Finland", "CY": "Greece",
-    "PT": "Spain", "AD": "Spain", "BE": "France", "LU": "France", "CH": "France", "IT": "MonteCarlo",
-}  # fmt: skip
 
 
 def _crowd(name: str, pose: str) -> dict:
@@ -162,31 +336,27 @@ def _template(key: str, p: Piece, game: dict) -> dict:
             else {"width": round(x1 - x0, 3), "height": round(y1 - y0, 3), "length": round(z1 - z0, 3)}
         )
         shapes.append(collider(key, kind, dims, [round(v, 3) for v in c], *p.solid))
-    loose = {"knock_over": True} if p.loose else {}
+    loose = {"knock_over": True, **({"mass_kg": p.mass} if p.mass else {})} if p.loose else {}
     return {"on_road": True, **loose, **template(key, "acr-map-generator rally day", shapes, game, decor=not p.solid)}
 
 
-def templates(kinds, people, livery: str) -> dict[str, dict]:
+def templates(kinds, people) -> dict[str, dict]:
     """The templates of these kinds (and POLES' names), and of these people ((name, pose))."""
     out = {}
     for k in sorted(kinds):
-        p = PIECES.get(k) or POLES[k]
+        p = PIECES.get(k) or POLES.get(k) or LIGHTS[k]
         g = game_mesh(p.mesh, p.lod)
+        if p.place:
+            at, rot, k_ = p.place
+            g["transform"] |= {"position": list(at), "rotation": list(rot), "scale": [k_, k_, k_]}
+        if p.materials:
+            g["materials"] = list(p.materials)
         if k == "bale_right":
             g["transform"]["position"], g["transform"]["rotation"] = [0.0, BALE_FLIP, 0.0], [0.0, 0.0, 1.0, 0.0]
+        if k == "crowd_barrier":
+            g["transform"]["position"] = [BARRIER.shift, 0.0, 0.0]
         if k == "stake":
             g["transform"]["position"] = [0.0, STAKE_LIFT, 0.0]
-        if k == "ambulance":
-            a = CARS + "Ambulance/"
-            g["materials"] = [None, None, f"{a}MI_VanAmbulance{livery}"]
-            lights = game_mesh(a + "SM_AmbulanceAccessories01")
-            lights["materials"] = [
-                f"{a}MI_AmbulanceAccessoriesGlass{livery}",
-                f"{a}MI_VanAmbulanceAccessories{livery}",
-            ]
-            out[PREFIX + "ambulance_lights"] = _template(
-                PREFIX + "ambulance_lights", Piece("", (-2.86, 3.04, 2.4, 2.71, -1.08, 1.08), p.look), lights
-            )
         out[PREFIX + k] = _template(PREFIX + k, p, g)
     for name, pose in sorted(people):
         key = f"{PREFIX}person_{name}_{pose}"
@@ -222,16 +392,43 @@ def _poles(line: np.ndarray) -> np.ndarray:
     return np.vstack(pts)
 
 
+def _spaced(line: np.ndarray, gap: float) -> np.ndarray:
+    """Points along a line (n, 2) evenly apart, `gap` m at most, from its first point to its last: the barbed wire's
+    poles (its points are a gap apart along the road, a little more beyond the edge of a bend)."""
+    d = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    t = np.linspace(0.0, d[-1], max(1, int(np.ceil(d[-1] / gap))) + 1)
+    return np.column_stack([np.interp(t, d, line[:, 0]), np.interp(t, d, line[:, 1])])
+
+
+def _joints(line: np.ndarray) -> np.ndarray:
+    """Where crowd barriers along a line meet (n, 2): at each of its points, and between two as many whole pieces as
+    come nearest to their length (each then drawn a little longer or shorter). Points closer than SHORT m to the last
+    are left out; fewer than two: no barrier."""
+    pts = [line[0]]
+    for b in line[1:]:
+        a = pts[-1]
+        length = np.hypot(*(b - a))
+        if length < SHORT:
+            continue
+        n = max(1, round(length / BARRIER.seg))
+        pts.extend(a + (b - a) * (np.arange(1, n + 1) / n)[:, None])
+    return np.array(pts)
+
+
 def _edge(poles: np.ndarray) -> np.ndarray:
     """The tape's upper edge (m, 3) between its poles (n, 3: E, N, height), hanging a little."""
-    top = poles + [0, 0, TAPE_TOP]
+    return _hung(poles + [0, 0, TAPE_TOP], TAPE_SAG)
+
+
+def _hung(top: np.ndarray, sag: float) -> np.ndarray:
+    """A line (m, 3) through these points (n, 3: E, N, height) that hangs `sag` m between two."""
     u = np.linspace(0, 1, 5)[:-1]
     edge = (top[:-1, None] + (top[1:] - top[:-1])[:, None] * u[None, :, None]).reshape(-1, 3)
-    edge[:, 2] -= np.tile(TAPE_SAG * 4 * u * (1 - u), len(top) - 1)
+    edge[:, 2] -= np.tile(sag * 4 * u * (1 - u), len(top) - 1)
     return np.vstack([edge, top[-1:]])
 
 
-def _tape(key: str, poles: np.ndarray, ids: list[str]) -> tuple[dict, tuple]:
+def _tape(key: str, poles: np.ndarray, ids: list[str], color: str | None = None) -> tuple[dict, tuple]:
     """The template of the tape between these poles (n, 3: E, N, height; their instances' ids), in metres from the first
     one, and its preview mesh."""
 
@@ -242,24 +439,61 @@ def _tape(key: str, poles: np.ndarray, ids: list[str]) -> tuple[dict, tuple]:
     line, ties = local(_edge(poles)), local(poles + [0, 0, TAPE_TOP - TAPE_H / 2])
     return {
         "on_road": True,
-        "acr_strip": {"texture": TAPE_TEXTURE, "height_m": TAPE_H, "repeat_m": TAPE_REPEAT, "line": line.tolist()},
-        "acr_tape": {"poles": ids, "ties": ties.tolist(), "material": TAPE_GAME, "tension": TAPE_TENSION},
+        "acr_strip": {
+            "texture": TAPE_TEXTURE[color],
+            "height_m": TAPE_H,
+            "repeat_m": TAPE_REPEAT,
+            "line": line.tolist(),
+        },
+        "acr_tape": {"poles": ids, "ties": ties.tolist(), "material": TAPE_GAME[color], "tension": TAPE_TENSION},
         **template(key, "acr-map-generator rally day", [], None, decor=True),
-    }, (*_ribbon(line), "rally_tape")
+    }, (*_ribbon(line), f"rally_tape_{color}" if color else "rally_tape")
 
 
-def build(objects: list[dict], track: Track, origin, livery: str = "Spain", winter: bool = False, seed: int = 1,
+def _leant(rng, lean: float) -> np.ndarray:
+    """A pole's rotation (IR frame): turned any way about the vertical, then leant up to `lean` degrees any way."""
+    yaw, by, way = rng.uniform(0, 2 * np.pi), np.radians(rng.uniform(0, lean)), rng.uniform(0, 2 * np.pi)
+    x = np.array([np.cos(yaw), 0.0, -np.sin(yaw)])
+    turn = np.column_stack([x, [0.0, 1.0, 0.0], np.cross(x, [0.0, 1.0, 0.0])])
+    a = np.array([np.cos(way), 0.0, np.sin(way)])  # about a level axis
+    k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    return (np.eye(3) + np.sin(by) * k + (1 - np.cos(by)) * k @ k) @ turn
+
+
+def _barbed(key: str, ties: np.ndarray, at: np.ndarray, ids: list[str]) -> tuple[dict, tuple]:
+    """The template of the barbed wire tied at these points (n, 3: E, N, height; its poles' instances' ids), in metres
+    from `at` (the first pole's foot), and its preview mesh: its three wires."""
+
+    def local(p: np.ndarray) -> np.ndarray:
+        d = p - at
+        return np.round(np.column_stack([d[:, 0], d[:, 2], 0.0 - d[:, 1]]), 3)
+
+    wires = [local(_hung(ties - [0, 0, h], BARBED_SAG)) for h in BARBED_ROWS]
+    return {
+        "on_road": True,
+        "acr_strip": {
+            "texture": BARBED_TEXTURE,
+            "height_m": BARBED_H,
+            "repeat_m": BARBED_REPEAT,
+            "line": (wires[0] + [0.0, BARBED_H / 2, 0.0]).tolist(),
+        },
+        "acr_tape": {"poles": ids, "ties": local(ties).tolist(), "class": BARBED_CLASS, "tension": BARBED_TENSION},
+        **template(key, "acr-map-generator rally day", [], None, decor=True),
+    }, (*_ribbon(*wires, h=0.01), "rally_wire")
+
+
+def build(objects: list[dict], track: Track, origin, livery: str = "spain", winter: bool = False, seed: int = 1,
           side_roads=(), stand=None) -> tuple[dict | None, dict]:  # fmt: skip
     """The IR `objects` block (None: nothing) and the preview meshes {template: (positions, normals, triangles,
     material)} of the rally day's objects (E, N: rally.place's, or the stage file's). stand(points) -> heights: the
-    ground as built (None: the track's)."""
+    ground as built (None: the track's). livery: an ambulance's without a model."""
     if not objects:
         return None, {}
     stand = stand or track.height
     ox, oy = origin
     rng = np.random.default_rng([seed, 0xC0A7])
     who = _WINTER if winter else _SUMMER + _AUTUMN
-    points = [(i, o) for i, o in enumerate(objects) if o["kind"] != "tape"]
+    points = [(i, o) for i, o in enumerate(objects) if o["kind"] not in (*LINES, BARBED_WIRE)]
     instances: list[dict] = []
     used: set[str] = set()
     people: set[tuple[str, str]] = set()
@@ -276,34 +510,46 @@ def build(objects: list[dict], track: Track, origin, livery: str = "Spain", wint
     tapes = {i: _poles(np.asarray(o["line"], float)[:, :2]) for i, o in enumerate(objects) if o["kind"] == "tape"}
     p = np.vstack([np.empty((0, 2)), *tapes.values()])  # every tape's poles
     xy = np.array([o["xy"] for _, o in points], float).reshape(-1, 2)
-    lie = np.array([getattr(PIECES.get(o["kind"]), "tilt", False) for _, o in points], bool)
+
+    def soft(q: np.ndarray) -> np.ndarray:  # a stake goes into the ground: not on the road nor at a side road's mouth
+        return (track.locate(q)[2] > 0.3) & ~SideRoads(side_roads).near(q, 2.0)
+
+    names = [
+        name({"model": livery, **{k: v for k, v in o.items() if v}} if o["kind"] == "ambulance" else o)
+        for _, o in points
+    ]
+    if hard := [j for j, (_, o) in enumerate(points) if o["kind"] == "distance_sign"]:
+        for j, stuck in zip(hard, soft(xy[hard])):
+            names[j] += "" if stuck else FOOT
+    piece_of = {**POLES, **PIECES}
+    lie = np.array([getattr(piece_of.get(k), "tilt", False) for k in names], bool)
     # the ground under each, and about what lies on it (its slope): as far out as the piece reaches, 0.3 to 1.2 m
-    far = np.array(
-        [np.clip(PIECES[o["kind"]].size[1], 0.3, 1.2) if t else 0.0 for (_, o), t in zip(points, lie)], float
-    )
+    far = np.array([np.clip(piece_of[k].size[1], 0.3, 1.2) if t else 0.0 for k, t in zip(names, lie)], float)
     about = xy[lie] + far[lie, None] * np.array([[1, 0], [-1, 0], [0, 1], [0, -1]], float)[:, None]
     z, around, foot = np.split(stand(np.vstack([xy, about.reshape(-1, 2), p])), np.cumsum([len(xy), 4 * lie.sum()]))
     around, grade = around.reshape(4, -1), np.zeros((len(xy), 2))
     grade[lie] = ((around[[0, 2]] - around[[1, 3]]) / (2 * far[lie])).T.clip(-0.35, 0.35)
-    for (i, o), (e, n), h, t, g in zip(points, xy, z, lie, grade):
+    for (i, o), piece, (e, n), h, t, g in zip(points, names, xy, z, lie, grade):
         kind = o["kind"]
         if kind == "spectator":
-            name, pose = who[rng.integers(len(who))], POSES[rng.integers(len(POSES))]
-            people.add((name, pose))
-            add(f"{kind}_{i}", f"person_{name}_{pose}", e, n, h, yaw_quat(_turn(o["heading"], "y")))
+            person, pose = who[rng.integers(len(who))], POSES[rng.integers(len(POSES))]
+            people.add((person, pose))
+            add(f"{kind}_{i}", f"person_{person}_{pose}", e, n, h, yaw_quat(_turn(o["heading"], "y")))
             continue
-        used.add(kind)
-        yaw = _turn(o["heading"], PIECES[kind].front)
+        used.add(piece)
+        yaw = _turn(o["heading"], piece_of[piece].front)
         rot = _lying(yaw, *g) if t else yaw_quat(yaw)
-        add(f"{kind}_{i}", kind, e, n, h, rot)
+        add(f"{kind}_{i}", piece, e, n, h, rot)
         if kind == "ambulance":
-            add(f"{kind}_{i}_lights", "ambulance_lights", e, n, h, rot)
+            used.add(piece + "_lights")
+            add(f"{kind}_{i}_lights", piece + "_lights", e, n, h, rot)
+        if kind == "junction_arrow":
+            used.add("arrow_pole")
+            add(f"{kind}_{i}_pole", "arrow_pole", e, n, h, rot)
 
     if tapes:
         ends = np.cumsum([len(q) for q in tapes.values()])[:-1]
-        # a stake goes into the ground: not on the road nor at a side road's mouth
-        soft = (track.locate(p)[2] > 0.3) & ~SideRoads(side_roads).near(p, 2.0)
-        stood = zip(tapes, np.split(np.column_stack([p, foot]), ends), np.split(soft, ends))
+        stood = zip(tapes, np.split(np.column_stack([p, foot]), ends), np.split(soft(p), ends))
     else:
         stood = ()
     for i, poles, in_ground in stood:
@@ -311,10 +557,56 @@ def build(objects: list[dict], track: Track, origin, livery: str = "Spain", wint
             used.add(w := "stake" if stake else "pole")
             add(f"tape_{i}_{k}", w, e, n, h, [0.0, 0.0, 0.0, 1.0])
         key = f"{PREFIX}tape_{i}"  # a template of its own
-        strips[key], meshes[key] = _tape(key, poles, [f"rally_tape_{i}_{k}" for k in range(len(poles))])
+        strips[key], meshes[key] = _tape(
+            key, poles, [f"rally_tape_{i}_{k}" for k in range(len(poles))], objects[i].get("color")
+        )
         add(f"tape_{i}", f"tape_{i}", *poles[0], [0.0, 0.0, 0.0, 1.0])
 
-    tpls = {**templates(used, people, livery), **strips}
+    for i, o in enumerate(objects):  # each pole turned and leant its own way, a branch as big as it comes
+        if o["kind"] != BARBED_WIRE:
+            continue
+        kind = o.get("poles") or "branch"
+        at = _spaced(np.asarray(o["line"], float)[:, :2], BARBED_GAP[kind])
+        at = np.column_stack([at, stand(at)])
+        pick = np.random.default_rng([seed, 0xBA4B, o.get("run", i)])
+        ties = []
+        for k, (e, n, h) in enumerate(at):
+            r = _leant(pick, BARBED_LEAN[kind])
+            if kind == "branch":
+                sc = BRANCH_SCALES[pick.integers(len(BRANCH_SCALES))]
+                tpl, up = f"barbed_branch_{round(sc * 100)}", 2 * BRANCH_HALF * sc
+            else:
+                tpl, up = "barbed_post", POST_TIE
+            used.add(tpl)
+            add(f"barbed_{i}_{k}", tpl, e, n, h, np.round(quat(r), 6).tolist())
+            v = r @ [0.0, up, 0.0]  # IR: x east, y up, z south
+            ties.append([e + v[0], n - v[2], h + v[1]])
+        key = f"{PREFIX}barbed_{i}"  # a template of its own
+        ids = [f"rally_barbed_{i}_{k}" for k in range(len(at))]
+        strips[key], meshes[key] = _barbed(key, np.array(ties), at[0], ids)
+        add(f"barbed_{i}", f"barbed_{i}", *at[0], [0.0, 0.0, 0.0, 1.0])
+
+    for i, o in enumerate(objects):
+        if o["kind"] != "crowd_barrier":
+            continue
+        at = _joints(np.asarray(o["line"], float)[:, :2])
+        if len(at) < 2:  # too short for one piece
+            continue
+        t = np.gradient(at, axis=0)
+        t /= np.linalg.norm(t, axis=1, keepdims=True)
+        z = feet_height(stand, at, np.column_stack([-t[:, 1], t[:, 0]]), BARRIER.feet)
+        feet = np.column_stack([at[:, 0] - ox, z, oy - at[:, 1]])
+        for k, (a, b) in enumerate(zip(feet, feet[1:])):
+            used.add("crowd_barrier")
+            across = np.cross(b - a, [0.0, 1.0, 0.0])  # the same both ways: either side may face the road
+            instances.append({
+                "id": f"rally_crowd_barrier_{i}_{k}", "template": PREFIX + "crowd_barrier", "kind": "basic", "tag": None,
+                "transform": piece_transform(a, b, across, BARRIER.seg),
+            })  # fmt: skip
+
+    if not instances:  # a crowd barrier too short for one piece
+        return None, {}
+    tpls = {**templates(used, people), **strips}
     for key in tpls:
         if key not in meshes:
             meshes[key] = _stand_in(key)
@@ -333,17 +625,24 @@ def build(objects: list[dict], track: Track, origin, livery: str = "Spain", wint
         },
         "templates": tpls,
         "instances": instances,
-        "rally": {k: counts[k] for g in GROUPS.values() for k in g if counts[k]},
+        "rally": {k: counts[k] for g in GROUPS.values() for k in g if counts[k]}
+        | ({BARBED_WIRE: counts[BARBED_WIRE]} if counts[BARBED_WIRE] else {}),
     }, meshes
 
 
-def _ribbon(line: np.ndarray):
-    """The tape as drawn (line: its upper edge), seen from both sides."""
-    a, b, d = line[:-1], line[1:], np.diff(line, axis=0)
-    n = np.column_stack([-d[:, 2], np.zeros(len(d)), d[:, 0]]) / np.maximum(np.hypot(d[:, 0], d[:, 2]), 1e-9)[:, None]
-    down = np.array([0.0, -TAPE_H, 0.0])
-    q = np.stack([a, b, b + down, a + down], axis=1)
-    return quad_mesh(np.stack([n, -n], axis=1).reshape(-1, 3), np.repeat(q, 2, axis=0))
+def _ribbon(*lines: np.ndarray, h: float = TAPE_H):
+    """The tape as drawn (each line: an upper edge, h m high), seen from both sides."""
+    ns, qs = [], []
+    for line in lines:
+        a, b, d = line[:-1], line[1:], np.diff(line, axis=0)
+        n = (
+            np.column_stack([-d[:, 2], np.zeros(len(d)), d[:, 0]])
+            / np.maximum(np.hypot(d[:, 0], d[:, 2]), 1e-9)[:, None]
+        )
+        down = np.array([0.0, -h, 0.0])
+        ns.append(np.stack([n, -n], axis=1).reshape(-1, 3))
+        qs.append(np.repeat(np.stack([a, b, b + down, a + down], axis=1), 2, axis=0))
+    return quad_mesh(np.vstack(ns), np.vstack(qs))
 
 
 def _stand_in(key: str):
@@ -351,23 +650,46 @@ def _stand_in(key: str):
     kind = key.removeprefix(PREFIX)
     if kind.startswith("person_"):
         return (*box(*PERSON), "rally_person")
-    if kind == "ambulance_lights":
+    if kind in LIGHTS:
         return (*box(-0.2, 0.4, 2.7, 2.85, -0.7, 0.7), "rally_blue")
+    if kind == "crowd_barrier":
+        mesh, look = line_prop_mesh("crowd_barrier_line", BARRIER.seg)
+        return (*mesh, look)
     p = PIECES.get(kind) or POLES[kind]
     return (*box(*p.size), p.look)
 
 
 def write_tape(ir_dir: Path) -> int:
-    """render/rally_tape.dds in the Stage IR folder: red and white stripes at a slant, one repeat wide; its bytes."""
+    """The tapes' textures (TAPE_TEXTURE) in the Stage IR folder: red and white stripes at a slant, one repeat wide, and
+    the plain ones; their bytes."""
     from .dds import write_bc1_dds
 
     w, h = 128, 128  # square: mip_chain's
     x, y = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
     red = (x + y * TAPE_H / TAPE_REPEAT) % 1.0 < 0.5
-    img = np.where(red[..., None], np.array([196, 22, 28]), np.array([232, 232, 228])).astype(np.uint8)
-    path = Path(ir_dir) / TAPE_TEXTURE
+    size = 0
+    for color, name in TAPE_TEXTURE.items():
+        a, b = (color, color) if color else ("red", "white")
+        img = np.where(red[..., None], np.array(TAPE_RGB[a]), np.array(TAPE_RGB[b])).astype(np.uint8)
+        path = Path(ir_dir) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        size += write_bc1_dds(path, img)
+    return size
+
+
+def write_barbed(ir_dir: Path) -> int:
+    """The barbed wire's texture (BARBED_TEXTURE) in the Stage IR folder: a twisted steel wire lit from above, one
+    repeat wide, with a barb every quarter of it; its bytes."""
+    from .dds import write_bc1_dds
+
+    w, h = 128, 128  # square: mip_chain's
+    x, y = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
+    shade = 0.55 + 0.45 * np.sin(np.pi * y) - 0.12 * ((x * 32 + y * 2) % 1.0 < 0.3)  # round, its two strands twisted
+    barb = np.abs((x * 4 + 0.5) % 1.0 - 0.5) < 0.04
+    img = np.where(barb, 0.35, shade)[..., None] * np.array([150.0, 154.0, 158.0])
+    path = Path(ir_dir) / BARBED_TEXTURE
     path.parent.mkdir(parents=True, exist_ok=True)
-    return write_bc1_dds(path, img)
+    return write_bc1_dds(path, img.clip(0, 255).astype(np.uint8))
 
 
 # --- a stage's own ---
@@ -389,11 +711,11 @@ def side_roads_of(stage) -> list[tuple[np.ndarray, float]]:
 
 
 def _standing(stage) -> np.ndarray | None:
-    """E, N of the trees and buildings the stage draws ([scenery]), or None."""
-    if not stage.config.scenery.enabled:
-        return None
-    out = []
-    for name in ("trees", "buildings"):
+    """E, N of the trees and buildings the stage draws ([scenery], and those planted by hand), or None."""
+    from ..core.planting import planted
+
+    out = [(t["x"], t["y"]) for t in planted(stage)]
+    for name in ("trees", "buildings") if stage.config.scenery.enabled else ():
         f = stage.area.data_dir / "scenery" / f"{name}.json"
         if f.exists():
             rows = json.loads(f.read_text(encoding="utf-8"))[name]
@@ -406,11 +728,20 @@ def _standing(stage) -> np.ndarray | None:
     return np.array(out, float) if out else None
 
 
+def _buildings(stage) -> np.ndarray | None:
+    """The footprints of the buildings the stage draws ([scenery]): E, N, length, width, angle; or None."""
+    f = stage.area.data_dir / "scenery" / "buildings.json"
+    if not stage.config.scenery.enabled or not f.exists():
+        return None
+    rows = json.loads(f.read_text(encoding="utf-8"))["buildings"]
+    return np.array([(b["x"], b["y"], b["length"], b["width"], b["angle"]) for b in rows], float) if rows else None
+
+
 def where_of(stage, road, sec, runs, side_roads) -> Where:
     """What the rules go by (road, sec: stage_ir's; runs: the roadside's as built)."""
     return Where(
         sec.start, sec.finish, sec.plan.stop, sec.s0, sec.s1, side_roads, runs, road.props.get("structures", []),
-        _standing(stage),
+        _standing(stage), _buildings(stage),
     )  # fmt: skip
 
 
@@ -429,7 +760,11 @@ def placed(stage, cfg: RallyConfig) -> list[dict]:
         n = len(o.line or [0])
         q = xy[i : i + n]
         i += n
-        out.append({"kind": "tape", "line": q} if o.line else {"kind": o.kind, "xy": tuple(q[0]), "heading": o.heading})
+        out.append(
+            {"kind": o.kind, "line": q, "color": o.color}
+            if o.line
+            else {"kind": o.kind, "xy": tuple(q[0]), "heading": o.heading, "model": o.model, "color": o.color}
+        )
     return out
 
 
@@ -440,42 +775,48 @@ def lonlat(stage, objects: list[dict]) -> list[dict]:
     if not objects:
         return []
     t = Transformer.from_crs(stage.area.crs, "EPSG:4326", always_xy=True)
-    xy = np.vstack([np.atleast_2d(o["line"] if o["kind"] == "tape" else o["xy"]) for o in objects])
+    xy = np.vstack([np.atleast_2d(o["line"] if o["kind"] in LINES else o["xy"]) for o in objects])
     ll = np.round(np.column_stack(t.transform(xy[:, 0], xy[:, 1])), 7)
     out, i = [], 0
     for o in objects:
-        n = len(o["line"]) if o["kind"] == "tape" else 1
+        n = len(o["line"]) if o["kind"] in LINES else 1
         q = ll[i : i + n].tolist()
         i += n
         out.append(
-            {"kind": "tape", "line": q}
-            if o["kind"] == "tape"
-            else {"kind": o["kind"], "at": q[0], "heading": round(o["heading"], 1) % 360}
+            (
+                {"kind": o["kind"], "line": q}
+                if o["kind"] in LINES
+                else {"kind": o["kind"], "at": q[0], "heading": round(o["heading"], 1) % 360}
+            )
+            | {k: o[k] for k in ("model", "color", "group") if o.get(k)}
         )
     return out
 
 
-def stage_objects(stage, road, sec, ground, runs, origin, mesh=None) -> tuple[dict | None, dict, list[str]]:
-    """The IR's rally day of a stage being exported: (objects block, preview meshes, notes). ground: the land for the
+def stage_objects(stage, road, sec, ground, origin, mesh=None) -> tuple[dict | None, dict, list[str]]:
+    """The IR's rally day of a stage being exported, with the tapes and barbed wire along the road ([roadside] tape_line,
+    barbed_wire; they are there without [rally] too): (objects block, preview meshes, notes). ground: the land for the
     rules; mesh (mesh_ground.MeshGround): the one built, which everything stands on."""
     from ..core.stage import CATEGORY
 
     cfg = stage.config.rally
     track = Track(road.cl, (road.hl, road.hr), road.cf, ground)
     roads, notes = side_roads_of(stage), []
-    if cfg.objects is None:
-        objs, notes = place(track, where_of(stage, road, sec, runs, roads), cfg)
-    else:
-        objs = placed(stage, cfg)
-        xy = np.array([o["line"][0] if o["kind"] == "tape" else o["xy"] for o in objs], float).reshape(-1, 2)
-        if len(objs):  # beside the part of the road that is built only
-            m, _, edge = track.locate(xy)
-            keep = (m >= sec.s0) & (m <= sec.s1) & (edge < 200)
-            if not keep.all():
-                notes.append(f"{int((~keep).sum())} objects left out: not beside the road that is built")
-                objs = [o for o, k in zip(objs, keep) if k]
+    objs = placed(stage, cfg) if cfg.enabled else []
+    xy = np.array([o["line"][0] if o["kind"] in LINES else o["xy"] for o in objs], float).reshape(-1, 2)
+    if len(objs):  # beside the part of the road that is built only
+        m, _, edge = track.locate(xy)
+        keep = (m >= sec.s0) & (m <= sec.s1) & (edge < 200)
+        if not keep.all():
+            notes.append(f"{int((~keep).sum())} objects left out: not beside the road that is built")
+            objs = [o for o, k in zip(objs, keep) if k]
+        # placed before the buildings were found, or by hand
+        inside = int(in_buildings(_buildings(stage), [o["xy"] for o in objs if o["kind"] == "spectator"]).sum())
+        if inside:
+            notes.append(f"{inside} spectators stand in a building: By rules (3 · Props, Spectators) places them again")
+    objs = [*objs, *tape_lines(stage, road.cl, (road.hl, road.hr), road.s, sec.s0, sec.s1)]
     winter = CATEGORY.get(stage.config.route.surface) == "Snow"  # the spectators' clothes
-    livery = LIVERY.get(stage.config.location.country, "Spain")
+    livery = livery_of(stage.config.location.country)
 
     def stand(xy):
         z = track.height(xy)
@@ -486,9 +827,9 @@ def stage_objects(stage, road, sec, ground, runs, origin, mesh=None) -> tuple[di
     return obj, meshes, notes
 
 
-def generate(stage, seed: int | None = None) -> tuple[list[dict], list[str]]:
-    """What the rules place for the stage now, as stage-file objects, and the notes: for the app (the terrain model's
-    ground, without the ditches the build shapes)."""
+def generate(stage, seed: int | None = None, course: bool = False) -> tuple[list[dict], list[str]]:
+    """What the rules place for the stage now (course: the course marking too), as stage-file objects, and the notes:
+    for the app (the terrain model's ground, without the ditches the build shapes)."""
     from ..core.raster import load_terrain
     from .stage_ir import _read_road, _section
 
@@ -497,22 +838,24 @@ def generate(stage, seed: int | None = None) -> tuple[list[dict], list[str]]:
     cfg = stage.config.rally if seed is None else stage.config.rally.model_copy(update={"seed": seed})
     dtm, roads = load_terrain(stage.area), side_roads_of(stage)
     track = Track(road.cl, (road.hl, road.hr), road.cf, dtm)
-    objs, notes = place(track, where_of(stage, road, sec, _runs(stage, road, dtm, roads), roads), cfg)
+    objs, notes = place(
+        track, where_of(stage, road, sec, _runs(stage, road, dtm, roads, sec.start), roads), cfg, course
+    )
     return lonlat(stage, objs), notes
 
 
-def _runs(stage, road, dtm, roads) -> list[dict]:
+def _runs(stage, road, dtm, roads, start: float) -> list[dict]:
     """The roadside's runs as the build has them: the placed ones, else the rules'."""
-    from .roadside import plan_roadside, runs_in_metres
+    from .roadside import dug_runs, plan_roadside, runs_in_metres
 
     rs = stage.config.roadside
     if not rs.built:
         return []
     if rs.runs is not None:
-        return runs_in_metres(stage, road.cl, road.s)[0]
+        return dug_runs(runs_in_metres(stage, road.cl, road.s)[0], start)
     from ..process.scenery import rock_at
 
     return plan_roadside(
         dtm, road.cl, (road.hl, road.hr), road.cf, rs, road.props.get("structures", []), [r for r, _ in roads],
-        stage.name, rock_at=rock_at(stage),
+        stage.name, rock_at=rock_at(stage), start_m=start,
     ).runs  # fmt: skip

@@ -36,7 +36,7 @@ internal static class Verify
         using var van = Game.Open(new Opts { Game = o.Named["vanilla"], Usmap = o.Usmap });
         using var mod = Game.Open(o);
         var irRoot = o.Named.GetValueOrDefault("ir-root");   // stage display names come from the DR2 localisation in the IR (StageSpec.ResolveNames)
-        var specs = Directory.GetFiles(o.Named["spec"], "*.json").Select(p => StageSpec.Load(p, irRoot)).ToList();
+        var specs = Directory.GetFiles(o.Named["spec"], "*.json").OrderBy(x => x, StringComparer.Ordinal).Select(p => StageSpec.Load(p, irRoot)).ToList();   // as the registry: a location from its first spec
         // DT_TracksTextures / DT_TracksLocationsBackgrounds / DT_TracksLocationsLogos join the overridden tables only when stages or
         // new locations have generated images (append-only, like the others)
         var DbTables = Registry.AllTables(specs).Select(x => "/Game/Data/Database/Main/" + x.file).ToArray();
@@ -120,6 +120,8 @@ internal static class Verify
             CheckLevel(mod, van, s, C, I);
             if (s.Menu is not null) CheckMenu(mod, van, mIndex, s, tr, vr, C, I);
             Weather.Check(s, tr, vr, Rows(van, DbTables[1]), Rows(van, DbTables[2]), C);   // fork extension: the region's weather (Weather.cs)
+            MenuInfo.Check(s, vr, Rows(van, DbTables[2]), C);   // fork extension: the stage's own start location (MenuInfo.cs)
+            MenuDifficulty.Check(s, vr, Rows(van, DbTables[2]), C);   // fork extension: the stage's difficulty (MenuDifficulty.cs)
             if (s.Location.Surface is { } surface)
             {
                 var src = Newtonsoft.Json.Linq.JObject.Parse(Rows(van, DbTables[2])[MenuLocations.Surfaces[surface].variant]);
@@ -133,10 +135,29 @@ internal static class Verify
                     C(MenuLocations.VariantSurfaceFields.All(f => Newtonsoft.Json.Linq.JToken.DeepEquals(j[f], asSplit && f == "SurfaceTypes" ? split : src[f])),
                       $"  {v.Row}: {surface} surfaces / tyres as {MenuLocations.Surfaces[surface].variant} ({j["TireCompounds"]?["Row"]})" +
                       (asSplit ? $", split {j["SurfaceTypes"]?.ToString(Formatting.None)}" : split is not null ? ", split left out by the registry (the template's)" : ""));
+                    // fork extension: the sectors' surfaces. One kind: all of it (MenuSurfaces.OneKindSectors). Mixed: kinds of
+                    // the split, or the template's when the registry left the split out
+                    // the template's: the registry leaves them when its round trip of the game's own rows fails (MenuSurfaces.SectorSelfCheck,
+                    // which prints a message); verify cannot tell that from the old bug, so the line says so
+                    var sk = MenuSurfaces.SectorRows(j);
+                    var tk = Rows(van, DbTables[2]).TryGetValue(v.Template, out var tj) ? MenuSurfaces.SectorRows(Newtonsoft.Json.Linq.JObject.Parse(tj)) : null;
+                    bool asTemplate = tk is not null && sk.SequenceEqual(tk);
+                    var kinds = split?.Select(x => (string?)x["Key"]?["Row"]).ToHashSet();
+                    bool own = kinds is null ? sk.All(k => k == surface) : asSplit && sk.All(k => kinds.Contains(k));
+                    C(sk.Count > 0 && (own || asTemplate), $"  {v.Row}: sectors {string.Join(", ", sk)}" +
+                      (!own && asTemplate ? " (the template's: left by the registry, see its message)" : ""));
                 }
             }
         }
-        foreach (var l in newLocations) CheckLocation(mod, van, mIndex, l, DbTables[3], C);
+        foreach (var l in newLocations)
+        {
+            CheckLocation(mod, van, mIndex, l, specs.Where(s => s.Location.Row == l.Row).Select(s => s.Location.Description ?? "").ToHashSet(), DbTables[3], C);
+            // fork extension: its difficulty, the mean of its stages' (MenuDifficulty.cs)
+            var vanLocs = Rows(van, DbTables[3]);
+            MenuDifficulty.CheckLocation(l, specs, Newtonsoft.Json.Linq.JObject.Parse(Rows(mod, DbTables[3])[l.Row]),
+                l.Template is not null && vanLocs.TryGetValue(l.Template, out var tl) ? Newtonsoft.Json.Linq.JObject.Parse(tl) : null,
+                Rows(van, "/Game/Data/Database/Main/TrackSelection/DT_TracksDifficultiesRanges"), C);
+        }
 
         if (o.Named.TryGetValue("out", out var outFile)) File.WriteAllLines(outFile, log.Append(fails == 0 ? "ALL PASS" : $"{fails} FAILED"));
         Console.WriteLine(fails == 0 ? "ALL PASS" : $"{fails} FAILED");
@@ -172,7 +193,7 @@ internal static class Verify
                 else ok = false;
                 C(ok, $"  menu {img.Kind}: DT_TracksTextures[{key}] -> {asset} in {string.Join(",", owners)}: {what}");
             }
-            bool art = s.Menu.Art is not null;
+            bool art = s.Menu.HasArt;
             string Want(string kind, string vanillaRef) => art ? Menu.TextureRow(s.Id, kind) : vanillaRef;
             var tTemplate = Rows(van, BaseTables[1])[s.Track.Template];
             C(Ref(tr[s.Id], "Map") == Menu.TextureRow(s.Id, "Map")
@@ -200,9 +221,13 @@ internal static class Verify
     /// A location the registry created: nation, tile and logo (a vanilla row, or a generated texture in the registry container and
     /// not in vanilla), surface data as the vanilla location of that surface.
     static void CheckLocation(DefaultFileProvider mod, DefaultFileProvider van, Dictionary<ulong, List<Game.Pkg>> mIndex, StageSpec.LocationSpec l,
-        string locationsTable, Action<bool, string> C)
+        HashSet<string> texts, string locationsTable, Action<bool, string> C)
     {
         var loc = Newtonsoft.Json.Linq.JObject.Parse(Rows(mod, locationsTable)[l.Row]);
+        // fork extension: the info box as a spec of the location has it (texts: the registry takes the first, and warns
+        // when they differ)
+        var box = (string?)loc["HistoryAndTrivia"]?["CultureInvariantString"] ?? (string?)loc["HistoryAndTrivia"]?["SourceString"] ?? "";
+        C(texts.Contains(box), $"  location {l.Row}: info box {box.Length} characters" + (texts.Contains(box) ? "" : ", not any of its specs' text"));
         if (l.Country is not null)
             C((string)loc["Country"]!["Row"]! == l.Country && Rows(van, "/Game/Data/Database/Main/Common/DT_Countries").ContainsKey(l.Country),
               $"  location {l.Row}: Country -> {loc["Country"]!["Row"]} (vanilla row)");
@@ -232,6 +257,34 @@ internal static class Verify
             }
             else ok = false;
             C(ok, $"  location {l.Row}.{img.Field} -> {img.Table}[{got}] -> {asset} in {string.Join(",", owners)}: {what}");
+        }
+        // the car's rally plates (Location.Plates): the DT_StickersTrackLogos row (MenuLocations.PlateRow) -> our round / wide textures
+        var plates = generated.Where(i => MenuLocations.Plates.Contains(i)).ToList();
+        if (plates.Count > 0)
+        {
+            var stickers = Rows(mod, "/Game/Data/Database/Main/" + MenuLocations.Round.File);
+            foreach (var key in new[] { MenuLocations.PlateRow(l) })
+            {
+                var row = stickers.TryGetValue(key, out var js) ? Newtonsoft.Json.Linq.JObject.Parse(js) : null;
+                foreach (var img in plates)
+                {
+                    var cell = row?[img.Field];
+                    var asset = cell is Newtonsoft.Json.Linq.JObject co ? (string?)co["AssetPathName"] : (string?)cell;
+                    var pkg = MenuLocations.Package(l, img.Kind);
+                    var owners = mIndex.TryGetValue(FPackageId.FromName(pkg).id, out var o) ? o.Select(x => x.Container).ToList() : [];
+                    string what = "missing";
+                    bool ok = asset == MenuLocations.ObjectPath(l, img.Kind) && owners.Count == 1
+                              && owners[0].StartsWith(Prefix + "_registry", StringComparison.OrdinalIgnoreCase) && !van.TryGetGameFile(pkg + ".uasset", out _);
+                    if (ok && mod.TryLoadPackage(pkg + ".uasset", out var p) && p.GetExports().OfType<UTexture2D>().SingleOrDefault() is { } t2d)
+                    {
+                        var pd = t2d.PlatformData;
+                        what = $"{pd.PixelFormat} {pd.SizeX}x{pd.SizeY}";
+                        ok = pd.PixelFormat.ToString() == "PF_B8G8R8A8" && pd.SizeX == img.W && pd.SizeY == img.H;
+                    }
+                    else ok = false;
+                    C(ok, $"  location {l.Row} plate: {img.Table}[{key}].{img.Field} -> {asset} in {string.Join(",", owners)}: {what}");
+                }
+            }
         }
         if (l.Surface is { } surface)
         {

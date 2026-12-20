@@ -32,6 +32,9 @@ internal sealed class Toml
         return t;
     }
 
+    /// fork extension: the sections' names (RoadEdges: whether any road look has a road_edge).
+    public IEnumerable<string> Sections() => _t.Keys;
+
     static string StripComment(string s)
     {
         bool q = false;
@@ -68,6 +71,9 @@ internal sealed class Toml
         foreach (var (k, v) in src) dst[k] = v;
         return true;
     }
+
+    /// fork extension: a key given another value (RoadSoil: a look's `road`).
+    public void Set(string section, string key, object value) => Section(section)[key] = value;
 
     public IReadOnlyDictionary<string, object> this[string section] => _t.TryGetValue(section, out var s) ? s : new();
     public string Str(string section, string key) => this[section].TryGetValue(key, out var v) && v is string s ? s : throw new KeyNotFoundException($"[{section}] {key}");

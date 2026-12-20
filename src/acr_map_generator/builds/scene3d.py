@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 
 from ..core import manifest
-from ..core.stage import load_stage
+from ..core.planting import planted
+from ..core.stage import load_stage, terrain_text
 from . import view_cache
 
 GROUND_PX = 8192  # the 3D view's ground texture, longer side
@@ -20,13 +21,14 @@ TREE_TEMPLATE = "acrmg_tree"  # the IR's scenery templates: trees, and the build
 BUILDING_TEMPLATES = ("acrmg_house", "acrmg_building")
 
 
-def ir_scenery(ir: dict, scenery_dir: Path) -> dict:
+def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     """The trees and buildings a Stage IR places, as simple shapes for the 3D view, in IR coordinates: trees
     [[x, y, z, height, crown_r, conifer]] (y the ground under it), buildings [[x, y, z, length, width, angle, height]]
     (y its base, angle about y: the length along (cos, 0, -sin)). Both as the IR has them: a tree of the build's
     scenery/trees.json at an IR tree's place (the IR has the game's mesh, not the tree's measured height); a building
     piece from its IR instance (cut back from the road, split when long): a box's size is its scale, a game house's its
-    mesh's extents (game_assets.HOUSES) times its scale. Trees only with the build's scenery."""
+    mesh's extents (game_assets.HOUSES) times its scale. Trees only with the build's scenery.
+    by_hand: the trees planted by hand (core.planting.planted)."""
     from ..export.game_assets import HOUSES
     from ..export.scenery import house_template
 
@@ -38,6 +40,7 @@ def ir_scenery(ir: dict, scenery_dir: Path) -> dict:
         trees = json.loads((scenery_dir / "trees.json").read_text(encoding="utf-8"))["trees"]
     except (OSError, ValueError, KeyError):
         trees = []
+    trees = [*trees, *by_hand]
     if trees:
         placed = {
             (round(i["transform"]["position"][0], 1), round(i["transform"]["position"][2], 1)): (
@@ -47,7 +50,7 @@ def ir_scenery(ir: dict, scenery_dir: Path) -> dict:
             if i["template"].startswith(TREE_TEMPLATE)
         }
         for t in trees:
-            x, z = round(t["x"] - e0, 1), round(n0 - t["y"], 1)
+            x, z = round(round(t["x"] - e0, 3), 1), round(round(n0 - t["y"], 3), 1)  # rounded as the IR's first
             if (x, z) in placed:
                 out_t.append([x, round(placed[x, z], 2), z, t["height"], t["crown_r"], t["kind"] == "conifer"])
     houses = {house_template(n): v for n, v in HOUSES.items()}
@@ -132,9 +135,28 @@ def ir_scene(stage_id: str, variant: str | None = None) -> dict:
         "steep": [x["distance"] for x in j.get("validation", {}).get("steep_gate_steps", [])],
         "length_m": j.get("length_m"),
         "name": j.get("name"),
-        "scenery": ir_scenery(j, st.area.data_dir / "scenery"),
+        "scenery": ir_scenery(j, st.area.data_dir / "scenery", planted(st)),
         "roadside": ir_roadside(j),
+        "native_ground": _native_ground(stage_id, st, j, ir_dir),
     }
+
+
+def _native_ground(stage_id: str, st, ir: dict, ir_dir: Path) -> dict | None:
+    """The stage's Ground look for the 3D view (builds/ground_look.py), `enabled` when the stage has it on (the view
+    starts in it then, else in the aerial imagery, and switches between the two). Read from
+    the stage file with its Terrain draft (as the Terrain step shows it): Install takes it from the stage file, and the
+    Stage IR needs no new build for it. `cover`: the land cover map's picture (path, bounds_xz), with land_cover and a
+    map in the Stage IR, else None."""
+    from ..native_terrain_texturing import read
+    from . import ground_look
+
+    cfg = read(terrain_text(stage_id))
+    from ..install.stage_spec import road_style
+
+    out = {"enabled": cfg["enabled"]} | ground_look.look(cfg) | ground_look.worn_edges(ir, road_style(ir_dir))
+    colours = out.pop("cover")
+    out["cover"] = ground_look.cover_image(ir_dir, colours, st.area.data_dir / "viewer") if cfg["land_cover"] else None
+    return out
 
 
 def _ground_texture(st, area: list[float], out: Path, ir_json: Path) -> Path | None:

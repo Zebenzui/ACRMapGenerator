@@ -60,14 +60,19 @@ the GUI page, is copied unchanged into `src/acr_map_generator/gui/web/vendor/int
 `LICENSE.txt`. [JetBrains Mono](https://www.jetbrains.com/lp/mono/) 2.304 (SIL Open Font License 1.1, © The JetBrains
 Mono Project Authors), the GUI page's fixed-width type, is copied unchanged into
 `src/acr_map_generator/gui/web/vendor/jetbrains-mono/` (`JetBrainsMono-Regular.woff2`, `JetBrainsMono-Bold.woff2`) with
-its `OFL.txt` as `LICENSE.txt`. [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause, © Volodymyr Agafonkin, CloudMade), the map
+its `OFL.txt` as `LICENSE.txt`. [Barlow](https://github.com/jpt/barlow) 1.408 (SIL Open Font License 1.1, © 2017 The
+Barlow Project Authors), the title of the printed pacenotes, is copied unchanged into
+`src/acr_map_generator/gui/web/vendor/barlow/` (`Barlow-Bold.ttf`, from Google Fonts) with its `OFL.txt` as
+`LICENSE.txt`. [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause, © Volodymyr Agafonkin, CloudMade), the map
 library of the GUI page, is copied unchanged into `src/acr_map_generator/gui/web/vendor/leaflet/` with its
 `LICENSE`. [three.js](https://threejs.org) 0.160.0 (MIT, © three.js authors), the 3D view of a Stage IR, is copied
 unchanged into `src/acr_map_generator/gui/web/vendor/three/` (`three.module.min.js` and, under `addons/`, the
 GLTFLoader, OrbitControls and BufferGeometryUtils modules) with its `LICENSE`. [Twemoji Country Flags](https://github.com/talkjs/country-flag-emoji-polyfill)
 0.1.10 (the font: MIT, © 2022 TalkJS; its flag art from [Twemoji](https://github.com/twitter/twemoji), CC BY 4.0,
 © Twitter, Inc and other contributors), the countries' flags beside their codes, is copied unchanged into
-`src/acr_map_generator/gui/web/vendor/twemoji-flags/` (`TwemojiCountryFlags.woff2`) with its `LICENSE.md`.
+`src/acr_map_generator/gui/web/vendor/twemoji-flags/` (`TwemojiCountryFlags.woff2`) with its `LICENSE.md`. [i18next](https://www.i18next.com) 27.2.12 (MIT, © 2011-present i18next), the app's
+text in more than one language, is copied unchanged into `src/acr_map_generator/gui/web/vendor/i18next/`
+(`i18next.min.js`, its UMD build) with its `LICENSE`.
 
 The GUI map shows tiles from OpenStreetMap (© OpenStreetMap contributors, under the OSM tile usage policy) and
 IGN's Géoplateforme WMTS (BD ORTHO and BD ORTHO IRC, Etalab Licence Ouverte 2.0), loaded by the window as you
@@ -97,6 +102,8 @@ look at the map.
 | Roads | OpenStreetMap, via the Overpass API (overpass-api.de, else overpass.openstreetmap.fr and other public instances) | ODbL 1.0 | © OpenStreetMap contributors |
 | Aerial imagery (BD ORTHO) | IGN, via the Géoplateforme WMS-R | Etalab Licence Ouverte 2.0 | © IGN – BD ORTHO (Etalab 2.0) |
 | Aerial imagery of other countries | swisstopo, basemap.at, IGN Spain, ČÚZK, Estonian Land Board, USGS, GSI Japan, MRNF Québec | each its own: [docs/data-sources.md](docs/data-sources.md#aerial-imagery) | as listed there |
+| Land cover in France (BD TOPO, BD CARTO, BD Forêt V2, RPG, BCAE 2) | IGN; ASP (RPG); the ministry of agriculture (BCAE 2); via IGN's Géoplateforme WFS | Etalab Licence Ouverte 2.0 | © IGN – BD TOPO, BD CARTO, BD Forêt; ASP/IGN – RPG; Ministère de l'Agriculture/IGN – BCAE 2; with the date (Etalab 2.0) |
+| Land cover in Estonia (ETAK) | Maa- ja Ruumiamet (Estonian Land and Spatial Development Board) | the board's open data licence | Estonian Topographic Database, with the date and the licence link: [docs/licensing.md](docs/licensing.md#source-data) |
 | Satellite imagery | Copernicus Sentinel-2, via Earth Search on AWS | Copernicus Sentinel data (free, with attribution) | Contains modified Copernicus Sentinel data |
 
 Bundled data: `src/acr_map_generator/core/borders.geojson`, simplified from [Natural Earth](https://www.naturalearthdata.com/)

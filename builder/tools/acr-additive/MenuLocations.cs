@@ -8,7 +8,9 @@ namespace AcrAdditive;
 /// from DR2's loading art) and the rally plate logo (DT_TracksLocations.Logo, drawn by scripts/menu-location-logos.ps1).
 /// Both live in the registry container under <root>/Locations/<Row>/ (root from the spec's Level, /Game/AcrXs by default),
 /// with rows <RootName><Row> (e.g. AcrXsCorsica) appended to
-/// DT_TracksLocationsBackgrounds / DT_TracksLocationsLogos. Also the surface rows a location's stages copy.
+/// DT_TracksLocationsBackgrounds / DT_TracksLocationsLogos. With Location.Plates also the car's rally plate banners
+/// (scripts/rally-plates.ps1): the round sticker and the wide banner of the door's plate, in a DT_StickersTrackLogos row
+/// (Registry). Also the surface rows a location's stages copy.
 internal static class MenuLocations
 {
     public sealed record Image(string Kind, string Table, string File, string Field, string Template, int W, int H);
@@ -18,6 +20,15 @@ internal static class MenuLocations
     public static readonly Image Logo = new("Logo", "TracksLocationsLogos", "TrackSelection/DT_TracksLocationsLogos", "Logo",
         "/Game/Data/UITextures/Tracks/T_RallyWales", 485, 218);
     public static readonly Image[] All = [Tile, Logo];
+    // the car's rally plates: DBTrackLogoTextures {round, Wide}, cloned from Greece's (both B8G8R8A8, vanilla's sizes)
+    public static readonly Image Round = new("Round", "StickersTrackLogos", "Customization/DT_StickersTrackLogos", "round",
+        "/Game/VehiclesShared/Textures/RallyPlates/T_GreeceRound_B", 800, 352);
+    public static readonly Image Wide = new("Wide", "StickersTrackLogos", "Customization/DT_StickersTrackLogos", "Wide",
+        "/Game/VehiclesShared/Textures/RallyPlates/T_GreeceWide_B", 800, 240);
+    public static readonly Image[] Plates = [Round, Wide];
+    /// The DT_StickersTrackLogos row a location's plates are written under: its DT_TracksLocations row, as vanilla names
+    /// them (Wales, Greece), which is the key the game looks them up by (checked in the game; not the logo row).
+    public static string PlateRow(StageSpec.LocationSpec l) => l.Row;
 
     /// Vanilla rows whose surface data a location / its variants copy (SurfaceTypesData; SurfaceTypes, CarSetupDefaultSurfaceType, TireCompounds).
     public static readonly Dictionary<string, (string location, string variant)> Surfaces = new()
@@ -36,9 +47,13 @@ internal static class MenuLocations
     public static IEnumerable<Image> For(StageSpec.LocationSpec l)
     {
         if (l.Template is null) yield break;
-        if (l.Tile is null && l.TileArt is not null) yield return Tile;
+        if (l.Tile is null && (l.TileArt is not null || l.TilePng is not null)) yield return Tile;
         if (l.Logo is null && (l.GenLogo || l.LogoPng is not null)) yield return Logo;
+        if (l.Plates) { yield return Round; yield return Wide; }
     }
+
+    /// The PNG a logo or plate image is read from in --logo-dir: <Row>.png, <Row>.round.png, <Row>.wide.png.
+    public static string LogoFile(StageSpec.LocationSpec l, Image img) => img == Logo ? $"{l.Row}.png" : $"{l.Row}.{img.Kind.ToLowerInvariant()}.png";
 
     /// One LocationSpec per new location row (every spec of a location carries the same block).
     public static List<StageSpec.LocationSpec> NewLocations(IEnumerable<StageSpec> specs) =>
@@ -46,7 +61,8 @@ internal static class MenuLocations
 
     public static bool Any(IEnumerable<StageSpec> specs) => NewLocations(specs).Any(l => For(l).Any());
 
-    /// `menu-locations --legacy <root with the templates> --out <mod root> --art-dir <dir of DR2 loading .tpk> --logo-dir <dir of <Row>.png>
+    /// `menu-locations --legacy <root with the templates> --out <mod root> --art-dir <dir of DR2 loading .tpk> --logo-dir <dir of <Row>.png,
+    /// <Row>.round.png, <Row>.wide.png>
     /// [--preview <dir>] <stage spec dir|json>...`: the tile / logo textures of every new location.
     public static int Run(Opts o)
     {
@@ -58,7 +74,13 @@ internal static class MenuLocations
             {
                 byte[] rgba;
                 string from;
-                if (img == Tile)
+                if (img == Tile && l.TilePng is not null)
+                {
+                    from = l.TilePng;  // fork extension: the location's own tile, as placed (#457)
+                    var (src, sw, sh) = ReadPng(from);
+                    rgba = MenuArt.Placed(src, sw, sh, img.W, img.H, l.TileZoom ?? 1, l.TileX ?? 0.5, l.TileY ?? 0.5);
+                }
+                else if (img == Tile)
                 {
                     from = Path.Combine(o.Named["art-dir"], l.TileArt + ".tpk");
                     var (src, sw, sh, _) = Menu.Tpk(from);
@@ -66,7 +88,7 @@ internal static class MenuLocations
                 }
                 else
                 {
-                    from = Path.Combine(o.Named["logo-dir"], l.Row + ".png");
+                    from = Path.Combine(o.Named["logo-dir"], LogoFile(l, img));
                     int w, h;
                     (rgba, w, h) = ReadPng(from);
                     if (w != img.W || h != img.H) throw new InvalidDataException($"{from}: {w}x{h}, expected {img.W}x{img.H}");

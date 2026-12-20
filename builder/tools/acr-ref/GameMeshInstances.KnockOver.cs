@@ -23,6 +23,9 @@ namespace AcrRef;
 /// (the corners' mean height and slope), all of them in one HierarchicalInstancedStaticMeshComponent of the engine's
 /// cube, the root of an actor of its own. The car does not feel them.
 ///
+/// A template's `mass_kg` is its mass in place of the mesh's (Munster's branches that hold the barbed wire: 150 kg), as
+/// the game's own: bOverrideMass and MassInKgOverride in the mesh's BodyInstance.
+///
 /// Only instances that would be placed by reference; the others, and IRs without the field, build as before.
 internal sealed partial class GameMeshInstances
 {
@@ -32,12 +35,18 @@ internal sealed partial class GameMeshInstances
 
     readonly List<(string mesh, string? material, Instance inst)> _knock = new();
     HashSet<string> _knockTemplates = [];
+    Dictionary<string, double> _knockMass = [];
 
     /// The IR's templates that the car knocks over.
     public static HashSet<string> KnockOverTemplates(JsonNode? objects) =>
         [.. (objects?["templates"] as JsonObject ?? []).Where(t => t.Value?["knock_over"] is JsonValue v && v.TryGetValue<bool>(out var on) && on).Select(t => t.Key)];
 
-    public void KnockOver(JsonNode? objects) => _knockTemplates = KnockOverTemplates(objects);
+    /// The knock_over templates' mass_kg, where they have one (a number > 0).
+    public static Dictionary<string, double> KnockOverMasses(JsonNode? objects) => KnockOverTemplates(objects)
+        .Where(t => objects!["templates"]![t]!["mass_kg"] is not null).ToDictionary(t => t, t => objects!["templates"]![t]!["mass_kg"] is JsonValue v && v.TryGetValue<double>(out var kg) && kg > 0
+            ? kg : throw new InvalidDataException($"{t}: mass_kg is not a number > 0"));
+
+    public void KnockOver(JsonNode? objects) { _knockTemplates = KnockOverTemplates(objects); _knockMass = KnockOverMasses(objects); }
 
     /// Takes an instance of a knock_over template (TryAdd's checks done); false: not one, or sheared.
     bool TakeKnockOver(string mesh, string? material, string template, string id, double[] m)
@@ -82,7 +91,7 @@ internal sealed partial class GameMeshInstances
             var (cls, cdo, physT, meshT) = pole ? (poleClass, poleCdo, polePhys, poleMesh) : (actorClass, actorCdo, physTemplate, meshTemplate);
             int actor = cell.AddExport(cls, cdo, level + 1, pole ? PoleActor : KnockActor, n + 1, 0x8, false, []);
             int phys = cell.AddExport(physClass, physT, actor, pole ? "PhysicsActorComponent" : "PhysicsActor", 0, pole ? 0x40008u : 0, false, pole ? props.PoleComponent() : props.PhysicsActorComponent());
-            int comp = cell.AddExport(meshClass, meshT, actor, "StaticMeshComponent0", 0, 0x40008, false, props.KnockOverMesh(meshImport, over, Trs(inst.M)!.Value));
+            int comp = cell.AddExport(meshClass, meshT, actor, "StaticMeshComponent0", 0, 0x40008, false, props.KnockOverMesh(meshImport, over, Trs(inst.M)!.Value, _knockMass.GetValueOrDefault(inst.Template)));
             cell.SetExportData(actor - 1, pole ? props.PoleActorData(phys, comp, inst.Id) : props.KnockOverActor(phys, comp, inst.Id));
             cell.SetExportDeps(actor - 1, [], [phys, comp], pole ? [cls, cdo] : [cls, cdo, meshT], [level + 1]);
             cell.SetExportDeps(phys - 1, [], [], [physT, physClass], [actor]);
@@ -198,8 +207,9 @@ internal sealed partial class GameMeshInstances
             [.. new Block(this, "PhysicsActorComponent").Set("UCSSerializationIndex", "IntProperty", null)
                 .Set("bNetAddressable", "BoolProperty", [1]).Set("CreationMethod", "EnumProperty", [1]).Bytes(), .. new byte[8]];
 
-        /// The mesh, its place and turn; the rest (simulates, asleep, its profile) is the template's.
-        public byte[] KnockOverMesh(int mesh, int[]? over, TrsValue t)
+        /// The mesh, its place and turn, its mass if not the mesh's (0: the mesh's); the rest (simulates, asleep, its
+        /// profile) is the template's.
+        public byte[] KnockOverMesh(int mesh, int[]? over, TrsValue t, double mass = 0)
         {
             var b = new Block(this, SmcClass).Set("StaticMesh", "ObjectProperty", I32(mesh))
                 .Set("RelativeLocation", "StructProperty", Doubles(t.Location.X, t.Location.Y, t.Location.Z))
@@ -207,6 +217,10 @@ internal sealed partial class GameMeshInstances
             if (Math.Max(Math.Abs(t.Scale.X - 1), Math.Max(Math.Abs(t.Scale.Y - 1), Math.Abs(t.Scale.Z - 1))) > 1e-4)
                 b.Set("RelativeScale3D", "StructProperty", Doubles(t.Scale.X, t.Scale.Y, t.Scale.Z));
             if (over is not null) b.Set("OverrideMaterials", "ArrayProperty", Ints(over));
+            // as Munster's branch poles, without the MaxAngularVelocity of 3599.9998 they all have (the editor's 3600
+            // deg/s back from radians, every pole of Sisteron's too, with no mass of its own)
+            if (mass > 0) b.Set("BodyInstance", "StructProperty", new Block(this, "BodyInstance")
+                .Set("MassInKgOverride", "FloatProperty", BitConverter.GetBytes((float)mass)).Set("bOverrideMass", "BoolProperty", [1]).Bytes());
             return [.. b.Bytes(), .. SmcNative];
         }
 
@@ -239,7 +253,7 @@ internal sealed partial class GameMeshInstances
     // ---------------- offline check (stage-check) ----------------
 
     /// Reads the actors back from the cell: one per instance of the IR's knock_over templates that the report lists,
-    /// in the level, with its two components, its mesh and its place as the IR has it; and the ground's tiles.
+    /// in the level, with its two components, its mesh, its place and its mass as the IR has them; and the ground's tiles.
     public static int CheckKnockOver(LegacyPackage cell, StageBuild.Ir ir, StageBuild.Placement pl, JsonNode? report, Func<DefaultFileProvider> openGame, TextWriter w)
     {
         if (report?["list"] is not JsonArray listed) return 0;
@@ -252,6 +266,7 @@ internal sealed partial class GameMeshInstances
         var children = exports.ToLookup(cell.ExportOuter);
         var byId = ir.Objects["instances"]!.AsArray().ToDictionary(i => i!["id"]!.GetValue<string>(), i => i!);
         var known = KnockOverTemplates(ir.Objects);
+        var masses = KnockOverMasses(ir.Objects);
         V3 Ue(Vector3 v) => pl.ToUe([v.X, v.Y, v.Z]);
         double worst = 0;
         var problems = new List<string>();
@@ -265,6 +280,8 @@ internal sealed partial class GameMeshInstances
             string path = r.Mesh < 0 ? cell.ImportName(-cell.ImportOuter(-r.Mesh - 1) - 1) : "";
             if (r.Error is not null || path != mesh || r.Matrices.Count != 1) { problems.Add($"{name}: mesh {path} {r.Error}"); continue; }
             if (!byId.TryGetValue(id, out var inst) || !known.Contains(inst["template"]!.GetValue<string>())) { problems.Add($"{name}: {id} is not one the IR knocks over"); continue; }
+            double kg = masses.GetValueOrDefault(inst["template"]!.GetValue<string>());
+            if (r.OverrideMass != kg > 0 || Math.Abs(r.MassKg - kg) > 1e-3) { problems.Add($"{name}: mass {(r.OverrideMass ? $"{r.MassKg} kg" : "the mesh's")}, the IR has {(kg > 0 ? $"{kg} kg" : "the mesh's")}"); continue; }
             var place = ObjectColliders.Trs(ir.Objects["templates"]![inst["template"]!.GetValue<string>()]?["acr_render"]?["transform"]);
             var exp = UeMatrix(place * ObjectColliders.Trs(inst["transform"]), Ue);
             foreach (var (px, py, pz) in new[] { (0.0, 0.0, 0.0), (100.0, 0.0, 0.0), (0.0, 0.0, 100.0) })
@@ -273,7 +290,7 @@ internal sealed partial class GameMeshInstances
         int groundOf = exports.FindIndex(e => cell.ExportClass(e) == HismClass && cell.ExportName(e) == KnockGround);
         var tiles = groundOf < 0 ? null : Parse(props, HismClass, cell.GetExportData(groundOf));
         bool ok = problems.Count == 0 && worst <= 1 && actors.Count == listed.Count && tiles is { Error: null } && tiles.Matrices.Count == report["ground_tiles"]!.GetValue<int>();
-        w.WriteLine($"{Advisory.Verdict(ok, "knock over", out var bad)} objects the car knocks over: {listed.Count - problems.Count} of {listed.Count} actors in the level as the IR places them " +
+        w.WriteLine($"{Advisory.Verdict(ok, "knock over", out var bad)} objects the car knocks over: {listed.Count - problems.Count} of {listed.Count} actors in the level as the IR places them, with the mass it gives " +
                     $"(max {worst:0.###} cm), {tiles?.Matrices.Count ?? 0} tiles of ground under them {tiles?.Error}" + (problems.Count > 0 ? $"; {string.Join("; ", problems.Take(5))}" : ""));
         return (bad ? 1 : 0) + CheckTapes(cell, ir, props, report, inLevel, Ue, w);
     }

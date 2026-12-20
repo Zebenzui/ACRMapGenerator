@@ -1,4 +1,4 @@
-"""Install (the app's step 7): build the ACR mod from the stages' Stage IRs with the bundled builder (builder/, ACR
+"""Install (the app's step 8): build the ACR mod from the stages' Stage IRs with the bundled builder (builder/, ACR
 Extra Stages) and install it into the game, next to the other stage mods. The builder's own scripts do the work, run
 with PowerShell 7, as README.md "Building into ACR" does by hand:
 
@@ -35,6 +35,7 @@ from .folders import (
     BUILDER,
     CONTENT_ROOT,
     PREFIX,
+    ROW_PREFIX,
     WORK_NOT_CHOSEN,
     container,
     content_dir,
@@ -52,6 +53,7 @@ from .folders import (
     work_problem,
 )
 from .jobs import (
+    OLD_NAMED,
     InstallJob,
     _decode,
     check_job,
@@ -63,6 +65,7 @@ from .jobs import (
     lost_ir,
     pwsh,
     pwsh_call,
+    remove_ids,
     uninstall_job,
     write_credits,
 )
@@ -73,8 +76,10 @@ from .stage_spec import (
     acr_id,
     ir_folder,
     ir_head,
+    location_row,
     looks_used,
     menu_name,
+    renamed,
     road_look,
     road_style,
     road_styles,
@@ -88,12 +93,15 @@ from .stage_spec import (
     start_min_width,
 )
 from .status import (
+    BUILDER_SOURCES,
+    builder_content,
     installed_with,
     ir_changed,
     ir_content,
     ir_record,
     lost_stages,
     menu_location,
+    old_named,
     read_state,
     stage_states,
 )
@@ -101,15 +109,19 @@ from .status import (
 __all__ = [
     "AUTO_STYLE",
     "BUILDER",
+    "BUILDER_SOURCES",
     "CONTENT_ROOT",
     "GAME_EXES",
+    "InstallJob",
     "LEGACY_MARK",
+    "OLD_NAMED",
     "PREFIX",
+    "ROW_PREFIX",
     "SKY_DAY",
     "WORK_NOT_CHOSEN",
-    "InstallJob",
     "_decode",
     "acr_id",
+    "builder_content",
     "check_job",
     "clash",
     "container",
@@ -130,17 +142,21 @@ __all__ = [
     "ir_head",
     "ir_record",
     "keep_spec",
+    "location_row",
     "looks_used",
     "lost_ir",
     "lost_stages",
     "menu_location",
     "menu_name",
     "mods_dir",
+    "old_named",
     "pending_dir",
     "pwsh",
     "pwsh_call",
     "read_state",
     "ready",
+    "remove_ids",
+    "renamed",
     "require_work",
     "requirements",
     "road_look",
@@ -159,8 +175,8 @@ __all__ = [
     "start_min_width",
     "state_path",
     "uninstall_job",
-    "write_credits",
     "usmap",
     "work_dir",
     "work_problem",
+    "write_credits",
 ]

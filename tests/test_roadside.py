@@ -154,6 +154,30 @@ def test_a_placed_ditch_keeps_its_own_depth_and_lining():
     assert OTHER_MESH_MATERIALS["ditch_earth"] == ("DitchEarth", "PM_SurfaceGrass")
 
 
+def test_a_gravel_ditch_beside_a_dirt_road_is_of_its_soil():
+    """Wales' grey gravel stands out beside a dirt road: there a gravel ditch is drawn in the road's soil, and still drives
+    as gravel; concrete and earth stay as they are, and so does gravel beside another road."""
+    from acr_map_generator.core.surfaces import DIRT_DITCHES, OTHER_MESH_MATERIALS, ROAD_LOOKS
+
+    cl, hw, cf = road()
+    runs = [
+        {"kind": "ditch", "side": "left", "from_m": 20.0, "to_m": 150.0, "finish": "concrete"},
+        {"kind": "ditch", "side": "left", "from_m": 200.0, "to_m": 380.0, "finish": "gravel"},
+        {"kind": "ditch", "side": "right", "from_m": 200.0, "to_m": 380.0, "finish": "earth"},
+    ]
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), seed="t", runs=runs)
+    a, b = (plan.s >= 20) & (plan.s <= 150), (plan.s >= 200) & (plan.s <= 380)
+    dirt = {by["Gravel"][0] for look, by in ROAD_LOOKS.items() if look.startswith("dirt")}
+    assert set(DIRT_DITCHES) == dirt
+    for style, mat in DIRT_DITCHES.items():
+        styles = np.where(plan.s < 300, style, "gravel_fine").astype(object)
+        left, right = plan.verge_look(styles)
+        assert set(left[a]) == {"ditch_concrete_hard"} and set(right[b]) == {"ditch_earth"}
+        assert set(left[b & (plan.s < 300)]) == {mat} and set(left[b & (plan.s >= 300)]) == {"ditch_gravel"}
+        assert OTHER_MESH_MATERIALS[mat][1] == OTHER_MESH_MATERIALS["ditch_gravel"][1]  # drives as the gravel ditch
+    assert [list(x) for x in plan.verge_look()] == [list(x) for x in plan.verge_look([None] * len(plan.s))]
+
+
 def test_kinds_can_be_turned_off():
     cl, hw, cf = road()
     cfg = RoadsideConfig(enabled=True, ditches=False, guardrails=False, walls=False)
@@ -213,6 +237,49 @@ def test_guardrail_shoulder_fades_out_beyond_the_run():
     assert 190 < end < 215 and beyond.any() and plan.s[beyond].max() <= end + rs.SHOULDER_TAPER
     assert (np.diff(right.w[beyond]) < 0).all() and np.allclose(right.dz[beyond], rs.SHOULDER_DZ)
     assert (right.w[plan.s > end + rs.SHOULDER_TAPER] == 0).all()
+
+
+def test_no_ditch_in_the_start_area():
+    """The start's marshals stand beside the road there: level ground to START_OM, no ditch, by the rules or placed."""
+    cl, hw, cf = road()
+    cfg = RoadsideConfig(enabled=True)
+    start = 200.0
+    a, b = start - rs.START_AREA[0], start + rs.START_AREA[1]
+    placed = [{"kind": "ditch", "side": "left", "from_m": 0.0, "to_m": 400.0, "depth_m": 0.3}]
+    for runs in (None, placed):
+        assert (rs.plan_roadside(Terrain(), cl, hw, cf, cfg, runs=runs).ditch_depth["left"][5:-5] > 0).all()
+        plan = rs.plan_roadside(Terrain(), cl, hw, cf, cfg, runs=runs, start_m=start)
+        dug, inside = plan.ditch_depth["left"] > 0, (plan.s >= a) & (plan.s <= b)
+        assert not dug[(plan.s >= a - rs.SHOULDER_TAPER) & (plan.s <= b + rs.SHOULDER_TAPER)].any()
+        assert dug[plan.s < a - 10].any() and dug[plan.s > b + 10].any()
+        v = plan.verge_mid()[0]
+        assert (v.w[inside] == 1).all() and np.allclose(v.dz[inside], rs.SHOULDER_DZ)
+        o = np.array([0.3, 0.6, 0.9])
+        z = [verge_height(o, Z0, Z0 + 1.5, dz, om, w) for dz, om, w in zip(*(x[inside] for x in v))]
+        assert np.abs(np.array(z) - Z0).max() <= 0.031  # level where they stand
+        fade = (plan.s > b) & (plan.s <= b + rs.SHOULDER_TAPER) & ~dug
+        assert (np.diff(v.w[fade]) < 0).all() and (v.w[fade] < 1).all()
+
+
+def test_start_area_fades_out_at_a_side_road():
+    cl, hw, cf = road()
+    side = np.array([[OX + 150.0, OY + k] for k in np.arange(0.0, 40.0, 1.0)])
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), side_roads=[side], start_m=200.0)
+    ex = plan.excluded["left"]
+    assert ex[plan.s == 150.0].all() and not ex[plan.s < 130].any()
+    w = plan.verge_mid()[0].w
+    assert (w[ex] == 0).all() and np.abs(np.diff(w[(plan.s > 90) & (plan.s < 200)])).max() <= 0.2501
+
+
+def test_placed_ditches_as_dug_at_the_start():
+    runs = [
+        {"kind": "ditch", "side": "left", "from_m": 400.0, "to_m": 0.0, "depth_m": 0.3},
+        {"kind": "ditch", "side": "right", "from_m": 100.0, "to_m": 190.0},
+        {"kind": "wall", "side": "right", "from_m": 100.0, "to_m": 190.0},
+    ]
+    lo, hi = rs.no_ditch_span(200.0)
+    got = [(r["kind"], r["from_m"], r["to_m"]) for r in rs.dug_runs(runs, 200.0)]
+    assert got == [("ditch", 0.0, lo), ("ditch", hi, 400.0), ("wall", 100.0, 190.0)]
 
 
 def _qrot(q, v):
@@ -470,6 +537,16 @@ def test_rule_kinds_place_some_kinds_and_keep_the_others_as_placed():
     ]
 
 
+def test_the_crowd_barriers_old_name_is_read_as_the_new_one():
+    """Files up to 0.8.0 have crowd_barrier in [roadside] runs; it is saved under the new name."""
+    from acr_map_generator.core.stage import RoadsideRun, set_roadside_runs
+
+    run = {"kind": "crowd_barrier", "side": "left", "start": [2.0, 45.0], "end": [2.001, 45.0]}
+    assert RoadsideRun(**run).kind == "crowd_barrier_line"
+    text = set_roadside_runs("", [run])
+    assert 'kind = "crowd_barrier_line"' in text and '"crowd_barrier"' not in text
+
+
 def test_fences_and_a_crowd_barrier_are_built_as_placed():
     """Lines of the game's pieces (LINE_PROPS) come only from the placed runs: through the plan as they are, into
     the Stage IR as the game's mesh end to end, each piece standing on the ground beyond the verge."""
@@ -477,12 +554,12 @@ def test_fences_and_a_crowd_barrier_are_built_as_placed():
     cfg = RoadsideConfig(enabled=True)
     placed = [
         {"kind": "wire_fence", "side": "right", "from_m": 300.0, "to_m": 100.0},  # ends either way round
-        {"kind": "crowd_barrier", "side": "left", "from_m": 20.0, "to_m": 60.0},
+        {"kind": "crowd_barrier_line", "side": "left", "from_m": 20.0, "to_m": 60.0},
         {"kind": "wooden_fence", "side": "left", "from_m": 100.0, "to_m": 196.0},
     ]
     plan = rs.plan_roadside(Terrain(), cl, hw, cf, cfg, seed="t", runs=placed, rule_kinds={"ditch"})
     assert [r for r in plan.runs if r["kind"] in rs.LINE_PROPS] == [
-        {"kind": "crowd_barrier", "side": "left", "from_m": 20.0, "to_m": 60.0},
+        {"kind": "crowd_barrier_line", "side": "left", "from_m": 20.0, "to_m": 60.0},
         {"kind": "wooden_fence", "side": "left", "from_m": 100.0, "to_m": 196.0},
         {"kind": "wire_fence", "side": "right", "from_m": 100.0, "to_m": 300.0},
     ]
@@ -496,16 +573,92 @@ def test_fences_and_a_crowd_barrier_are_built_as_placed():
         x, y, z = i["transform"]["position"]
         d = HW + lp.offset
         assert z == pytest.approx(d, abs=0.05) and y == pytest.approx(Z0 - lp.offset - lp.sink, abs=0.05)
-    barrier = [i for i in obj["instances"] if i["template"] == "acrmg_line_crowd_barrier"]
+    barrier = [i for i in obj["instances"] if i["template"] == "acrmg_line_crowd_barrier_line"]
     assert (
         len(barrier) == 20
-        and obj["templates"]["acrmg_line_crowd_barrier"]["acr_render"]["transform"]["position"][0] == 1.05
+        and obj["templates"]["acrmg_line_crowd_barrier_line"]["acr_render"]["transform"]["position"][0] == 1.05
     )
     wood = [i for i in obj["instances"] if i["template"] == "acrmg_line_wooden_fence"]
     shape = obj["templates"]["acrmg_line_wooden_fence"]["bodies"][0]["shapes"][0]
     assert len(wood) == 32 and shape["shape_class"] == "sLogWood"  # 96 m in 3 m pieces, wood to hit
+    # further out when its run says so
+    plan = rs.plan_roadside(
+        Terrain(), cl, hw, cf, cfg, seed="t", runs=[placed[0] | {"offset_m": 4.0}], rule_kinds=set()
+    )
+    far = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)[0]["instances"]
+    assert len(far) == 100 and all(i["transform"]["position"][2] == pytest.approx(HW + 4, abs=0.05) for i in far)
     # the rules never place them
     assert not any(r["kind"] in rs.LINE_PROPS for r in rs.plan_roadside(Terrain(), cl, hw, cf, cfg).runs)
+
+
+def test_a_barbed_wire_net_stands_on_posts_where_its_panels_meet():
+    """The game's barbed wire net (Saverne's): 4 m panels end to end beyond the verge, and a squared wooden post of
+    its own template at both ends of every panel, upright, on the same ground point as the panel there."""
+    cl, hw, cf = road()
+    placed = [{"kind": "barbed_net", "side": "right", "from_m": 100.0, "to_m": 200.0}]
+    plan = rs.plan_roadside(
+        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), seed="t", runs=placed, rule_kinds=set()
+    )
+    assert [r for r in plan.runs if r["kind"] == "barbed_net"] == placed
+    obj, meshes, lines = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    lp = rs.LINE_PROPS["barbed_net"]
+    net = [i for i in obj["instances"] if i["template"] == "acrmg_line_barbed_net"]
+    posts = [i for i in obj["instances"] if i["template"] == "acrmg_line_barbed_net_post"]
+    assert len(net) == 25 and len(posts) == 26  # 100 m in 4 m panels, a post at each end of each
+    tpl, post = obj["templates"]["acrmg_line_barbed_net"], obj["templates"]["acrmg_line_barbed_net_post"]
+    assert tpl["acr_render"]["mesh"].endswith("SM_SmallFencesSquareNet")
+    assert not (tpl["acr_render"].get("transform") or {}).get("position", [0])[0]  # its origin on its post's
+    assert post["acr_render"]["mesh"].endswith("SM_SM_SmallFencesWoodSqPole")
+    shape = post["bodies"][0]["shapes"][0]
+    assert shape["shape_class"] == "sLogWood"
+    assert shape["dimensions"]["height"] == pytest.approx(0.98) and shape["transform"]["position"][1] == pytest.approx(
+        0.49
+    )
+    starts = sorted(round(i["transform"]["position"][0], 2) for i in net)
+    at = sorted(round(i["transform"]["position"][0], 2) for i in posts)
+    assert set(starts) <= set(at)  # a post where each panel starts (and one where the last ends)
+    for i in posts:  # upright (turned about y only), beyond the verge on the fill side, on the ground there
+        x, y, z = i["transform"]["position"]
+        qx, qy, qz, qw = i["transform"]["rotation"]
+        assert qx == pytest.approx(0, abs=1e-6) and qz == pytest.approx(0, abs=1e-6) and i["transform"]["scale"] is None
+        assert z == pytest.approx(HW + lp.offset, abs=0.05) and y == pytest.approx(Z0 - lp.offset, abs=0.05)
+    assert len({i["id"] for i in obj["instances"]}) == len(obj["instances"])
+    (pos, _n, _t), mat = rs.line_prop_mesh("barbed_net", lp.seg)
+    assert mat == "fence_wire" and pos[:, 1].max() == pytest.approx(1.23) and pos[:, 0].max() <= lp.seg + 0.1
+    assert meshes["acrmg_line_barbed_net_post"][3] == "fence_wood"
+    assert [r["kind"] for r in obj["runs"]] == ["barbed_net"]
+    # a post is turned along the line it stands on: x along it (IR x east, z south), upright
+    for de, dn in ((1.0, 0.0), (1.0, 1.0), (-2.0, 1.0), (0.0, -1.0)):
+        q = rs.post_transform(np.zeros(3), np.zeros(2), np.array([de, dn]))["rotation"]
+        x, y, z, w = q
+        ax = np.array([1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)])  # the rotated x axis
+        assert ax == pytest.approx(np.array([de, 0.0, -dn]) / np.hypot(de, dn), abs=1e-5)
+    # a fence without posts gets no post template
+    assert not any(k.endswith(rs.POST_TEMPLATE) for k in rs.templates() if "wire_fence" in k)
+
+
+def test_barriers_stand_on_the_ground_as_built_with_both_feet():
+    """Not on the land as it was: the start's ground is made level, the verge shaped. Where it falls away across the
+    line, the lower foot is on the ground, the piece at most FEET_DROP m below its middle."""
+
+    class Built:
+        def __init__(self, fall):
+            self.fall = fall
+
+        def height(self, xy, near):  # falling away from the road, south; none past 300 m
+            x, y = np.asarray(xy)[:, 0] - OX, np.asarray(xy)[:, 1] - OY
+            return np.where(x > 300, np.nan, 20.0 + self.fall * y)
+
+    cl, hw, cf = road()
+    run = {"kind": "crowd_barrier_line", "side": "right", "from_m": 100.0, "to_m": 380.0}
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), runs=[run], rule_kinds=set())
+    lp = rs.LINE_PROPS["crowd_barrier_line"]
+    for fall, drop in ((0.0, 0.0), (0.2, 0.2 * lp.feet), (1.5, rs.FEET_DROP)):
+        obj, _, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0, built=Built(fall))
+        at = np.array([i["transform"]["position"] for i in obj["instances"]])
+        on = at[at[:, 0] < 298]
+        assert len(on) > 90 and np.allclose(on[:, 1], 20.0 - fall * on[:, 2] - drop, atol=0.01)
+        assert (at[at[:, 0] > 303][:, 1] > Z0 - 3).all()  # no mesh there: the terrain
 
 
 def test_each_side_from_its_own_edge():
@@ -805,7 +958,7 @@ def test_the_3d_view_gets_what_stands_beside_the_road():
     cl, hw, cf = road()
     placed = [
         {"kind": "wire_fence", "side": "right", "from_m": 100.0, "to_m": 120.0},
-        {"kind": "crowd_barrier", "side": "left", "from_m": 20.0, "to_m": 30.0},
+        {"kind": "crowd_barrier_line", "side": "left", "from_m": 20.0, "to_m": 30.0},
     ]
     plan = rs.plan_roadside(
         Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), seed="t", runs=placed, rule_kinds=set()
@@ -814,11 +967,11 @@ def test_the_3d_view_gets_what_stands_beside_the_road():
     tree = {"template": "acrmg_tree_x", "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": None}}
     got = ir_roadside({"objects": {**obj, "instances": obj["instances"] + [tree]}})
     assert got["file"] == "render/objects.glb"
-    assert set(got["pieces"]) == {"acrmg_line_wire_fence", "acrmg_line_crowd_barrier"}
+    assert set(got["pieces"]) == {"acrmg_line_wire_fence", "acrmg_line_crowd_barrier_line"}
     assert len(got["pieces"]["acrmg_line_wire_fence"]) == 10 and all(
         len(p) == 10 for p in got["pieces"]["acrmg_line_wire_fence"]
     )
-    for k in ("wire_fence", "wooden_fence", "crowd_barrier"):
+    for k in ("wire_fence", "wooden_fence", "crowd_barrier_line"):
         (pos, _n, _t), mat = rs.line_prop_mesh(k, rs.LINE_PROPS[k].seg)
         assert mat != "guardrail_metal" and pos[:, 0].min() >= -0.1 and pos[:, 0].max() <= rs.LINE_PROPS[k].seg + 0.2
     assert meshes["acrmg_line_wire_fence"][3] == "fence_wire"
@@ -969,3 +1122,209 @@ def test_pieces_of_runs_starting_in_the_same_metre_get_their_own_ids():
     ids = [i["id"] for i in obj["instances"]]
     assert len(ids) == len(set(ids))
     assert any(i.endswith("-2") for i in ids)  # the repeats renamed, the first ones kept
+
+
+def test_tape_along_the_road_keeps_its_distance_from_the_edge():
+    """A tape_line runs beyond the road's edge, has no pieces of the game's, and is the rally day's tape in the build."""
+    cl, hw, cf = road()
+    s = np.arange(len(cl)) * float(np.hypot(*(cl[1, :2] - cl[0, :2])))
+    wide = hw + 2.0 * (s > 200)  # the road widens: the tape goes out with it
+    for side, sign in (("left", 1.0), ("right", -1.0)):
+        for a, half in ((100.0, HW), (240.0, HW + 2.0)):
+            p = rs.tape_points(cl, wide, s, side, a, a + 40.0, 3.0)
+            assert np.allclose(rs.along(cl, s, p)[1], sign * (half + 3.0), atol=0.05) and len(p) == 11
+    p = rs.tape_points(cl, hw, s, "left", 0.0, 40.0, None)
+    assert np.allclose(rs.along(cl, s, p)[2], HW + rs.TAPE_OFFSET, atol=0.05)
+    run = {"kind": "tape_line", "side": "left", "from_m": 100.0, "to_m": 140.0, "offset_m": 3.0}
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), runs=[run], rule_kinds=set())
+    assert plan.runs == [run]
+    obj, meshes, lines = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    assert obj is None and not meshes and len(lines) == 1
+
+
+def test_tape_inside_a_tight_bend_does_not_turn_back():
+    th = np.linspace(0, np.pi, 80)
+    cl = np.vstack(
+        [
+            np.column_stack([np.arange(-40, 0, 1.0), np.zeros(40)]),
+            np.column_stack([8 * np.sin(th), 8 - 8 * np.cos(th)]),  # a hairpin to the left, 8 m
+            np.column_stack([np.arange(-1, -41, -1.0), np.full(40, 16.0)]),
+        ]
+    )
+    cl = np.column_stack([cl, np.zeros(len(cl))])
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(cl[:, :2], axis=0).T))])
+    half = np.full(len(cl), 3.0)
+    p = rs.tape_points(cl, half, s, "left", 0.0, float(s[-1]), 4.0)
+    assert len(p) and rs.along(cl, s, p)[2].min() > 6.6
+    assert len(rs.tape_points(cl, half, s, "left", 0.0, float(s[-1]), 8.0)) == 0  # no room for it in there
+
+
+def test_a_tape_stands_three_metres_out_at_most():
+    from acr_map_generator.core.stage import RoadsideRun
+
+    ends = {"side": "left", "start": [2.0, 45.0], "end": [2.001, 45.0]}
+    far = [RoadsideRun(kind="tape_line", offset_m=m, **ends).offset_m for m in (0.0, 1.5, 7.0)]
+    assert far == [0.0, 1.5, 3.0]
+    assert RoadsideRun(kind="wire_fence", offset_m=7.0, **ends).offset_m == 7.0
+    with pytest.raises(ValueError):
+        RoadsideRun(kind="wire_fence", offset_m=0.0, **ends)
+
+
+def test_a_tape_along_the_road_has_a_color(monkeypatch):
+    from acr_map_generator.core.stage import RoadsideRun, set_roadside_runs
+
+    ends = {"side": "left", "start": [2.0, 45.0], "end": [2.001, 45.0]}
+    assert 'color = "green"' in set_roadside_runs("", [{"kind": "tape_line", "color": "green", **ends}])
+    with pytest.raises(ValueError):
+        RoadsideRun(kind="wire_fence", color="green", **ends)
+    cl, hw, cf = road()
+    s = np.arange(len(cl)) * float(np.hypot(*(cl[1, :2] - cl[0, :2])))
+    run = {"kind": "tape_line", "side": "left", "from_m": 100.0, "to_m": 140.0, "offset_m": 1.0, "color": "green"}
+    monkeypatch.setattr(rs, "runs_in_metres", lambda *a: ([run], []))
+    stage = type("S", (), {"config": type("C", (), {"roadside": type("R", (), {"runs": [1]})})})
+    (tape,) = rs.tape_lines(stage, cl, hw, s, 0.0, 120.0)  # the part built only
+    assert (tape["kind"], tape["color"], len(tape["line"])) == ("tape", "green", 6)
+
+
+def _barbed(monkeypatch, poles, seed=1, run=None):
+    """The rally day of a barbed_wire run from 100 to 200 m on the left of a straight road: (its object, the IR block,
+    preview meshes); the ground rises 1 m in 10 m to the east."""
+    from acr_map_generator.export import rally_objects as ro
+    from acr_map_generator.export.rally import Track
+
+    cl, hw, cf = road()
+    s = np.arange(len(cl)) * 2.0
+    run = run or {"kind": "barbed_wire", "side": "left", "from_m": 100.0, "to_m": 200.0, "depth_m": None,
+                  "finish": None, "offset_m": None, "color": None, "poles": poles}  # fmt: skip
+    monkeypatch.setattr(rs, "runs_in_metres", lambda *a: ([run], []))
+    stage = type("S", (), {"config": type("C", (), {"roadside": type("R", (), {"runs": [1]})})})
+    (o,) = rs.tape_lines(stage, cl, hw, s, 0.0, 400.0)
+    track = Track(cl, (hw, hw), cf, Terrain())
+    block, meshes = ro.build([o], track, (OX, OY), seed=seed, stand=lambda xy: Z0 + (xy[:, 0] - OX) / 10)
+    return o, block, meshes
+
+
+def test_barbed_wire_beyond_a_bend_keeps_its_gap():
+    """Beyond the edge of a bend the line's points are a little more than the gap apart (they are a gap apart along
+    the road): the poles are spread along it a gap apart at most, not one more between each two."""
+    from acr_map_generator.export import rally_objects as ro
+    from acr_map_generator.export.rally import Track
+
+    cl, hw, cf = road()
+    gap = rs.BARBED_GAP["post"]
+    a = np.arange(21) * gap * 1.03 / 60.0  # 20 steps of 1.03 gaps on an arc of 60 m
+    line = np.column_stack([OX + 100 + 60 * np.sin(a), OY + 20 + 60 * (1 - np.cos(a))])
+    o = {"kind": "barbed_wire", "line": line, "poles": "post", "run": 0}
+    track = Track(cl, (hw, hw), cf, Terrain())
+    block, _ = ro.build([o], track, (OX, OY), seed=1, stand=lambda xy: np.full(len(xy), Z0))
+    ids = block["templates"]["acrmg_rally_barbed_0"]["acr_tape"]["poles"]
+    inst = {i["id"]: i for i in block["instances"]}
+    foot = np.array([inst[i]["transform"]["position"] for i in ids])
+    d = np.hypot(*np.diff(foot[:, [0, 2]], axis=0).T)
+    assert len(ids) == 22 and d.max() <= gap + 1e-3 and d.min() > 0.9 * gap
+
+
+def _turned(q, v):
+    x, y, z, w = q
+    q, v = np.array([x, y, z]), np.asarray(v, float)
+    return v + 2 * np.cross(q, np.cross(q, v) + w * v)
+
+
+@pytest.mark.parametrize("poles", ["branch", "post", None])
+def test_barbed_wire_is_the_games_on_its_poles(monkeypatch, poles):
+    """A barbed_wire run: its poles every gap m at most, each the game's branch (of three sizes) or post, turned and
+    leant its own way, knocked over; the game's barbed wire tape tied at their tops, a single wire drawn where it is not."""
+    from acr_map_generator.export import rally_objects as ro
+
+    kind = poles or "branch"
+    o, block, meshes = _barbed(monkeypatch, poles)
+    assert (o["kind"], o["poles"], o["run"]) == ("barbed_wire", kind, 0)
+    gap = rs.BARBED_GAP[kind]
+    tpl, inst = block["templates"], {i["id"]: i for i in block["instances"]}
+    assert len(inst) == len(block["instances"]) and set(tpl) == set(meshes)
+    assert block["rally"] == {"barbed_wire": 1}
+    tape = tpl["acrmg_rally_barbed_0"]
+    t = tape["acr_tape"]
+    assert t["class"] == ro.BARBED_CLASS and t["tension"] == 0.6 and "material" not in t
+    assert tape["acr_strip"] | {"line": None} == {"texture": "render/barbed_wire.dds", "height_m": 0.02,
+                                                  "repeat_m": 0.5, "line": None}  # fmt: skip
+    assert meshes["acrmg_rally_barbed_0"][-1] == "rally_wire" and tape["decor"] and "acr_render" not in tape
+    ids = t["poles"]
+    assert ids == [f"rally_barbed_0_{k}" for k in range(len(ids))] and all(i in inst for i in ids)
+    assert np.ceil(100 / gap) + 1 <= len(ids) <= np.ceil(100 / gap) + 2
+    at = inst["rally_barbed_0"]["transform"]["position"]
+    foot = np.array([inst[i]["transform"]["position"] for i in ids])
+    assert np.hypot(*np.diff(foot[:, [0, 2]], axis=0).T).max() <= gap + 1e-3
+    assert np.allclose(foot[:, 1], Z0 + foot[:, 0] / 10, atol=1e-3)  # on the ground
+    assert np.allclose(-foot[:, 2], HW + rs.TAPE_OFFSET, atol=0.05)  # beyond the left edge
+    lean = 8.0 if kind == "branch" else 5.0
+    sizes = set()
+    for k, i in enumerate(ids):
+        p = inst[i]
+        g = tpl[p["template"]]
+        assert g["knock_over"] and g["on_road"] and g["decor"] and p["transform"]["scale"] is None
+        if kind == "branch":
+            sc = int(p["template"].removeprefix("acrmg_rally_barbed_branch_")) / 100
+            sizes.add(sc)
+            r = g["acr_render"]
+            assert r["mesh"] == ro.BRANCH and g["mass_kg"] == 150
+            assert r["transform"]["position"] == pytest.approx([0, 0.53241 * sc, 0], abs=1e-5)
+            assert r["transform"]["scale"] == pytest.approx([sc] * 3)
+            up = 1.06482 * sc
+        else:
+            r = g["acr_render"]
+            assert p["template"] == "acrmg_rally_barbed_post" and "mass_kg" not in g
+            assert r["mesh"].endswith("SM_SmallFencesPole4") and r["transform"]["position"] == [0, 0, 0]
+            assert r["materials"] == ["/Game/Props/Fences/SmallFencesPoles/MI_WoodenFenceXfrobaziySisteron"]
+            up = 1.1285
+        q = p["transform"]["rotation"]
+        tilt = np.degrees(np.arccos(np.clip(_turned(q, [0, 1, 0])[1], -1, 1)))
+        assert tilt <= lean + 1e-3
+        tie = np.array(p["transform"]["position"]) + _turned(q, [0, up, 0])
+        assert np.allclose(np.array(at) + t["ties"][k], tie, atol=1e-3)
+    assert kind != "branch" or len(sizes) > 1
+    # the wire drawn: the top one's line, from the first pole's tie to the last's
+    line = np.array(tape["acr_strip"]["line"])
+    assert np.allclose(line[[0, -1]], np.array(t["ties"])[[0, -1]] - [0, ro.BARBED_ROWS[0] - 0.01, 0], atol=2e-3)
+    # the same for the seed, another for another
+    again = _barbed(monkeypatch, poles)[1]
+    assert again == block
+    other = _barbed(monkeypatch, poles, seed=2)[1]
+    assert [i["transform"]["rotation"] for i in other["instances"]] != [
+        i["transform"]["rotation"] for i in block["instances"]
+    ]
+
+
+def test_barbed_wire_texture_is_written(tmp_path):
+    from acr_map_generator.export import rally_objects as ro
+
+    n = ro.write_barbed(tmp_path)
+    f = tmp_path / "render" / "barbed_wire.dds"
+    assert f.read_bytes()[:4] == b"DDS " and n == f.stat().st_size
+
+
+def test_barbed_wire_keeps_its_poles_from_the_file_to_the_build():
+    from acr_map_generator.core.stage import RoadsideConfig, RoadsideRun, set_roadside_runs
+
+    ends = {"side": "left", "start": [2.0, 45.0], "end": [2.001, 45.0]}
+    text = set_roadside_runs("", [{"kind": "barbed_wire", "poles": "post", "offset_m": 4.0, **ends}])
+    assert 'kind = "barbed_wire"' in text and 'poles = "post"' in text
+    import tomllib
+
+    (run,) = RoadsideConfig(**tomllib.loads(text)["roadside"]).runs
+    assert (run.kind, run.poles, run.offset_m) == ("barbed_wire", "post", 4.0)
+    assert RoadsideRun(kind="barbed_wire", **ends).poles is None  # branches
+    assert RoadsideRun(kind="barbed_wire", offset_m=7.0, **ends).offset_m == 7.0  # as the fences, not the tape
+    with pytest.raises(ValueError):
+        RoadsideRun(kind="tape_line", poles="post", **ends)
+    with pytest.raises(ValueError):
+        RoadsideRun(kind="barbed_wire", poles="pylon", **ends)
+    with pytest.raises(ValueError):
+        RoadsideRun(kind="barbed_wire", offset_m=0.2, **ends)
+    # placed by hand: as it is in the plan, a line on the map, no pieces of the roadside's own
+    cl, hw, cf = road()
+    r = {"kind": "barbed_wire", "side": "right", "from_m": 100.0, "to_m": 140.0, "offset_m": 2.0, "poles": "post"}
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), runs=[r], rule_kinds=set())
+    assert plan.runs == [r]
+    obj, meshes, lines = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    assert obj is None and not meshes and len(lines) == 1 and lines[0]["poles"] == "post"

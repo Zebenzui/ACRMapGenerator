@@ -285,6 +285,26 @@ internal static class MenuArt
         return o;
     }
 
+    /// An own image (the stage's art, a location's tile) for a w x h slot, as the app places it (#457): the largest crop with the
+    /// slot's aspect, made smaller by zoom (1 to 8), centred on (cx, cy), shares of the image's width and height, and held inside
+    /// the image. Every slot of one image uses the same centre and zoom, so the app draws each crop as a frame over the image.
+    public static byte[] Placed(byte[] src, int sw, int sh, int w, int h, double zoom = 1, double cx = 0.5, double cy = 0.5)
+    {
+        var (cw, ch) = PlacedSize(sw, sh, w, h, zoom);
+        double x = Math.Clamp(cx * sw - cw / 2, 0, sw - cw), y = Math.Clamp(cy * sh - ch / 2, 0, sh - ch);
+        var o = Resize(src, sw, sh, (x, y, cw, ch), w, h);
+        for (int i = 3; i < o.Length; i += 4) o[i] = 255;
+        return o;
+    }
+
+    /// The size of Placed's crop: the largest with the slot's aspect, divided by zoom (held from 1 to 8).
+    public static (double w, double h) PlacedSize(int sw, int sh, int w, int h, double zoom)
+    {
+        var (_, _, cw, ch) = CoverCrop(sw, sh, w, h);
+        var z = Math.Clamp(zoom, 1, 8);
+        return (cw / z, ch / z);
+    }
+
     /// Largest centred crop of the source with the target's aspect ratio.
     public static (double, double, double, double) CoverCrop(int sw, int sh, int w, int h, double cx = 0.5, double cy = 0.5)
     {

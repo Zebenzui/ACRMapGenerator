@@ -11,12 +11,42 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
 from . import folders, needs, stage_spec, status
 
 ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in its output (ESC [ ... m)
+# PowerShell's error for a script stopped by `throw` (its ConciseView): "Exception: <script>:<line>", the line of code,
+# a line of ~ under it, then the message on lines of "     | ...".
+PS_ERROR = re.compile(r"^(?:[A-Za-z.]*Exception|Write-Error|[A-Za-z]*Error): ")
+PS_LINE = re.compile(r"^\s*(?:Line|\d+)?\s*\|(?: (.*))?$")
+
+
+def failure_reasons(lines: list[str]) -> list[str]:
+    """Why a builder step failed, from its output: the checks' FAIL lines (acr-ref stage-build and stage-check: "FAIL
+    replay cameras: ..."), without "FAIL ", as the builder wrote them; without any, the message of the PowerShell
+    error that stopped the script ("...acr-ref.exe failed (5)", "missing ..."). Empty when the output has neither."""
+    fails = [ln.strip()[5:] for ln in lines if ln.strip().startswith("FAIL ")]
+    if fails:
+        return list(dict.fromkeys(fails))  # once each: stage-check may say one twice
+    message: list[str] = []
+    state = None  # None, "code" (the error's head and code), "message" (after the ~ line)
+    for ln in lines:
+        if PS_ERROR.match(ln.strip()):
+            state, message = "code", []
+            continue
+        m = PS_LINE.match(ln) if state else None
+        if m is None:
+            state = None
+            continue
+        text = (m.group(1) or "").strip()
+        if state == "code" and text.startswith("~"):
+            state = "message"
+        elif state == "message" and text:
+            message.append(text)
+    return [" ".join(message)] if message else []
 
 
 def environment(game: Path, work: Path, usmap_file: Path | None) -> dict:
@@ -67,7 +97,7 @@ def lost_ir(work: Path, keep: set[str]) -> str | None:
     return (
         "the install also takes the stages already installed, and the Stage IR of "
         + "; ".join(f"{s['id']} (its Stage IR was in {s['ir']})" for s in lost)
-        + " is gone: install it again from its project where it is now, or take it out of the game (7 · Install, "
+        + " is gone: install it again from its project where it is now, or take it out of the game (8 · Install, "
         "Take out of the game)"
     )
 
@@ -103,6 +133,10 @@ class InstallJob(Job):
         self.steps: list[dict] = [{"stage": s, "step": n, "status": "waiting"} for s, n, _ in steps]
         self.error: str | None = None
         self.exit_code: int | None = None  # the last command's
+        self.reasons: list[str] = []  # why the failed step failed (failure_reasons), the builder's own words
+        self.failed_stage: str | None = None  # the stage whose step failed; None: a step for them all (or none failed)
+        self.failed_step: str | None = None
+        self._output: list[str] = []  # the running command's lines, for failure_reasons
 
     def cancel(self) -> None:
         super().cancel()
@@ -118,6 +152,9 @@ class InstallJob(Job):
             "steps": [dict(s) for s in self.steps],
             "error": self.error,
             "exit_code": self.exit_code,
+            "reasons": list(self.reasons),
+            "failed_stage": self.failed_stage,
+            "failed_step": self.failed_step,
         }
 
     def _command(self, args: list[str]) -> int:
@@ -132,11 +169,13 @@ class InstallJob(Job):
         )
         with self._lock:
             self._proc = proc
+        self._output = []
         try:
             for raw in iter(proc.stdout.readline, b""):
                 line = _decode(raw).rstrip()
                 if line.strip():
                     self.log(f"  {line}")
+                    self._output.append(line)
             return proc.wait()
         finally:
             proc.stdout.close()
@@ -167,7 +206,13 @@ class InstallJob(Job):
                 with self._lock:
                     self.steps[i]["status"] = "done" if ok else "failed"
                 if not ok:
-                    raise RuntimeError(f"{stage + ': ' if stage else ''}{name} failed (exit code {code})")
+                    why = failure_reasons(self._output)
+                    with self._lock:
+                        self.reasons = why
+                    raise RuntimeError(
+                        f"{stage + ': ' if stage else ''}{name} failed (exit code {code})"
+                        + (": " + "; ".join(why) if why else "")
+                    )
                 self.log(f"{stage + ': ' if stage else ''}{name} done in {time.time() - t0:.0f} s")
         except Cancelled:
             state = "cancelled"
@@ -180,6 +225,9 @@ class InstallJob(Job):
             state = "failed"
             with self._lock:
                 self.error = str(e)
+                self.failed_stage, self.failed_step = self.stage, self.step
+                if not self.reasons:  # a step of the app's own (keep spec, credits): its exception says why
+                    self.reasons = [str(e)]
                 for s in self.steps:
                     if s["status"] == "running":
                         s["status"] = "failed"
@@ -264,14 +312,36 @@ def _recorded(ir: Path, acr: str, work: Path, command: list[str]) -> Callable[[]
     return start
 
 
+OLD_NAMED = "stages installed before their names started with AcrMg: take them out first (asked when the app starts)"
+
+
+def remove_ids(work: Path, ids: set[str], log: Callable[[str], None]) -> None:
+    """These stages' files of the app's own (ACR ids, lowercase): their spec, the record of what they were built from
+    and their container with its credits. Only zz_acrmg_s_<id>_P.* in dist: the install then takes them out of ~mods."""
+    for a in sorted(ids):
+        for f in [
+            folders.specs_dir(work) / f"{a}.json",
+            folders.content_dir(work) / f"{a}.json",
+            folders.content_dir(work) / f"{a}.pending.json",
+            *folders.dist_dir(work).glob(f"{folders.PREFIX}_s_{a}_P.*"),
+        ]:
+            if f.is_file():
+                f.unlink()
+                log(f"  removed {f}")
+
+
 def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callable[[str], None]) -> InstallJob:
     """Spec and container of each stage (stage id, its Stage IR, its ACR id), then the install of every spec there is.
     The spec is written to pending_dir and goes to specs_dir once its container is built (keep_spec). Raises when
-    something it needs is missing."""
+    something it needs is missing, and while stages built before the AcrMg prefix are there (status.old_named): the
+    install would put them in the game again."""
     missing = needs.ready(needs.requirements())
     if missing:
         raise RuntimeError(missing)
     game, work, found = _setup()
+    old = status.old_named(work)
+    if old:
+        raise RuntimeError(f"{OLD_NAMED}: {', '.join(old)}")
     taken = clash(stages, work)
     if taken:
         raise RuntimeError(taken)
@@ -295,6 +365,7 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
             styles=stage_spec.road_styles(ir, looks),
             native=ntt.stage_value(sid),
             marshals=stage_spec.marshals(sid),
+            art=menu_pictures.for_stage(sid),
         )
         steps.append((sid, "spec", pwsh("scripts/gen-ir-spec.ps1", *args)))
         build = ["-Stages", str(spec), "-Prefix", folders.PREFIX, "-SkipRegistry"]
@@ -314,8 +385,8 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
 
 
 def uninstall_job(acr_ids: list[str], log: Callable[[str], None]) -> InstallJob:
-    """Take these stages out: their specs and containers go, then the other stages are installed again (none left:
-    the registry goes too)."""
+    """Take these stages out: the other stages are installed again (none left: the registry goes too), then these
+    stages' specs and containers go. In that order, so a failed install leaves them listed, to take out again."""
     if needs.game_running():
         raise RuntimeError("Assetto Corsa Rally is running: close it first")
     game, work, found = _setup()
@@ -325,19 +396,10 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None]) -> InstallJob:
         raise RuntimeError(gone)
 
     def remove() -> None:
-        for a in sorted(drop):
-            for f in [
-                folders.specs_dir(work) / f"{a}.json",
-                folders.content_dir(work) / f"{a}.json",
-                *folders.dist_dir(work).glob(f"{folders.PREFIX}_s_{a}_P.*"),
-            ]:
-                if f.is_file():
-                    f.unlink()
-                    log(f"  removed {f}")
+        remove_ids(work, drop, log)
 
     rest = [f for f in status.installed_with(work, log) if f.stem.lower() not in drop]
     steps = [
-        (None, "remove", remove),
         (
             None,
             "install" if rest else "uninstall",
@@ -345,6 +407,7 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None]) -> InstallJob:
             if rest
             else pwsh("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, "-Uninstall"),
         ),
+        (None, "remove", remove),
     ]
     return InstallJob("uninstall", steps, env=environment(game, work, found), cwd=folders.BUILDER, log=log)
 
@@ -359,15 +422,31 @@ def check_job(log: Callable[[str], None]) -> InstallJob:
 
 
 def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
-    """A missing piece the app can make: "mappings" (acr-mappings dump: starts the game, reads its types, closes it)
-    or "extract" (mods/stage/build.ps1 -ExtractOnly: the host level and texture templates from the game's paks)."""
+    """A missing piece the app can make: "mappings" (acr-mappings dump: starts the game, reads its types, closes it;
+    then validate, which reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the
+    host level and texture templates from the game's paks)."""
     game, work, found = _setup()
     if what == "mappings":
         tool = work / "bin" / "bin" / "acr-mappings.exe"
         if needs.game_running():
             raise RuntimeError("Assetto Corsa Rally is running: close it first (reading the mappings starts it)")
-        args = [str(tool), "dump", "--game", str(game), "--cache-dir", str(work / "mappings")]
-        steps = [(None, "mappings", args)]
+        if needs.dotnet_sdk() is None:
+            raise RuntimeError("the .NET SDK 10 was not found: install it first (the mappings are checked with it)")
+        where = ["--game", str(game), "--cache-dir", str(work / "mappings")]
+        additive = work / "bin" / "acr-additive"  # where mods/additive/build.ps1 builds it too
+        project = folders.BUILDER / "tools" / "acr-additive" / "AcrAdditive.csproj"
+        steps = [
+            # first, so that the game is not started for nothing when it does not build
+            (
+                None,
+                "check tool",
+                ["dotnet", "build", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
+            ),
+            # any game build: the one acr-mappings was verified on is older than the game soon after each update, and
+            # validate tells whether the mappings are good. --force: those that failed it are not taken from the cache.
+            (None, "mappings", [str(tool), "dump", *where, "--allow-build-mismatch", "--force"]),
+            (None, "validate", [str(tool), "validate", *where, "--tool", str(additive / "acr-additive.exe")]),
+        ]
     elif what == "extract":
         steps = [(None, "extract", pwsh("mods/stage/build.ps1", "-ExtractOnly"))]
     else:

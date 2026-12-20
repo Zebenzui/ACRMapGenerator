@@ -46,7 +46,9 @@ from . import paths
 from .area import Area
 from .curve import arc_length
 from .files import read_line
+from .planting import PlantingConfig
 from .rally import RallyConfig
+from .replay import ReplayConfig
 from .surfaces import (  # noqa: F401  ROAD_AUTO: re-exported (the app reads it from here)
     CATEGORIES,
     LOOK_SURFACES,
@@ -123,6 +125,38 @@ class LocationInfo(_Strict):
     country: str = Field(pattern=r"^[A-Z]{2}$")  # ISO 3166-1 alpha-2
     surface: Category | None = None  # menu category; default: the longer of Gravel / Tarmac along the route
     weather: str = "auto"  # the game region whose weather the stages draw from (weather.py); auto: by the climate
+    logo_style: str = "charcoal-gold"  # the generated menu logo's style (logo_style.py)
+    # an own logo.png (logo_style.py): put in the plate, with its ACRMG band, its size (1: covering the plate) and centre
+    # moved by a share of the plate's inside, over a colour (None: the style's plate colour)
+    logo_frame: bool = True
+    logo_tag: bool = True
+    logo_zoom: float = Field(default=1.0, ge=0.1, le=8.0)
+    logo_x: float = 0.0
+    logo_y: float = 0.0
+    logo_rotate: float = Field(default=0.0, ge=-180.0, le=180.0)  # degrees, clockwise
+    logo_text: bool = False  # "RALLY" and the location's name written over it, as on the generated logo
+    logo_text_colour: Literal["white", "black"] = "white"
+    logo_text_y: float = Field(default=0.0, ge=-150.0, le=150.0)  # the text moved down, pixels of the 800x352 plate
+    logo_background: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    logo_own: bool = True  # an own logo.png used; false: a style picked over it, the image kept
+    logo_frame_style: str | None = None  # the frame the own logo is put in (default: logo_style)
+    plate_border: bool = True  # the door's rally plate banner with its border in the style's rim colour (logo_style.py)
+    # an own plate.png as the door's wide banner (logo_style.py PARTS): as the own logo's keys, and the style of its frame
+    plate_tag: bool = True
+    plate_style: str | None = None
+    plate_zoom: float = Field(default=1.0, ge=0.1, le=8.0)
+    plate_x: float = 0.0
+    plate_y: float = 0.0
+    plate_rotate: float = Field(default=0.0, ge=-180.0, le=180.0)
+    plate_text: bool = False
+    plate_text_colour: Literal["white", "black"] = "white"
+    plate_text_y: float = Field(default=0.0, ge=-150.0, le=150.0)
+    plate_background: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    # an own tile.png, the main menu's portrait card (menu_pictures.py): its crop made smaller by tile_zoom and centred on
+    # tile_x, tile_y (shares of the image's width and height)
+    tile_zoom: float = Field(default=1.0, ge=1.0, le=8.0)
+    tile_x: float = Field(default=0.5, ge=0.0, le=1.0)
+    tile_y: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
 class StageInfo(_Strict):
@@ -205,6 +239,9 @@ class PacenoteEdit(_Strict):
     # before words had a side: every word in extras, the warnings (PRE_WORDS) said before (moved to pre on reading)
     pre: list[str] = []
     extras: list[str] = []
+    # no words at this corner, also where the app finds a crest or a jump (pre and extras empty alone say nothing: the
+    # automatic words stay when only the grade is changed)
+    no_words: bool = False
     delete: bool = False
     # a call where the detection found no corner: a corner (severity, and direction when the grade has a side), or
     # words alone with no corner (no severity, extras: "caution, jump", "keep middle", "over crest")
@@ -293,6 +330,15 @@ class PacenoteEdit(_Strict):
 
 class PacenotesConfig(_Strict):
     edits: list[PacenoteEdit] = []
+    # crests, jumps and the gentlest bends (6s, flats, kinks) among the automatic calls (export/pacenotes.py). Not set: yes when nothing is changed
+    # by hand; calls edited before there were any stay as they were until they are generated again
+    crests: bool | None = None
+
+    @model_validator(mode="after")
+    def _crests_of_before(self):
+        if self.crests is None:
+            self.crests = not self.edits
+        return self
 
 
 class SideRoad(_Strict):
@@ -353,15 +399,35 @@ class StageIrConfig(_Strict):
         return v.id or (self.id if v.name == "full" else f"{self.id}_{v.name}")
 
 
-ROADSIDE_KINDS = ("ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "crowd_barrier")
+ROADSIDE_KINDS = (
+    "ditch",
+    "guardrail",
+    "parapet",
+    "wall",
+    "rockface",
+    "wire_fence",
+    "wooden_fence",
+    "barbed_net",
+    "crowd_barrier_line",
+    "tape_line",
+    "barbed_wire",
+)
+
+
+TAPE_MOST = 3.0  # m beyond the road's edge: a tape_line at most (one set further out stands there)
 
 
 class RoadsideRun(_Strict):
     """One placed stretch of a roadside kind on one side of the road (left / right of the line's direction), from one
     point of the line to another (lon, lat; projected onto the centre line at build)."""
 
-    # wire_fence, wooden_fence, crowd_barrier: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
-    kind: Literal["ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "crowd_barrier"]
+    # wire_fence, wooden_fence, barbed_net, crowd_barrier_line: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
+    # tape_line: the rally day's tape on its poles along the road, by hand only too; barbed_wire: the game's barbed wire
+    # on branches or wooden posts, as the tape
+    kind: Literal[
+        "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "barbed_net",
+        "crowd_barrier_line", "tape_line", "barbed_wire",
+    ]  # fmt: skip
     side: Literal["left", "right"]
     start: tuple[float, float]
     end: tuple[float, float]
@@ -369,6 +435,31 @@ class RoadsideRun(_Strict):
     # [roadside] ditch_depth_m) and lining (None: [roadside] ditch_finish)
     depth_m: float | None = Field(default=None, ge=0.05, le=1.0)
     finish: Literal["concrete", "gravel", "earth"] | None = None
+
+    # the lines of the game's pieces only: m beyond the road's edge it stands (None: 1.8 m a fence, the tape or the barbed
+    # wire, 1.5 m the crowd barrier); the tape 0 to TAPE_MOST, the others from 0.5
+    offset_m: float | None = Field(default=None, ge=0.0, le=10.0)
+    color: Literal["red", "green"] | None = None  # the tape only: all of it this (None: red and white)
+    poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
+
+    @model_validator(mode="after")
+    def _how_far(self):
+        if self.color is not None and self.kind != "tape_line":
+            raise ValueError(f"{self.kind} has no color: only tape_line")
+        if self.poles is not None and self.kind != "barbed_wire":
+            raise ValueError(f"{self.kind} has no poles: only barbed_wire")
+        if self.offset_m is not None:
+            if self.kind == "tape_line":
+                self.offset_m = min(self.offset_m, TAPE_MOST)
+            elif self.offset_m < 0.5:
+                raise ValueError(f"{self.kind}: offset_m is 0.5 m at least")
+        return self
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _renamed(cls, v):
+        """Stage files up to 0.8.0 say crowd_barrier; [rally] has that name now, for the one drawn anywhere."""
+        return "crowd_barrier_line" if v == "crowd_barrier" else v
 
 
 class RoadsideConfig(_Strict):
@@ -400,6 +491,9 @@ class RoadsideConfig(_Strict):
     rockface_min_slope_deg: float = Field(default=60.0, gt=0, le=90)
     # m of gravel and dirt along the road's edge on the verge (wandering a little; a lined ditch keeps its lining); 0: none
     edge_strip_m: float = Field(default=0.4, ge=0.0, le=0.5)
+    # how many loose stones lie on gravel and along Alsace's asphalt (export/pebbles.py), % of the game's own stages'; 0:
+    # none. As the painted lines, whether or not the roadside is enabled
+    loose_stones_pct: int = Field(default=100, ge=0, le=200)
     runs: list[RoadsideRun] | None = None  # placed (Terrain: Generate, then edited); None: the rules at build
 
     @property
@@ -479,7 +573,10 @@ class ExportConfig(_Strict):
 
 # The road's looks (core/surfaces.py ROAD_LOOKS): each surface stretch picks one ([route] look, [[route.surfaces]]
 # look); [install] road_look (one per kind, for the whole stage) is only read, as the default of stretches without one.
-RoadLook = Literal["auto", "montecarlo", "alsace", "alsace_dark", "greece", "wales", "elatia", "vargasen"]
+RoadLook = Literal[
+    "auto", "montecarlo", "alsace", "alsace_dark", "greece", "wales", "elatia", "dirt", "dirt_stony", "dirt_dark",
+    "dirt_red", "vargasen",
+]  # fmt: skip
 
 
 def road_looks_of(value) -> dict[str, str]:
@@ -510,12 +607,15 @@ def road_looks_of(value) -> dict[str, str]:
 
 
 class InstallConfig(_Strict):
-    """[install]: how the builder makes the stage's mod (the app's 7 · Install)."""
+    """[install]: how the builder makes the stage's mod (the app's 8 · Install)."""
 
     # the road's look in the game per surface kind, { Tarmac = "alsace_dark", Gravel = "wales" } (ROAD_LOOKS; a kind
-    # left out: the builder's own); the same values in 2 · Terrain and 7 · Install. The build draws each stretch of the
+    # left out: the builder's own); the same values in 2 · Terrain and 8 · Install. The build draws each stretch of the
     # road with its surface kind's look (install.road_style, road_styles).
     road_look: dict[Category, RoadLook] = {}
+    # where the stage's own art (<stage>.art.png) is cropped for the menu's backdrop, banner and lobby picture
+    # (menu_pictures.py): { zoom = 1.5, x = 0.7, y = 0.3 }, the keys that are not the default (1, 0.5, 0.5)
+    art: dict[Literal["zoom", "x", "y"], float] = {}
 
     @field_validator("road_look", mode="before")
     @classmethod
@@ -541,9 +641,11 @@ class StageConfig(_Strict):
     road_lines: RoadLinesConfig = RoadLinesConfig()  # painted lines on the tarmac (on by default)
     scenery: SceneryConfig = SceneryConfig()  # trees and buildings from the LiDAR (off by default)
     export: ExportConfig = ExportConfig()
-    install: InstallConfig = InstallConfig()  # how 7 · Install builds the mod (the road's look)
+    install: InstallConfig = InstallConfig()  # how 8 · Install builds the mod (the road's look)
     # the ground in the game's own textures, not the aerial imagery (off by default; native_terrain_texturing.py)
     native_ground: NativeGroundConfig | None = None
+    planting: PlantingConfig = PlantingConfig()  # trees planted by hand (core/planting.py)
+    replay: ReplayConfig = ReplayConfig()  # the replay's cameras set by hand (core/replay.py)
     rally: RallyConfig = RallyConfig()  # the rally day: signs, tape, spectators (on by default; core/rally.py)
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -918,7 +1020,7 @@ def set_edge_posts(folder: Path, on: bool) -> bool:
     if read_edge_posts(folder) == bool(on):
         return False
     block = (
-        "# Install (7): the builder's white posts along both road edges, a check of the road's width (default: off).\n"
+        "# Install (8): the builder's white posts along both road edges, a check of the road's width (default: off).\n"
         "[install]\nedge_posts = true\n"
         if on
         else ""
@@ -1059,6 +1161,7 @@ ADVANCED = {
         "guardrail_sea",
         "rockface_min_slope_deg",
         "edge_strip_m",
+        "loose_stones_pct",
     ),
     "road_lines": ("edges", "centre", "centre_min_width_m", "solid_radius_m"),
 }
@@ -1070,6 +1173,7 @@ ADVANCED_RANGES = {
         "guardrail_bend_drop_m": (0.5, 5, 0.5),
         "rockface_min_slope_deg": (50, 90, 5),
         "edge_strip_m": (0, 0.5, 0.05),
+        "loose_stones_pct": (0, 200, 10),
     },
     "road_lines": {"centre_min_width_m": (3, 8, 0.5), "solid_radius_m": (50, 400, 10)},
 }
@@ -1195,8 +1299,12 @@ def roadside_block(rs: dict) -> str:
         block += "runs = [\n" if runs else "runs = []\n"
         for r in runs:
             ends = ", ".join(f"{k} = [{r[k][0]:.7f}, {r[k][1]:.7f}]" for k in ("start", "end"))
-            # a ditch's own depth and lining, when set
-            extra = "".join(f", {k} = {lit(r[k])}" for k in ("depth_m", "finish") if r.get(k) is not None)
+            # a ditch's own depth and lining, a line's own distance from the road, when set
+            extra = "".join(
+                f", {k} = {lit(r[k])}"
+                for k in ("depth_m", "finish", "offset_m", "color", "poles")
+                if r.get(k) is not None
+            )
             block += f'  {{ kind = "{r["kind"]}", side = "{r["side"]}", {ends}{extra} }},\n'
         block += "]\n" if runs else ""
     return block + "\n"
@@ -1299,8 +1407,8 @@ def install_block(inst: dict) -> str:
     if not inst:
         return ""
     head = (
-        "# How 7 · Install builds the mod: the road's look in the game per surface kind, one of the game's own stages'\n"
-        "# (2 · Terrain's and 7 · Install's Road look; docs/stage-format.md)\n"
+        "# How 8 · Install builds the mod: the road's look in the game per surface kind\n"
+        "# (2 · Terrain's and 8 · Install's Road look; docs/stage-format.md)\n"
     )
 
     def lit(v) -> str:
@@ -1587,7 +1695,9 @@ TERRAIN_TABLES = (
     "road_lines",
     "scenery",
     "native_ground",
+    "planting",
     "rally",
+    "replay",
 )  # the stage file's tables the Terrain step edits
 
 
@@ -1676,7 +1786,11 @@ def load_stage(name: str) -> Stage:
     side = read_pacenotes_file(side_path)  # the pacenote edits beside the stage file take the place of its own
     if side is not None:
         try:
-            cfg = cfg.model_copy(update={"pacenotes": PacenotesConfig.model_validate({"edits": side.get("edits", [])})})
+            cfg = cfg.model_copy(
+                update={
+                    "pacenotes": PacenotesConfig.model_validate({k: side[k] for k in ("edits", "crests") if k in side})
+                }
+            )
         except ValidationError as e:
             raise StageError(f"{side_path}: {e}") from None
     from .route_store import read_line

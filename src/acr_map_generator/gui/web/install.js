@@ -1,4 +1,4 @@
-// 7 · Install: each stage's ACR mod built from its Stage IR with the bundled builder and installed in the game, next
+// 8 · Install: each stage's ACR mod built from its Stage IR with the bundled builder and installed in the game, next
 // to the other stage mods (install/). The page shows what the builder needs and, per stage, whether it is
 // installed; the builder runs in the background (install_status), its output in the log.
 "use strict";
@@ -6,24 +6,57 @@
 const inst = {
   states: null, // install_states(): requirements, stages, job
   job: null, // install_status() while a job runs
+  labels: [], // the stages that job puts in or takes out
   timer: null,
 };
 
-const INST_STATES = {
-  installed: ["✓ installed", "inst-ok", "Installed from the Stage IR as it is"],
-  outdated: ["● out of date", "inst-old", "Installed, but"],
-  none: ["○ not installed", "", "Not in the game"],
-  no_ir: ["no Stage IR yet", "muted", "6 · Build makes it"],
-};
-const INST_WORDS = {
-  install: ["Installing", "Installed", "Install failed", "Install stopped"],
-  uninstall: ["Uninstalling", "Uninstalled", "Uninstall failed", "Uninstall stopped"],
-  check: ["Checking the install", "Checked", "Check failed", "Check stopped"],
-  mappings: ["Reading the game's mappings (the game starts and closes)", "Mappings read", "Reading the mappings failed", "Stopped"],
-  extract: ["Extracting the host level from the game", "Host level extracted", "Extracting failed", "Stopped"],
-};
+// a stage's install state: its class (the words: install.state.<state>, and .title, t() when drawn)
+const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted" };
+// a job's words, by its kind and how far it is: install.job.<kind>.running / .done / .failed / .cancelled
+const INST_KINDS = ["install", "uninstall", "check", "mappings", "extract"];
+function jobWords(kind) {
+  const of = INST_KINDS.includes(kind) ? `install.job.${kind}` : null;
+  return ["running", "done", "failed", "cancelled"].map((w) => (of ? t(`${of}.${w}`) : w === "running" ? kind : t(`install.job.${w}`)));
+}
+// the requirements' titles the app translates, by key (install/needs.py); the others are names (the game, PowerShell 7,
+// .NET SDK 10, retoc, acr-mappings), shown as the app gives them
+const REQ_TITLES = ["work", "usmap", "legacy", "state", "closed"];
+// a requirement's detail: a path, or a few fixed words (install/needs.py), these in the language chosen
+function reqDetail(d) {
+  const fixed = {
+    "not found": "install.req.notFound",
+    "not found: choose its folder in Settings": "install.req.game.notFound",
+    "Assetto Corsa Rally is running": "install.req.closed.running",
+    "the builder's work folder is not chosen: choose one on the game's drive in Settings": "install.req.work.notChosen", // install/folders.py
+  };
+  if (fixed[d]) return t(fixed[d]);
+  // the work folder's other problems (install/folders.py work_problem): a path in fixed words
+  const inApp = " is in the app's own folder, which is read only: choose another one on the game's drive";
+  if (d.endsWith(inApp)) return t("install.req.work.inApp", { path: d.slice(0, -inApp.length) });
+  const otherDrive = [" is not on the game's drive (", "): the builder hard-links the game's files"];
+  const at = d.indexOf(otherDrive[0]);
+  if (at > 0 && d.endsWith(otherDrive[1])) return t("install.req.work.otherDrive", { path: d.slice(0, at), game: d.slice(at + otherDrive[0].length, -otherDrive[1].length) });
+  const note = "; reading them starts the game and closes it";
+  if (!d.endsWith(note)) return d;
+  let head = d.slice(0, -note.length);
+  if (head === "none for this game build") head = t("install.req.usmap.none");
+  else if (head.endsWith(" (not validated)")) head = t("install.req.usmap.notValidated", { path: head.slice(0, -" (not validated)".length) });
+  return head + t("install.req.usmap.note");
+}
+// a date and time as the language writes them
+const instLocale = () => (document.documentElement.lang === "en" ? "en-GB" : document.documentElement.lang);
 
 inst.enter = () => inst.refresh();
+// the language changed: what install.js drew, drawn again from what it holds (nothing asked of the app)
+onLanguage(() => {
+  if (!inst.states) return;
+  renderInstallReqs(inst.states.requirements);
+  renderLostStages(inst.states.lost || []);
+  renderInstallLocation(inst.states.location);
+  renderInstallStages(inst.states);
+  if (inst.spec && !$("inst-spec").hidden && state.stage === inst.spec.o) drawInstallSpec();
+  updateInstallButtons();
+});
 inst.select = () => {
   markInstallRows();
   updateInstallButtons();
@@ -52,6 +85,28 @@ inst.refresh = async function () {
   updateInstallButtons();
 };
 
+// The game opened or closed while the page is shown: its line and the buttons follow. Only that is asked (the rest of
+// install_states takes longer), and not while a job runs: some of them start the game themselves
+const GAME_POLL_MS = 2000;
+async function pollGame() {
+  const shownNow = () => inst.states && state.stepNo === STEP.install && !document.hidden && !anyJob();
+  if (inst.asking || !shownNow()) return;
+  inst.asking = true;
+  try {
+    const running = await window.pywebview.api.game_running();
+    const q = inst.states.requirements.find((x) => x.key === "closed");
+    if (!q || !shownNow() || q.ok === !running) return;
+    q.ok = !running;
+    q.detail = running ? "Assetto Corsa Rally is running" : ""; // install/needs.py
+    renderInstallReqs(inst.states.requirements);
+    updateInstallButtons();
+  } catch (_) {
+    // asked again in a moment
+  } finally {
+    inst.asking = false;
+  }
+}
+
 function installReady() {
   return inst.states && inst.states.requirements.every((q) => q.ok);
 }
@@ -62,7 +117,7 @@ function installRow(o) {
 function renderInstallReqs(reqs) {
   // folded once everything is there; open while something is missing
   const missing = reqs.filter((q) => !q.ok).length;
-  $("inst-reqs-sum").textContent = missing ? `· ${missing} missing` : "· all there";
+  $("inst-reqs-sum").textContent = missing ? t("install.reqs.missing", { count: missing }) : t("install.reqs.allThere");
   $("inst-reqs-sum").classList.toggle("warn", !!missing);
   if (missing) $("inst-reqs-box").open = true;
   $("inst-reqs").replaceChildren(
@@ -71,17 +126,18 @@ function renderInstallReqs(reqs) {
         "li",
         { className: q.ok ? "ok" : "missing" },
         el("span", { className: "mark", textContent: q.ok ? "✓" : "✗" }),
-        el("b", { textContent: q.title }),
-        q.detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(q.detail) ? "muted mono" : "muted", textContent: ` ${q.detail}` }) : null // a path: monospace
+        el("b", { textContent: REQ_TITLES.includes(q.key) ? t(`install.req.${q.key}`) : q.title }),
+        q.detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(q.detail) ? "muted mono" : "muted", textContent: ` ${reqDetail(q.detail)}` }) : null // a path: monospace
       );
       if (!q.ok && q.fix) {
-        const b = el("button", { textContent: q.fix === "mappings" ? "Read them" : "Extract", title: q.fix === "mappings" ? "acr-mappings dump: starts the game, reads its types and closes it (a minute or two)" : "mods/stage/build.ps1 -ExtractOnly: the host level and texture templates from the game's files" });
+        const fix = q.fix === "mappings" ? "install.fix.mappings" : "install.fix.extract";
+        const b = el("button", { textContent: t(fix), title: t(`${fix}.title`) });
         b.onclick = () => startInstallJob("install_fix", q.fix);
-        b.disabled = !!(inst.job && inst.job.running);
+        b.disabled = anyJob();
         li.append(" ", b);
       }
       if (!q.ok && q.settings) {
-        const a = el("a", { href: "#", textContent: "Settings" });
+        const a = el("a", { href: "#", textContent: t("bar.settings") });
         a.onclick = (e) => {
           e.preventDefault();
           state.showSettings();
@@ -100,14 +156,13 @@ function renderLostStages(lost) {
   const box = $("inst-lost");
   box.hidden = !lost.length;
   if (box.hidden) return;
-  const one = lost.length === 1;
-  const ids = lost.map((s) => s.id);
-  const b = el("button", { textContent: "Take out of the game", title: `Take ${ids.join(", ")} out of the game (the other stages stay; the game must be closed)` });
+  const ids = lost.map((s) => s.id).join(", ");
+  const b = el("button", { textContent: t("install.lost.button"), title: t("install.lost.button.title", { ids }) });
   b.onclick = () => {
-    if (confirm(`Take ${ids.join(", ")} out of the game? The other stages stay installed.`)) startInstallJob("uninstall_lost", ids);
+    if (confirm(t("install.lost.confirm", { ids }))) startInstallJob("uninstall_lost", lost.map((s) => s.id));
   };
   box.replaceChildren(
-    el("div", { textContent: `Still in the game, but ${one ? "its" : "their"} Stage IR is gone (the stage or its project was deleted or moved). Nothing can be installed or removed until ${one ? "it is" : "they are"} taken out, or installed again from the project where it is now:` }),
+    el("div", { textContent: t("install.lost.text", { count: lost.length }) }),
     el("ul", {}, ...lost.map((s) => el("li", {}, el("b", { textContent: s.id }), el("span", { className: "muted mono", textContent: ` ${s.ir}` })))),
     b
   );
@@ -119,10 +174,10 @@ function renderLostStages(lost) {
 function roadLookPick(o, s) {
   if (s.looks && s.looks.length) {
     const short = (text) => text.split(":")[0];
-    const all = s.looks.map((x) => `${x.text} (${x.km.toFixed(1)} km)`).join("\n");
+    const all = s.looks.map((x) => `${lookName(x.look, x.text)} (${x.km.toFixed(1)} km)`).join("\n");
     return el("span", {
-      textContent: s.looks.map((x) => short(x.text)).join(", "),
-      title: `The road's looks, per surface stretch:\n${all}\nChanged per stretch in 2 · Terrain (Build again to apply)`,
+      textContent: s.looks.map((x) => short(lookName(x.look, x.text))).join(", "),
+      title: t("install.look.stretches.title", { all }),
     });
   }
   const looks = (inst.states && inst.states.road_looks) || {};
@@ -130,12 +185,12 @@ function roadLookPick(o, s) {
   if (!ofSurface.length) return el("span", { className: "muted", textContent: s.surface ? "—" : "" });
   const short = (text) => text.split(":")[0];
   const styled = ofSurface.find(([, by]) => by[s.surface][0] === s.road_style); // what auto picks (gravel by its surface)
-  const auto = s.road_look === "auto" && styled ? short(styled[1][s.surface][1]) : ((inst.states.road_auto || {})[s.surface] || "the builder's").split(",")[0];
+  const auto = s.road_look === "auto" && styled ? short(lookName(styled[0], styled[1][s.surface][1])) : ((inst.states.road_auto || {})[s.surface] || t("install.look.builders")).split(",")[0];
   const pick = el(
     "select",
-    { title: `The ${s.surface.toLowerCase()} road's look in the game: one of the game's own ${s.surface.toLowerCase()} stages' (also 2 · Terrain's Road look, with the stage's other surfaces). Auto: the builder's own (${(inst.states.road_auto || {})[s.surface] || ""})` },
-    el("option", { value: "auto", textContent: `Auto (${auto})` }),
-    ...ofSurface.map(([value, by]) => el("option", { value, textContent: short(by[s.surface][1]), title: by[s.surface][1] }))
+    { title: t("install.look.pick.title", { surface: s.surface, auto: (inst.states.road_auto || {})[s.surface] || "" }) },
+    el("option", { value: "auto", textContent: t("install.look.auto", { look: auto }) }),
+    ...ofSurface.map(([value, by]) => el("option", { value, textContent: short(lookName(value, by[s.surface][1])), title: lookName(value, by[s.surface][1]) }))
   );
   pick.value = s.road_look || "auto";
   pick.onclick = (e) => e.stopPropagation(); // not a row click
@@ -158,11 +213,11 @@ function renderInstallLocation(loc) {
   box.hidden = !(state.file && loc);
   if (box.hidden) return;
   box.replaceChildren(
-    el("span", { className: "muted", textContent: "In the game's menu: " }),
-    el("b", { textContent: loc.name || "(no name)" }),
+    el("span", { className: "muted", textContent: t("install.location.menu") }),
+    el("b", { textContent: loc.name || t("install.location.noName") }),
     loc.country ? el("span", {}, " · ", el("span", { className: "flag", textContent: flagOf(loc.country) }), ` ${countryName(loc.country)}`) : "",
     loc.surfaces.length ? el("span", { textContent: ` · ${loc.surfaces.join(" / ")}` }) : "",
-    loc.row ? el("span", { className: "muted", title: "The location's row in the game's tables", textContent: ` (row ${loc.row})` }) : "",
+    loc.row ? el("span", { className: "muted", title: t("install.location.row.title"), textContent: t("install.location.row", { row: loc.row }) }) : "",
     edgePostsBox()
   );
 }
@@ -184,9 +239,9 @@ function edgePostsBox() {
   };
   return el(
     "label",
-    { className: "inst-posts", title: "White posts along both edges of the road every 50 m, to check its width in the game. They are not real roadside posts. Installed stages: Update" },
+    { className: "inst-posts", title: t("install.posts.title") },
     box,
-    " Edge posts (check the road's width)"
+    t("install.posts")
   );
 }
 
@@ -206,9 +261,15 @@ async function showInstallSpec() {
     return;
   }
   if (state.stage !== o) return; // another stage chosen meanwhile
-  box.hidden = false;
+  inst.spec = { o, r };
+  drawInstallSpec();
+}
+// the spec read last, drawn (again when the language changes)
+function drawInstallSpec() {
+  const { o, r } = inst.spec;
+  $("inst-spec").hidden = false;
   $("inst-spec-name").textContent = `${shown(o)}: ${r.path}`;
-  $("inst-spec-text").textContent = r.text ?? "Not written yet: Install writes it (from the Stage IR, with the location row and the sky above).";
+  $("inst-spec-text").textContent = r.text ?? t("install.spec.notWritten");
   $("inst-spec-text").classList.toggle("muted", r.text == null);
 }
 
@@ -217,9 +278,12 @@ function renderInstallStages(r) {
   $("inst-no-file").hidden = has;
   $("inst-stages").hidden = !has;
   if (!has) return;
-  const rows = state.outlines.map((o) => {
+  // the stage whose install failed last (the job's failed_stage): a line under its row says why
+  const failed = r.job && r.job.state === "failed" && r.job.kind === "install" ? r.job.failed_stage : null;
+  const rows = state.outlines.flatMap((o) => {
     const s = r.stages[o.label] || { state: "none" };
-    const [text, cls, title] = INST_STATES[s.state] || [s.state, "", ""];
+    const known = s.state in INST_STATES;
+    const [text, cls, title] = known ? [t(`install.state.${s.state}`), INST_STATES[s.state], t(`install.state.${s.state}.title`)] : [s.state, "", ""];
     const why = s.why ? `${title}: ${s.why.join(", ")}` : title;
     const tr = el(
       "tr",
@@ -228,26 +292,31 @@ function renderInstallStages(r) {
         "td",
         {},
         shown(o),
-        s.name && s.name !== shown(o) ? el("span", { className: "muted", title: "Its name in the game's menu", textContent: ` · ${s.name}` }) : ""
+        s.name && s.name !== shown(o) ? el("span", { className: "muted", title: t("install.stage.gameName.title"), textContent: ` · ${s.name}` }) : ""
       ),
       el(
         "td",
         {},
         s.length_km != null ? `${s.length_km.toFixed(2)} km` : "",
-        s.start_narrow_m != null ? el("span", { className: "warn", textContent: " ⚠ start", title: narrowText(s) }) : ""
+        s.start_narrow_m != null ? el("span", { className: "warn", textContent: t("install.stage.narrowStart"), title: narrowText(s) }) : ""
       ),
       el("td", { textContent: s.surface || "" }),
       el("td", {}, roadLookPick(o, s)),
       el("td", {}, el("code", { textContent: s.acr_id || "" })),
-      el("td", { className: cls, textContent: s.error ? "! stage file" : text, title: s.error || why }),
+      el("td", { className: cls, textContent: s.error ? t("install.stage.fileError") : text, title: s.error || why }),
       el("td", { className: "muted", textContent: skyText(s.sky), title: skyTitle(s.sky) }),
       el("td", {}, wxCell(s.weather)), // weather.js
-      el("td", { className: "muted", textContent: s.installed_at ? new Date(s.installed_at * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "" }),
+      el("td", { className: "muted", textContent: s.installed_at ? new Date(s.installed_at * 1000).toLocaleString(instLocale(), { dateStyle: "medium", timeStyle: "short" }) : "" }),
       el("td", { className: "inst-acts" }, ...rowActions(o, s))
     );
     tr.dataset.label = o.label;
     tr.onclick = () => selectStage(o);
-    return tr;
+    if (!failed || o.stage_id !== failed) return [tr];
+    const failText = t("install.row.failed", { reasons: failReasons(r.job) }) + " " + keptText(s);
+    const failRow = el("tr", { className: "inst-fail" }, el("td", { colSpan: tr.cells.length, textContent: failText }));
+    failRow.dataset.label = o.label;
+    failRow.onclick = () => selectStage(o);
+    return [tr, failRow];
   });
   $("inst-stages").tBodies[0].replaceChildren(...rows);
   markInstallRows();
@@ -256,15 +325,18 @@ function renderInstallStages(r) {
 // a stage's own buttons, on its row: Install (Update when out of date) and Remove
 function rowActions(o, s) {
   if (s.error) return [];
-  if (s.state === "no_ir") return [el("span", { className: "muted small", textContent: "Build first (5)" })];
+  if (s.state === "no_ir") return [el("span", { className: "muted small", textContent: t("install.row.buildFirst") })];
   const out = [];
-  if (s.state === "none" || s.state === "outdated") {
+  // renamed since Build: the game would list the old name, a stage the project no longer has; Build again first
+  if (s.renamed) out.push(el("span", { className: "warn small", textContent: t("install.row.renamed", { name: s.renamed }) }));
+  else if (s.state === "none" || s.state === "outdated") {
+    const word = s.state === "outdated" ? "update" : "install";
     const b = el("button", {
       className: "primary",
-      textContent: s.state === "outdated" ? "Update" : "Install",
-      title: `Build ${shown(o)}'s ACR mod from its Stage IR with the bundled builder and install it in the game (the game must be closed)`,
+      textContent: t(`install.row.${word}`),
+      title: t("install.row.install.title", { stage: shown(o) }),
     });
-    b.dataset.act = "install";
+    Object.assign(b.dataset, { act: "install", word });
     b.onclick = (e) => {
       e.stopPropagation();
       if (startsOk([o])) startInstallJob("install", [o.label]);
@@ -272,11 +344,11 @@ function rowActions(o, s) {
     out.push(b);
   }
   if (s.state === "installed" || s.state === "outdated") {
-    const b = el("button", { textContent: "Remove", title: `Take ${shown(o)} out of the game (the others stay)` });
-    b.dataset.act = "remove";
+    const b = el("button", { textContent: t("install.row.remove"), title: t("install.row.remove.title", { stage: shown(o) }) });
+    Object.assign(b.dataset, { act: "remove", word: "remove" });
     b.onclick = (e) => {
       e.stopPropagation();
-      if (confirm(`Take ${shown(o)} out of the game? The other stages stay installed.`)) startInstallJob("uninstall", [o.label]);
+      if (confirm(t("install.row.remove.confirm", { stage: shown(o) }))) startInstallJob("uninstall", [o.label]);
     };
     out.push(b);
   }
@@ -293,13 +365,10 @@ function creditsButtons(o, s) {
     const r = s.credits ? await api("open_credits", s.acr_id, folder) : await api("open_ir_credits", o.stage_id, "", folder);
     if (r && r.error) alert(r.error);
   };
-  const where = s.credits ? "the game's ~mods, with the stage's files" : "the Stage IR's folder; Install puts it beside the stage's files in the game";
-  const file = el("button", {
-    textContent: "Credits",
-    title: `Open the stage's CREDITS.md (${where}): who made it, the tool, the design's licence and the open data. Keep it with the stage's files when you share them`,
-  });
+  const where = t(s.credits ? "install.credits.inMods" : "install.credits.inIr");
+  const file = el("button", { textContent: t("install.credits"), title: t("install.credits.title", { where }) });
   file.onclick = open(false);
-  const folder = el("button", { textContent: "📁", title: `Show CREDITS.md in its folder (${where})` });
+  const folder = el("button", { textContent: "📁", title: t("install.credits.folder.title", { where }) });
   folder.onclick = open(true);
   return [file, folder];
 }
@@ -311,18 +380,16 @@ function utcText(h) {
 }
 
 function skyText(k) {
-  if (!k) return "host's";
+  if (!k) return t("install.sky.host");
   const d = new Date(k.date + "T12:00:00Z");
-  return `${utcText(k.utc_offset)} · ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+  return `${utcText(k.utc_offset)} · ${d.toLocaleDateString(instLocale(), { day: "numeric", month: "short", timeZone: "UTC" })}`;
 }
 
 function skyTitle(k) {
-  if (!k) return "No start in the Stage IR: the host level's sky (Wales)";
+  if (!k) return t("install.sky.none.title");
   const ns = k.lat < 0 ? "S" : "N", ew = k.lon < 0 ? "W" : "E";
-  return (
-    `The sun at the stage's start, ${Math.abs(k.lat).toFixed(2)}°${ns} ${Math.abs(k.lon).toFixed(2)}°${ew}, ` +
-    `on ${k.date} at the game's 15:59 local time (${utcText(k.utc_offset)}: the legal time there, summer time included)`
-  );
+  const where = `${Math.abs(k.lat).toFixed(2)}°${ns} ${Math.abs(k.lon).toFixed(2)}°${ew}`;
+  return t("install.sky.title", { where, date: k.date, utc: utcText(k.utc_offset) });
 }
 
 function markInstallRows() {
@@ -330,21 +397,31 @@ function markInstallRows() {
 }
 
 function updateInstallButtons() {
-  const busy = !!(inst.job && inst.job.running);
+  const running = !!(inst.job && inst.job.running);
+  const busy = anyJob();
   const ready = installReady();
   const rows = state.file && inst.states && inst.states.stages ? state.outlines.map(installRow).filter(Boolean) : [];
   const isIn = (s) => s && (s.state === "installed" || s.state === "outdated");
-  for (const b of $("inst-stages").querySelectorAll("button[data-act]")) b.disabled = busy || (b.dataset.act === "install" && !ready);
-  $("install-all").disabled = busy || !ready || !rows.some((s) => s.state === "none" || s.state === "outdated");
+  // the button of the stage a job is at says so; in the steps for them all (into the game, out of it) each one's
+  const at = running && state.outlines.find((x) => x.stage_id === inst.job.stage);
+  const now = !running ? [] : at ? [at.label] : inst.labels || [];
+  for (const b of $("inst-stages").querySelectorAll("button[data-act]")) {
+    b.disabled = busy || (b.dataset.act === "install" && !ready);
+    const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === (b.dataset.act === "install" ? "install" : "uninstall");
+    b.textContent = t(`install.row.${b.dataset.word}${mine ? ".running" : ""}`);
+  }
+  $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
   $("uninstall-all").disabled = busy || !rows.some(isIn);
   $("install-check").disabled = busy || !inst.states || !inst.states.requirements.find((q) => q.key === "game").ok;
-  $("install-cancel").hidden = !busy;
+  $("install-cancel").hidden = !running;
+  $("install-wait").hidden = !busy || running;
   for (const b of document.querySelectorAll("#inst-reqs button, #inst-lost button")) b.disabled = busy;
 }
 
 async function startInstallJob(call, ...args) {
   try {
     inst.job = await api(call, ...args);
+    inst.labels = ["install", "uninstall"].includes(call) ? args[0] : []; // the stages it is for
   } catch (e) {
     $("inst-error").textContent = e.message;
     $("inst-error").hidden = false;
@@ -354,6 +431,8 @@ async function startInstallJob(call, ...args) {
   $("inst-error").hidden = true;
   setBusy(+1);
   updateInstallButtons();
+  updateBuildButtons();
+  updateFetchButtons();
   pollInstall();
   inst.timer = setInterval(pollInstall, 1000);
 }
@@ -367,45 +446,68 @@ async function pollInstall() {
   }
   if (!j) return;
   inst.job = j;
-  const words = INST_WORDS[j.kind] || [j.kind, "Done", "Failed", "Stopped"];
+  const words = jobWords(j.kind);
   const o = state.outlines.find((x) => x.stage_id === j.stage);
   const done = j.steps.filter((s) => s.status === "done").length;
   $("inst-progress").hidden = !j.running;
   if (j.running) {
     const what = `${o ? shown(o) + ": " : ""}${j.step || "…"}`;
-    setStatus(`${j.cancelling ? "Stopping: " : ""}${words[0]}: ${what} (step ${Math.min(done + 1, j.steps.length)}/${j.steps.length})`);
+    const line = t("install.status.running", { doing: words[0], what, step: Math.min(done + 1, j.steps.length), steps: j.steps.length });
+    setStatus(j.cancelling ? t("install.status.stopping", { status: line }) : line);
     $("inst-bar").style.width = `${((done / Math.max(1, j.steps.length)) * 100).toFixed(0)}%`;
     $("inst-progress-text").textContent = what;
   }
   updateInstallButtons();
+  updateBuildButtons();
+  updateFetchButtons();
   if (j.running) return;
   clearInterval(inst.timer);
   inst.timer = null;
   setBusy(-1);
   let msg = { done: words[1], failed: words[2], cancelled: words[3] }[j.state] || j.state;
-  if (j.kind === "check" && j.state === "done") msg = j.exit_code === 3 ? "Out of date: other stage mods changed since the install. Install again (Install all, or Update stage)" : "The install is current";
-  setStatus(`${msg} in ${j.seconds} s${j.error ? `: ${j.error}` : ""}`);
-  $("inst-error").textContent = j.error ? `${j.error} (the log has the builder's output)` : "";
-  $("inst-error").hidden = !j.error;
+  if (j.kind === "check" && j.state === "done") msg = t(j.exit_code === 3 ? "install.check.outdated" : "install.check.current");
+  const error = failureText(j, inst.states); // the states as they were before the job: refresh reads them again
+  setStatus(error ? t("install.status.doneError", { what: msg, seconds: j.seconds, error }) : t("install.status.done", { what: msg, seconds: j.seconds }));
+  $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : "";
+  $("inst-error").hidden = !error;
   await inst.refresh();
+}
+
+// why a job failed: the builder's own lines (its checks' FAIL lines, else its error), as it wrote them
+// (install/jobs.py failure_reasons), else the error the app gives
+function failReasons(j) {
+  return ((j.reasons || []).join("; ") || j.error || "").replace(/\.$/, ""); // the sentence ends after it
+}
+// whether the game still has the stage as installed before (a failed build leaves its container as it was)
+function keptText(row) {
+  return t(row && (row.state === "installed" || row.state === "outdated") ? "install.failed.kept" : "install.failed.notIn");
+}
+// a failed job's message: for a stage's build, which stage and why, and what the game has of it now
+function failureText(j, states) {
+  if (!j.error) return "";
+  const o = j.state === "failed" && j.kind === "install" && j.failed_stage && state.outlines.find((x) => x.stage_id === j.failed_stage);
+  if (!o) return failReasons(j);
+  const row = states && states.stages ? states.stages[o.label] : null;
+  return t("install.failed.stage", { stage: shown(o), reasons: failReasons(j) }) + " " + keptText(row);
 }
 
 // a stage whose start is narrower than the build's rule (install.start_min_width): the game may not start it (#90)
 function narrowText(s) {
-  return `The road at the start is ${s.start_narrow_m.toFixed(2)} m wide: under 4.5 m the game may not start the stage. Widen it in Route (W) or move the start, then Update.`;
+  return t("install.narrow", { width: s.start_narrow_m.toFixed(2) });
 }
 function startsOk(list) {
   const narrow = list.filter((o) => (installRow(o) || {}).start_narrow_m != null);
   if (!narrow.length) return true;
   const lines = narrow.map((o) => `${shown(o)}: ${installRow(o).start_narrow_m.toFixed(2)} m`).join("\n");
-  return confirm(`The road at the start is narrower than 4.5 m:\n${lines}\n\nThe game may not start these stages. Install anyway?`);
+  return confirm(t("install.narrow.confirm", { lines }));
 }
 
 window.addEventListener("pywebviewready", () => {
+  setInterval(pollGame, GAME_POLL_MS);
   $("install-all").onclick = () => {
     const todo = state.outlines.filter((o) => {
       const s = installRow(o);
-      return s && (s.state === "none" || s.state === "outdated");
+      return s && !s.renamed && (s.state === "none" || s.state === "outdated");
     });
     if (todo.length && startsOk(todo)) startInstallJob("install", todo.map((o) => o.label));
   };
@@ -414,7 +516,7 @@ window.addEventListener("pywebviewready", () => {
       const s = installRow(o);
       return s && (s.state === "installed" || s.state === "outdated");
     });
-    if (todo.length && confirm(`Take ${todo.length} stage${todo.length > 1 ? "s" : ""} of ${state.file.location.name || state.file.location.id} out of the game?`))
+    if (todo.length && confirm(t("install.uninstallAll.confirm", { count: todo.length, place: state.file.location.name || state.file.location.id })))
       startInstallJob("uninstall", todo.map((o) => o.label));
   };
   $("install-check").onclick = () => startInstallJob("install_check");

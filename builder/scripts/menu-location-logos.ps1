@@ -1,8 +1,11 @@
 <#
 .SYNOPSIS
-  Draws the neutral rally-plate logo (485x218 PNG, transparent) of every new location whose spec has Location.GenLogo:
-  ACR's plate shape (rounded body with a raised centre arch) in the location's colours, "RALLY" over the location name,
-  diagonal stripes on the right. No third-party marks. Read by `acr-additive menu-locations --logo-dir` (docs/menu-images.md).
+  Draws the rally-plate logo (485x218 PNG, transparent) of every new location whose spec has Location.GenLogo:
+  the round banner of the location's Location.LogoStyle (assets/rally-plate/banner-round-<style>.png, 800x352, default
+  charcoal-gold; an unknown style is warned about and gets the default) with "RALLY" over the location name in white Barlow
+  Bold (SIL OFL 1.1, assets/rally-plate/OFL.txt) over a soft shadow (scripts/rally-plate-text.ps1), scaled into the logo. A name wider than the banner's slot is squeezed
+  horizontally, never made smaller; below 80% a warning suggests an own logo. No third-party marks.
+  Read by `acr-additive menu-locations --logo-dir` (docs/menu-images.md). The launcher does the same in tools/launcher/Logos.cs.
 #>
 param(
     [Parameter(Mandatory)][string[]]$Specs,     # stage spec files or directories (also one ';'-separated string, for pwsh -File)
@@ -11,31 +14,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 New-Item -ItemType Directory -Force $Out | Out-Null
+$assets = Join-Path $PSScriptRoot '..\assets\rally-plate'
 
-function Color([string]$hex) { [System.Drawing.ColorTranslator]::FromHtml($hex) }
-
-function Plate([float]$grow) {
-    # body 6..479 x 58..212 (corner 22) plus a centre arch rising to y 6, grown by $grow px for the outline layers
-    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $x0 = 6 - $grow; $x1 = 479 + $grow; $y0 = 58 - $grow; $y1 = 212 + $grow; $r = 22 + $grow
-    $p.AddArc($x0, $y0, 2 * $r, 2 * $r, 180, 90)
-    $p.AddLine($x0 + $r, $y0, 96 - $grow, $y0)
-    $p.AddBezier(96 - $grow, $y0, 140, 6 - $grow, 345, 6 - $grow, 389 + $grow, $y0)
-    $p.AddLine(389 + $grow, $y0, $x1 - $r, $y0)
-    $p.AddArc($x1 - 2 * $r, $y0, 2 * $r, 2 * $r, 270, 90)
-    $p.AddArc($x1 - 2 * $r, $y1 - 2 * $r, 2 * $r, 2 * $r, 0, 90)
-    $p.AddArc($x0, $y1 - 2 * $r, 2 * $r, 2 * $r, 90, 90)
-    $p.CloseFigure()
-    return $p
-}
-
-function Font([float]$size) {
-    foreach ($name in 'Bahnschrift SemiBold', 'Bahnschrift', 'Segoe UI Semibold', 'Segoe UI') {
-        $f = New-Object System.Drawing.Font $name, $size, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
-        if ($f.Name -eq $name -or $f.Name -eq $name.Split(' ')[0]) { return $f }
-    }
-    return $f
-}
+$DefaultStyle = 'charcoal-gold'; $WarnScale = 0.8
+. (Join-Path $PSScriptRoot 'rally-plate-text.ps1')   # PlateText: "RALLY" and the name, as every rally-plate logo has them
 
 $files = @($Specs | % { $_ -split ';' } | ? { $_ } | % { if (Test-Path $_ -PathType Container) { Get-ChildItem $_ -Filter *.json | % FullName } else { $_ } })
 $done = @{}
@@ -43,42 +25,32 @@ foreach ($f in $files) {
     $loc = (Get-Content $f -Raw | ConvertFrom-Json).Location
     if (-not $loc.GenLogo -or $done[$loc.Row]) { continue }
     $done[$loc.Row] = $true
-    $colors = @($loc.LogoColors -split ',' | % { Color $_.Trim() })
+    $name = $loc.Name.ToUpperInvariant()
+    $style = if ($loc.LogoStyle) { [string]$loc.LogoStyle } else { $DefaultStyle }
+    $bg = Join-Path $assets "banner-round-$style.png"
+    if (-not (Test-Path $bg)) {
+        Write-Warning "$($loc.Row): no logo style '$style' (assets/rally-plate/banner-round-$style.png); using $DefaultStyle"
+        $bg = Join-Path $assets "banner-round-$DefaultStyle.png"
+    }
+    $banner = New-Object System.Drawing.Bitmap $bg
+    $g = [System.Drawing.Graphics]::FromImage($banner)
+    $scale = PlateText $g $banner.Width $banner.Height $name 'white'
+    $g.Dispose()
+    # the 800x352 banner scaled to the logo's width (485x213), centred in its height
     $bmp = New-Object System.Drawing.Bitmap 485, 218, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAliasGridFit'; $g.Clear([System.Drawing.Color]::Transparent)
-    $g.FillPath((New-Object System.Drawing.SolidBrush (Color '#9AA0A6')), (Plate 0))
-    $g.FillPath([System.Drawing.Brushes]::White, (Plate -2))
-    $inner = Plate -8
-    $g.FillPath((New-Object System.Drawing.SolidBrush $colors[0]), $inner)
-    # stripes: diagonal bands at the right end, clipped to the inner plate
-    $stripes = @($colors | Select-Object -Skip 1)
-    $textRight = 470
-    if ($stripes.Count) {
-        $g.SetClip($inner)
-        $w = 18; $x = 440 - $w * $stripes.Count
-        for ($i = 0; $i -lt $stripes.Count; $i++) {
-            $c = $stripes[$i]
-            # the last band runs to the plate's right edge
-            $r = if ($i -eq $stripes.Count - 1) { 520 } else { $x + $w }
-            $pts = [System.Drawing.PointF[]]@((New-Object System.Drawing.PointF ($x + 36), 0), (New-Object System.Drawing.PointF ($r + 36), 0),
-                (New-Object System.Drawing.PointF $r, 218), (New-Object System.Drawing.PointF $x, 218))
-            $g.FillPolygon((New-Object System.Drawing.SolidBrush $c), $pts)
-            $x += $w
-        }
-        $g.ResetClip()
-        $textRight = 440 - $w * $stripes.Count - 8
-    }
-    $cx = (16 + $textRight) / 2
-    $fmt = New-Object System.Drawing.StringFormat; $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
-    $white = [System.Drawing.Brushes]::White
-    $g.DrawString('RALLY', (Font 34), $white, (New-Object System.Drawing.RectangleF ($cx - 150), 66, 300, 44), $fmt)
-    $name = $loc.Name.ToUpperInvariant()
-    $size = 76
-    do { $font = Font $size; $sz = $g.MeasureString($name, $font); $size -= 2 } while ($sz.Width -gt ($textRight - 26) -and $size -gt 20)
-    $g.DrawString($name, $font, $white, (New-Object System.Drawing.RectangleF 16, 106, ($textRight - 16), 96), $fmt)
+    $g.Clear([System.Drawing.Color]::Transparent)
+    $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'; $g.CompositingQuality = 'HighQuality'
+    $h = 352 * 485 / 800
+    $wrap = New-Object System.Drawing.Imaging.ImageAttributes
+    $wrap.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)   # no dark fringe at the edges
+    $g.DrawImage($banner, (New-Object System.Drawing.Rectangle 0, ([math]::Round((218 - $h) / 2)), 485, ([math]::Round($h))),
+        0, 0, $banner.Width, $banner.Height, [System.Drawing.GraphicsUnit]::Pixel, $wrap)
     $png = Join-Path $Out "$($loc.Row).png"
     $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
-    $g.Dispose(); $bmp.Dispose()
+    $g.Dispose(); $bmp.Dispose(); $banner.Dispose()
     Write-Host "logo $($loc.Row) -> $png"
+    if ($scale -lt $WarnScale) {
+        Write-Warning ("$($loc.Row): the location name is squeezed to {0:P0} of its width to fit the logo; a shorter name or an own logo.png reads better" -f $scale)
+    }
 }

@@ -5,7 +5,8 @@ Lookup, first match wins:
    third-party marks. Never in a project, never released.
 2. the project: images licensed CC BY-SA 4.0 like the stage files.
 
-The location's images are `logo.png` and `tile.png` (in the project folder), a stage's art `<stage>.art.png` (the
+The location's images are `logo.png` and `tile.png`, and the door banner's own `plate.png` (in the
+project folder), a stage's art `<stage>.art.png` (the
 stage file's name: ss1.art.png beside ss1.toml, in the stage folder; in local/, in the location's folder).
 
 The Stage IR export copies what it finds to `<IR>/menu/<kind>.png`, where acr-extrastages picks it up, and records
@@ -22,7 +23,12 @@ from ..core.paths import app_data_dir
 from ..core.stage import Stage, project_of
 
 LOCAL = app_data_dir() / "local"
-KINDS = (("logo", "logo.png"), ("tile", "tile.png"), ("art", "{stage}.art.png"))
+KINDS = (
+    ("logo", "logo.png"),
+    ("tile", "tile.png"),
+    ("art", "{stage}.art.png"),
+    ("plate", "plate.png"),
+)
 
 
 def find(stage: Stage) -> dict[str, tuple[Path, str]]:
