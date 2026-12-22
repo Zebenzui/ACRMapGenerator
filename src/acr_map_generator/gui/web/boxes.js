@@ -66,8 +66,14 @@ boxes.rallyItems = function () {
   if (state.stepNo === STEP.props && rally.label === o.label && rally.data) return rally.on() ? rally.data.objects : [];
   return boxes.label === o.label && boxes.rally ? boxes.rally.objects : [];
 };
-// the start, finish and stop placemarks, in Props: the rally items stand around them
-boxes.timing = () => (state.stage && state.stepNo === STEP.props ? state.stage.marks.filter((m) => ["start", "finish", "stop"].includes(m.timing)) : []);
+// the start, finish and stop placemarks, in Props: the rally items stand around them; a variant's own while its rally
+// items are shown (rally.js "Rally day of")
+boxes.timing = function () {
+  if (!state.stage || state.stepNo !== STEP.props) return [];
+  const v = rally.driveShown();
+  if (v) return ["start", "finish", "stop"].filter((n) => v.points[n]).map((n) => ({ timing: n, lon: v.points[n][0], lat: v.points[n][1], name: v.title }));
+  return state.stage.marks.filter((m) => ["start", "finish", "stop"].includes(m.timing));
+};
 boxes.edgesDrawn = () => !!(state.stage && edgeEdit.label === state.stage.label && edgeEdit.drawn.some((e) => e.vertices));
 boxes.surfacesShown = function () {
   const o = state.stage;
