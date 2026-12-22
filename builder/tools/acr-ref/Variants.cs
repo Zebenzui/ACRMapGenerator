@@ -8,7 +8,7 @@ namespace AcrRef;
 /// (fork extension) A stage's variants (stage.json `variants`, docs/ir-stages.md "Variants"): a shorter one, the other
 /// direction, listed together under one track as the game's own are. They share the level, and with it the collision,
 /// the sky and everything drawn; each has its own gameplay cell (road splines, start, sectors, finish, stop, respawn
-/// walls, gantries, its own objects: stage.json drive_objects) and its own pacenotes.
+/// walls, gantries, its own objects: stage.json drive_objects, its own rally day items) and its own pacenotes.
 ///
 /// How the game picks one: the variant's row names the data layers to load (DT_TracksVariants DataLayers), and a World
 /// Partition cell loads while one of its layers is active. Each way to drive has two data layers of its own, as each of
@@ -25,7 +25,11 @@ namespace AcrRef;
 /// The marshals (Marshals.BuildDrives): each variant's at its own start and stop, in two more cells loaded with its layer
 /// alone. Hafren's other cells are loaded by distance to their square of its grid, and a longer stage lies mostly outside
 /// that grid: the ones taken are made like the gameplay cells, not spatially loaded, in the grid's top level (Unspatial).
-internal static class Variants
+///
+/// The collision is shared but for each drive's own solid objects (a canopy tent, a parked ambulance): their colliders
+/// are keyed by that drive's GameplayActors layer in the BakedData (Variants.Colliders.cs), as the game keys its own rally
+/// props' by their layer.
+internal static partial class Variants
 {
     const string World = "WalesS4HafrenSouth", HostCell = "22VG0QIP9ATUQI633K86KWPFP";
     const string Table = "DT_PacenoteHafrenSouthForward", TablePackage = "/Game/Data/Pacenote/Tables/" + Table;
@@ -59,11 +63,17 @@ internal static class Variants
         /// cell; null if the placer refused them (GatesReport says why).
         public GameMeshInstances? Gates;
         public JsonObject? GatesReport;
-        /// Its own objects (Ir.DriveObjects: its rally control and radio signs), taken while the visuals were built
-        /// (Visuals.AddDriveObjects) with the ground under them laid, written into its cell; null: it has none.
+        /// Its own objects (Ir.DriveObjects: its own rally day items, the signs, points, vehicles and course), taken
+        /// while the visuals were built (Visuals.AddDriveObjects) with the ground under them laid, written into its cell;
+        /// null: it has none.
         /// ObjectsReport: how many were listed and placed, and why the others were not.
         public GameMeshInstances? Objects;
         public JsonObject? ObjectsReport;
+        /// Its own solid objects placed (not knock_over: by reference in its cell), by id; and the collider shapes of all
+        /// its own solid ones by id (ObjectColliders' rules, taken with the BakedData; null: colliders off or no
+        /// --objects). Those placed get theirs keyed by its layer (Variants.Colliders.cs).
+        public readonly List<string> Solid = [];
+        public Dictionary<string, List<ObjectColliders.Shape>>? Shapes;
         /// Its road as its gameplay cell has it (StageBuild.BuildCell), for its marshals.
         public StageBuild.CellInfo? Info;
         public RoadCorridor? Road;
@@ -94,16 +104,23 @@ internal static class Variants
                 report["gantries_not_placed"] = refused.DeepClone();
             foreach (var (id, g) in GatesReport?["by_reference"]?["gates"] as JsonObject ?? [])
                 Console.WriteLine($"  {id}: {g?["placed"]}");
-            // its own objects: the actors the car knocks over, and the ground tiles under them laid while the visuals were built
+            // its own objects: the actors the car knocks over, and the ground tiles under them laid while the visuals were
+            // built; the solid ones by reference (their colliders are in the BakedData, Variants.Colliders.cs)
             // none taken while its IR lists some: no report, which stage-check fails (a stage with variants is always built
             // with its visuals; objects off writes its own report, Visuals.DriveObjectsOff)
             if (ObjectsReport is not null)
             {
                 var rep = ObjectsReport.DeepClone().AsObject();
                 if (Objects?.WriteKnockOver(cell, ReplayCameras.Mappings(usmap), null) is { } knocked) rep["knock_over"] = knocked;
+                if (Objects is { Count: > 0 } solid)
+                {
+                    var byRef = solid.Write(cell, ReplayCameras.Mappings(usmap));
+                    if (rep["service_park_pad"] is { } pad) byRef["service_park_pad"] = pad.DeepClone();   // GameMeshInstances.Check settles them on it
+                    rep["by_reference"] = byRef;
+                }
                 report["drive_objects"] = rep;
-                if (rep["off"] is { } off) Console.WriteLine($"  its own objects: {rep["listed"]}, not built: {off}");
-                else Console.WriteLine($"  its own objects: {rep["placed"]} of {rep["listed"]} placed" + (rep["not_placed"] is JsonObject { Count: > 0 } np ? $", {np.Count} not: {string.Join("; ", np.Take(3).Select(kv => $"{kv.Key} {kv.Value}"))}" : ""));
+                if (rep["off"] is { } off) Console.WriteLine($"  its own rally day items: {rep["listed"]}, not built: {off}");
+                else Console.WriteLine($"  its own rally day items: {rep["placed"]} of {rep["listed"]} placed ({rep["solid"]} solid, by reference)" + (rep["not_placed"] is JsonObject { Count: > 0 } np ? $", {np.Count} not: {string.Join("; ", np.Take(3).Select(kv => $"{kv.Key} {kv.Value}"))}" : ""));
             }
             if (Full) return;
             Rename(cell, TablePackage, $"/Game/Levels/{World}/{TableName}");
@@ -408,9 +425,11 @@ internal static class Variants
         return fail;
     }
 
-    /// Each drive's own objects (drive_objects, Visuals.DriveObjects.cs): its cell holds them as the build placed them,
-    /// none of another drive's, and the shared level none of any drive's. A drive's that the build left out are noted.
-    public static int CheckObjects(string root, List<Drive> drives, JsonNode report, StageBuild.Placement pl, TextWriter w)
+    /// Each drive's own objects (drive_objects, Visuals.DriveObjects.cs): its cell holds them as the build placed them
+    /// (the knock-over actors and the solid ones by reference counted together), none of another drive's, and the shared
+    /// level none of any drive's. A drive that lists some and has none placed fails; one left out is noted. cfg: the
+    /// visuals config (the solid ones' check, GameMeshInstances.Check).
+    public static int CheckObjects(string root, List<Drive> drives, JsonNode report, StageBuild.Placement pl, Toml cfg, Func<V3, bool> inPhysicsBounds, TextWriter w)
     {
         if (drives.All(d => d.Ir.DriveObjects is null)) return 0;
         int fail = 0;
@@ -422,28 +441,36 @@ internal static class Variants
             .Concat((visuals?["by_reference"]?["component_list"] as JsonArray ?? []).SelectMany(c => c?["ids"] as JsonArray ?? []).Select(x => x?.GetValue<string>()))
             .OfType<string>().Where(all.Contains).ToList();
         var held = GameMeshInstances.Holding(new LegacyPackage(HostPaths.Resolve(root, SharedLevel)), all);
-        C(sharedIds.Count == 0 && held.Count == 0, $"variants: {SharedName} holds none of the drives' own {all.Count} objects{(sharedIds.Count + held.Count > 0 ? ": " + string.Join(", ", sharedIds.Concat(held).Distinct().Take(5)) : "")}");
+        C(sharedIds.Count == 0 && held.Count == 0, $"variants: {SharedName} holds none of the drives' own {all.Count} rally day items{(sharedIds.Count + held.Count > 0 ? ": " + string.Join(", ", sharedIds.Concat(held).Distinct().Take(5)) : "")}");
         foreach (var d in drives.Where(d => d.Ir.DriveObjects is not null))
         {
             var own = (d.Full ? report : report["variant_cells"]?[d.Name])?["cell"]?["drive_objects"];
-            if (own is null) { C(false, $"variants: {d.Name} lists {Ids(d).Length} objects of its own, the build report none (build it again)"); continue; }
+            if (own is null) { C(false, $"variants: {d.Name} lists {Ids(d).Length} rally day items of its own, the build report none (build it again)"); continue; }
             var cell = new LegacyPackage(HostPaths.Resolve(root, d.Cell));
             int listed = own["listed"]!.GetValue<int>(), placed = own["placed"]!.GetValue<int>();
             var knocked = own["knock_over"]?["list"] as JsonArray ?? [];
+            var byRef = (own["by_reference"]?["component_list"] as JsonArray ?? []).SelectMany(c => c?["ids"] as JsonArray ?? []).Select(x => x!.GetValue<string>()).ToList();
+            int solid = own["solid"]?.GetValue<int>() ?? 0;
             var mine = GameMeshInstances.Holding(cell, Ids(d));
             var strange = GameMeshInstances.Holding(cell, all.Except(Ids(d)));
             string others = strange.Count > 0 ? ": " + string.Join(", ", strange.Take(5)) : "";
             if (own["off"] is { } off)   // built without objects: none expected, none of another drive's either
             {
-                w.WriteLine($"NOTE variant {d.Name}: its {listed} own objects not built: {off}");
-                C(mine.Count == 0 && strange.Count == 0, $"variants: {d.Name}'s cell holds none of the drives' own objects (built without objects){(mine.Count > 0 ? ": " + string.Join(", ", mine.Take(5)) : others)}");
+                w.WriteLine($"NOTE variant {d.Name}: its {listed} own rally day items not built: {off}");
+                C(mine.Count == 0 && strange.Count == 0, $"variants: {d.Name}'s cell holds none of the drives' own rally day items (built without objects){(mine.Count > 0 ? ": " + string.Join(", ", mine.Take(5)) : others)}");
                 continue;
             }
-            C(listed == Ids(d).Length && knocked.Count == placed && mine.Count == placed && strange.Count == 0 && (placed > 0 || listed == 0),
-              $"variants: {d.Name}'s cell holds {mine.Count} of its {Ids(d).Length} own objects ({placed} of {listed} placed by the build), none of another drive's{others}" +
+            var notOwn = byRef.Where(id => !Ids(d).Contains(id)).ToList();
+            if (notOwn.Count > 0) others += (others.Length > 0 ? ", " : ": ") + string.Join(", ", notOwn.Take(5));
+            C(listed == Ids(d).Length && knocked.Count + byRef.Count == placed && byRef.Count == solid && byRef.Distinct().Count() == byRef.Count
+              && mine.Count == knocked.Count && strange.Count == 0 && notOwn.Count == 0 && (placed > 0 || listed == 0),
+              $"variants: {d.Name}'s cell holds {mine.Count + byRef.Count} of its {Ids(d).Length} own rally day items ({mine.Count} knock-over actors, {byRef.Count} solid by reference; " +
+              $"{placed} of {listed} placed by the build), none of another drive's{others}" +
               (placed == 0 && listed > 0 ? $"; none placed: {string.Join("; ", (own["not_placed"] as JsonObject ?? []).Select(kv => kv.Value?.ToString()).Distinct().Take(3))}" : ""));
             fail += GameMeshInstances.CheckKnockOver(cell, d.Ir, pl, own["knock_over"], () => Program.Open(new Options()), w,
                                                      d.Ir.DriveObjects, ServiceParkObjects.FromJson(own["service_park_pad"]), $"{d.Name}'s own ");
+            if (own["by_reference"] is JsonObject solidRep)   // the solid ones (their colliders: CheckColliders)
+                fail += GameMeshInstances.Check(cell, d.Ir, pl, cfg, null, solidRep, inPhysicsBounds, () => Program.Open(new Options()), w, d.Ir.DriveObjects, $"variant {d.Name}'s own solid objects: ");
             foreach (var (id, why) in own["not_placed"] as JsonObject ?? []) w.WriteLine($"NOTE variant {d.Name}: {id} not placed: {why}");
         }
         return fail;

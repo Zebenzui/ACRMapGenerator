@@ -185,6 +185,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         var list = new JsonArray();
         var perMesh = new JsonObject();
         var names = new Dictionary<string, int>();
+        var taken = Enumerable.Range(0, cell.ExportCount).Where(e => cell.ExportOuter(e) == actor + 1).Select(cell.ExportName).ToHashSet();   // fork extension
         long totalBytes = 0;
         foreach (var ((mesh, matKey), inst) in _groups)
         {
@@ -203,6 +204,8 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             {
                 string bn = prefix + shortName;
                 int number = names.TryGetValue(bn, out var c) ? c + 1 : 0;   // FName number: Name, Name_0, Name_1, ...
+                // fork extension: past another placer's in the same cell (a drive's gantries and its own objects, Variants.Drive.Finish)
+                while (taken.Contains(number == 0 ? bn : $"{bn}_{number - 1}")) number++;
                 names[bn] = number;
                 int idx = cell.AddExport(Cls(cls), Cdo(cls), actor + 1, bn, number, 0, true, data);
                 cell.SetExportDeps(idx - 1, [], cbs, [Cls(cls), Cdo(cls)], [actor + 1]);
@@ -587,11 +590,13 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
     /// vertices placed by it land where the merged mesh would put them (handedness), positive determinant; origins inside
     /// the physics bounds; LOD0 placed by the read-back matrix stays out of the road corridor as a drawn game mesh must
     /// (a tree's branches may reach over it: VisualObjects.cs).
+    /// fork extension: holds, the instances the cell holds (default the IR's objects.instances; a drive's own: its
+    /// drive_objects, with the main's templates); what, said before each line.
     public static int Check(LegacyPackage cell, StageBuild.Ir ir, StageBuild.Placement pl, Toml cfg, RoadProbe? probe, JsonNode? report,
-                            Func<V3, bool> inPhysicsBounds, Func<DefaultFileProvider> openGame, TextWriter w)
+                            Func<V3, bool> inPhysicsBounds, Func<DefaultFileProvider> openGame, TextWriter w, JsonArray? holds = null, string what = "")
     {
         int failures = 0;
-        void C(bool ok, string what) { w.WriteLine($"{Advisory.Verdict(ok, what, out var bad)} {what}"); if (bad) failures++; }
+        void C(bool ok, string line) { line = what + line; w.WriteLine($"{Advisory.Verdict(ok, line, out var bad)} {line}"); if (bad) failures++; }
         var listed = report?["component_list"] as JsonArray;
         if (listed is null) { C(false, "game meshes by reference: no component list in the report"); return failures; }
         DefaultFileProvider? game = null;
@@ -606,7 +611,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
 
             var stage = ir.Objects;
             var templates = stage["templates"]!.AsObject();
-            var byId = stage["instances"]!.AsArray().ToDictionary(i => i!["id"]!.GetValue<string>(), i => i!);
+            var byId = (holds ?? stage["instances"]!.AsArray()).ToDictionary(i => i!["id"]!.GetValue<string>(), i => i!);   // fork extension: holds
             V3 Ue(Vector3 v) => pl.ToUe([v.X, v.Y, v.Z]);
             double meshPenLimit = (probe?.MaxPen ?? 0) + cfg.Num("objects", "road_overlap_tolerance_m") * 100, overhang = cfg.Num("objects", "overhang_height_m") * 100;
 
