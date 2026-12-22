@@ -104,7 +104,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own along its road, and each row its own start location. With `--keep-pacenotes 1` (by hand), the full stage keeps
   Hafren's table and each variant gets a copy of it under its own name; `stage-check` expects that.
   Each drive's own objects (`drive_objects` in its `stage.json`: its own rally day items from ACRMapGenerator, the signs,
-  points, vehicles and course items placed for that drive) go into its gameplay cell, so they are seen only when it is
+  points, vehicles, course items and chicanes placed for that drive) go into its gameplay cell, so they are seen only when it is
   driven (`Visuals.DriveObjects.cs`): a `knock_over` one as a knock-over prop with the ground under it, a solid one (a
   canopy tent, a parked ambulance) by reference as the shared ones are, its colliders (the shared objects' rules) in
   the BakedData under that drive's GameplayActors layer alone, so they are there only while it is loaded

@@ -249,7 +249,7 @@ in one level under one track:
 - **What is seen** is shared, in a level that is always loaded (`StageVisuals`, held by the actor `AcrMgStage`): the road, the ground and the
   objects. Without variants it all stays in the gameplay cell, as before.
 - **Its own objects** (`drive_objects` in each drive's `stage.json`, the full stage's in the main one: its own rally day items from
-  ACRMapGenerator, the signs, points, vehicles and course items placed for that drive) go into its gameplay cell beside its gantries, so they are
+  ACRMapGenerator, the signs, points, vehicles, course items and chicanes placed for that drive) go into its gameplay cell beside its gantries, so they are
   seen only when it is driven. A `knock_over` one is the game's loose prop the car knocks over, with the ground under it, placed as the
   shared ones are (`docs/stage-ir.md`, `objects.templates.*.knock_over`). Any other (solid: a canopy tent, a parked ambulance) is placed
   by reference as the shared ones and the gantries are, and its collider shapes (the shared objects' rules, `config/object-collision.toml`)
