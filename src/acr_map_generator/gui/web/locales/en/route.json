@@ -63,6 +63,8 @@
   "route.variants.removeSplit": "right-click removes it",
   "route.variants.noSplits": "No splits: the build puts two, at 1/3 and 2/3. Press E and click the road to add one.",
   "route.variants.oneSplit": "One split: the build leaves one alone out and puts two at 1/3 and 2/3. Press E and click the road to add another.",
+  "route.variants.outside": "{{name}}: a split goes between its start and finish",
+  "route.variants.fullOnly": "the full stage's start, finish or split too: choose Full stage to change it",
   "route.variants.inherited": "the full stage's: drag it to give this variant its own",
   "route.place.set": "{{stage}}: place {{place}} · Save to write it into the file",
   "route.place.none": "(none)",

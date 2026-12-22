@@ -572,9 +572,10 @@ function nearest(pts, latlng) {
   }
   return best;
 }
-function pointText(line, i) {
+// at: m to show (a variant's, along the way it is driven), the line's own by default
+function pointText(line, i, at = line.m[i]) {
   return (
-    t("build.map.point", { at: km(line.m[i] / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
+    t("build.map.point", { at: km(at / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
     (lineNow(build.view) ? ` ${t("build.map.lastBuild")}` : "")
   );
 }
@@ -654,6 +655,7 @@ function drawProfile(v, layer = build.layer) {
   const cur = add("line", { x1: 0, x2: 0, y1: pad.t, y2: H - pad.b, class: "p-cursor", visibility: "hidden" });
   const tip = add("text", { x: 0, y: pad.t + 22, class: "p-tip", visibility: "hidden" }, "");
   build.profileAt = (i) => {
+    if (i != null && part && (L_.m[i] < a || L_.m[i] > b)) i = null; // off the variant's road: not on its profile
     if (i == null) {
       cur.setAttribute("visibility", "hidden");
       tip.setAttribute("visibility", "hidden");
@@ -663,21 +665,23 @@ function drawProfile(v, layer = build.layer) {
     cur.setAttribute("x1", px);
     cur.setAttribute("x2", px);
     cur.setAttribute("visibility", "visible");
-    tip.textContent = pointText(L_, i);
+    tip.textContent = part ? pointText(L_, i, along(L_.m[i])) : pointText(L_, i);
     tip.setAttribute("x", Math.min(px + 6, W - 330));
     tip.setAttribute("visibility", "visible");
   };
-  svg.onmousemove = (e) => {
+  const driven = (e) => {
     const r = svg.getBoundingClientRect();
-    const m = at(((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * span);
+    return Math.min(span, Math.max(0, ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * span));
+  };
+  svg.onmousemove = (e) => {
+    const m = at(driven(e));
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i < 0) i = L_.m.length - 1;
     profileCursor(i);
   };
   svg.onmouseleave = () => profileCursor(null);
   svg.onclick = (e) => {
-    const r = svg.getBoundingClientRect();
-    const m = at(((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * span);
+    const m = at(driven(e));
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i >= 0) map.panTo([L_.lat[i], L_.lon[i]]);
   };

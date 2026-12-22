@@ -13,6 +13,12 @@ function drawStageMarks() {
     const nums = splitNumbers(o.marks);
     o.marks.forEach((m, i) => {
       if (!shown(m)) return;
+      // a surface change that is the full stage's start, finish or split too: not changed with a variant open, where
+      // its timing is hidden (it would move or remove the full stage's)
+      if (mine && m.timing) {
+        mapBadge(look(m), nums[i], { title: `${markTitle(look(m))}<br><span class="muted">${t("route.variants.fullOnly")}</span>` }).addTo(layers.marks);
+        return;
+      }
       const mk = mapBadge(look(m), nums[i], {
         draggable: true,
         title: `${markTitle(m)}<br><span class="muted">${t("route.marks.editTip")}</span>`,
@@ -29,7 +35,10 @@ function drawStageMarks() {
         const current = m.timing && !m.surface ? m.timing : !m.timing && m.surface ? m.surface : null;
         // a surface change keeps its look while the new surface takes it
         const withLook = (word) => (m.look && !m.timing && looksOf(word).includes(m.look) ? `${word} ${m.look}` : word);
-        markMenu(mk.getLatLng(), t("route.marks.changeTo", { name: m.name }), (word) => editMarks((ms) => (ms[i].name = markName(withLook(word)))), {
+        // with a variant open a start, finish, stop or split picked here is the variant's (#529), the surface stays
+        const pick = (word) =>
+          mine && TIMING_WORDS.some(([w]) => w === word) ? variants.setPoint(word, mk.getLatLng()) : editMarks((ms) => (ms[i].name = markName(withLook(word))));
+        markMenu(mk.getLatLng(), t("route.marks.changeTo", { name: m.name }), pick, {
           current,
           look: !m.timing && m.surface ? { surface: m.surface, value: m.look, pick: (name) => editMarks((ms) => (ms[i].name = markName(name))) } : null,
           onDelete: () => editMarks((ms) => ms.splice(i, 1)),

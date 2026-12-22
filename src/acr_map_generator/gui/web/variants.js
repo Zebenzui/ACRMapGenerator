@@ -8,6 +8,7 @@ const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurn
 variants.load = async function (o) {
   if (variants.of !== o) {
     variants.open = null;
+    variants.of = o; // (Full stage's list: this stage's placemarks)
     variants.show(null); // not the stage before's meanwhile
   }
   variants.of = o;
@@ -37,19 +38,26 @@ variants.redraw = function () {
 variants.profilePart = function (line) {
   const v = variants.shown();
   if (!v || !v.points.start || !v.points.finish) return null;
-  const mAt = ([lon, lat]) => {
+  // the nearest point of the line (within: which of its metres may be), or of all of it when none is
+  const mAt = ([lon, lat], within = () => true) => {
     const c = Math.cos((lat * Math.PI) / 180);
-    let best = 0,
+    let best = -1,
       least = Infinity;
     for (let i = 0; i < line.m.length; i++) {
+      if (!within(line.m[i])) continue;
       const d = ((line.lon[i] - lon) * c) ** 2 + (line.lat[i] - lat) ** 2;
       if (d < least) [best, least] = [i, d];
     }
-    return line.m[best];
+    return best < 0 ? mAt([lon, lat]) : line.m[best];
   };
-  const [s, f] = [mAt(v.points.start), mAt(v.points.finish)];
+  const s = mAt(v.points.start);
+  // its finish about its length on from its start, the way it is driven: a road that passes near itself has another
+  // point as near
+  const near = (m) => (v.reverse ? s - m : m - s) > 0.6 * v.length_m && (v.reverse ? s - m : m - s) < 1.4 * v.length_m;
+  const f = mAt(v.points.finish, near);
+  const [lo, hi] = [Math.min(s, f), Math.max(s, f)];
   const marks = [[s, "start", "S"]];
-  for (const [n, p] of Object.entries(v.points)) if (n.startsWith("split")) marks.push([mAt(p), "split", n.slice(6)]);
+  for (const [n, p] of Object.entries(v.points)) if (n.startsWith("split")) marks.push([mAt(p, (m) => m > lo && m < hi), "split", n.slice(6)]);
   marks.push([f, "finish", "F"]);
   return { a: Math.min(s, f), b: Math.max(s, f), back: v.reverse, marks };
 };
@@ -64,8 +72,16 @@ variants.setPoint = function (word, at) {
   const v = variants.shown();
   if (!v) return;
   const i = variants.list.indexOf(v);
+  const km = (q) => variants.onLine(q[1], q[0]).km;
+  if (word !== "split") {
+    // as far as a drag may take it (its limits), on the road
+    const on = v.limits[word] ? variants.onLine(at.lat, at.lng, v.limits[word]) : { lon: at.lng, lat: at.lat };
+    return variants.edit((vs) => (vs[i][word] = { lon: on.lon, lat: on.lat }));
+  }
+  const [lo, hi] = [km(v.points.start), km(v.points.finish)].sort((a, b) => a - b);
+  const k = km([at.lng, at.lat]);
+  if (!(lo < k && k < hi)) return setStatus(t("route.variants.outside", { name: v.title }));
   const p = { lon: at.lng, lat: at.lat };
-  if (word !== "split") return variants.edit((vs) => (vs[i][word] = p));
   const along = (q) => variants.onLine(q.lat, q.lon).km * (v.reverse ? -1 : 1);
   variants.edit((vs) => (vs[i].splits = [...vs[i].splits, p].sort((a, b) => along(a) - along(b))));
 };
