@@ -234,8 +234,18 @@ rally.render = function () {
       pic.innerHTML = toolIcon(icon);
       pic.onmouseenter = () => terrain.showRowCard(icon, pic);
       pic.onmouseleave = () => (terrain.rowCard.hidden = true);
-      const place = el("button", { textContent: t("props.row.place"), title: t("props.row.place.title", { what }), hidden: RALLY_BY_HAND.includes(g) || shared, disabled: rally.busy > 0 || d.waits });
-      place.onclick = () => rally.place(kinds, t("props.did.byRules", { name: name.toLowerCase() }));
+      // a variant's chicanes: no rule, the full stage's copied to it (turned round for a reversed one)
+      const copy = variant && g === "chicane";
+      const place = el("button", {
+        textContent: t(copy ? "props.row.copy" : "props.row.place"),
+        title: copy ? t("props.row.copy.title") : t("props.row.place.title", { what }),
+        hidden: (RALLY_BY_HAND.includes(g) && !copy) || shared,
+        disabled: rally.busy > 0 || d.waits,
+      });
+      place.onclick = () => {
+        if (copy && n && !confirm(t("props.row.copy.confirm", { count: n }))) return;
+        rally.place(kinds, copy ? t("props.did.copied") : t("props.did.byRules", { name: name.toLowerCase() }));
+      };
       const clear = el("button", { textContent: t("props.row.clear"), title: t("props.row.clear.title", { name }), hidden: !n || shared });
       clear.onclick = () => {
         if (n > 5 && !confirm(t("props.row.clear.confirm", { count: n, name: name.toLowerCase() }))) return;

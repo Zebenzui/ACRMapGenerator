@@ -44,6 +44,13 @@ SIGNS = PROPS + "Signs/"
 CARS = "/Game/Props/NonDrivableVehicles/"
 CROWD = "/Game/Data/Crowd/CrowdMeshes/"
 PREFIX = "acrmg_rally_"
+# the chicane pieces whose arrows point one way, and the one pointing the other way: copied to a reversed variant
+TURNED = {
+    "bale_left": "bale_right",
+    "bale_right": "bale_left",
+    "chevron_left": "chevron_right",
+    "chevron_right": "chevron_left",
+}
 FAR_SIGN = (
     30.0  # m: a drive's own start or finish sign further than this from its start or finish was placed for another
 )
@@ -1087,6 +1094,36 @@ def generate_drive(stage, name: str, kinds, course: bool = False) -> tuple[list[
     shared = [o for o in placed(stage, cfg.objects) if o["kind"] not in DRIVE_KINDS]
     objs, notes = drive_place(track, where, cfg, kinds, shared_places(shared), course)
     return lonlat(stage, objs), notes
+
+
+def copied_drive(stage, name: str, kinds) -> tuple[list[dict], list[str]]:
+    """The full stage's objects of these kinds (the chicane's: no rule places them) as the variant `name` gets them
+    when they are copied to it, as stage-file objects, and the notes: those beside the part of the road it is built
+    with; for a reversed one turned round, a chicane bale or board pointing left made one pointing right and the other
+    way round, so their arrows still point the way through. StageError, PlacementError: as generate_drive."""
+    from ..core.raster import load_terrain
+    from ..core.stage import StageError
+    from .stage_ir import _read_road, _section
+    from .variants import place_variant
+
+    v = next((v for v in stage.config.variants if v.name == name), None)
+    if v is None:
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    objs = [o for o in placed(stage, stage.config.rally.objects) if o["kind"] in kinds]
+    if not objs:
+        return [], ["the full stage has none to copy"]
+    road = _read_road(stage)
+    d = place_variant(stage, road, _section(stage, road, None, None), v)
+    track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, load_terrain(stage.area))
+    m, _, edge = track.locate(np.array([o["xy"] for o in objs], float))
+    keep = (m >= d.sec.s0) & (m <= d.sec.s1) & (edge < 200)
+    out = [o for o, k in zip(objs, keep) if k]
+    if v.reverse:
+        out = [o | {"kind": TURNED.get(o["kind"], o["kind"]), "heading": (o["heading"] + 180.0) % 360.0} for o in out]
+    left = len(objs) - len(out)
+    return lonlat(stage, out), [
+        f"{left} of the full stage's not copied: not beside this variant's road"
+    ] if left else []
 
 
 def _runs(stage, road, dtm, roads, start: float) -> list[dict]:

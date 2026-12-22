@@ -66,8 +66,9 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 # with variants ([[variants]]), the groups each drive has of its own: the full stage's in `objects`, a variant's in its
 # [[variants]] rally, placed in 3 · Props with that drive chosen and seen only when it is driven. The other groups
-# (the tape, the barriers, the parked vehicles, the chicanes, the spectators) stand once, in `objects`, for every drive
-DRIVE_GROUPS = ("signs", "points", "vehicles", "course")
+# (the tape, the barriers, the parked vehicles, the spectators) stand once, in `objects`, for every drive. No rule
+# places a chicane: a variant's are the full stage's copied to it (3 · Props, Copy), turned round for a reversed one
+DRIVE_GROUPS = ("signs", "points", "vehicles", "course", "chicane")
 DRIVE_KINDS: tuple[str, ...] = tuple(k for g in DRIVE_GROUPS for k in GROUPS[g])
 BY_HAND = ("chicane", "crowd_barriers", "parked")  # groups with no rule
 HAND_KINDS = (

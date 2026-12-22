@@ -20,7 +20,7 @@ from ..core.rally import (
     RallyConfig,
     livery_of,
 )
-from .rally_objects import generate, generate_drive
+from .rally_objects import copied_drive, generate, generate_drive
 
 NEAR_PUBLIC = 4.0  # m: a tape this near a spectator is the one in front of them
 TAPE_SIGN = 1.5  # m: not one with a no-public sign or a barrier this near, which closes a side road or a bend
@@ -84,7 +84,8 @@ def variant(stage, name: str):
 def replaced(stage, kinds, drive: str | None = None) -> tuple[list[dict], list[str]]:
     """The stage's objects with those of `kinds` as the rules place them now, the others as they are on the map, and
     the rules' notes. The spectators take the tape in front of them along. drive: a variant's own items instead (its
-    rally), the kinds some of DRIVE_KINDS, placed along it as it is driven."""
+    rally), the kinds some of DRIVE_KINDS, placed along it as it is driven; the chicane's, which no rule places, the
+    full stage's copied to it (rally_objects.copied_drive)."""
     kinds = set(kinds)
     if not kinds or not kinds <= set(KINDS):
         raise ValueError(f"rally kinds to place: some of {', '.join(KINDS)}")
@@ -95,7 +96,14 @@ def replaced(stage, kinds, drive: str | None = None) -> tuple[list[dict], list[s
     kinds -= set(HAND_KINDS)  # no rule would put them back
     if drive:
         old = [o.model_dump(exclude_none=True) for o in variant(stage, drive).rally or []]
-        new, notes = generate_drive(stage, drive, kinds, course=bool(kinds & set(GROUPS["course"])))
+        copy = kinds & set(GROUPS["chicane"])  # no rule: the full stage's copied, turned round for a reversed one
+        rules = kinds - copy
+        new, notes = (
+            generate_drive(stage, drive, rules, course=bool(rules & set(GROUPS["course"]))) if rules else ([], [])
+        )
+        if copy:
+            more, said = copied_drive(stage, drive, copy)
+            new, notes = new + more, notes + said
         return [o for o in old if o["kind"] not in kinds] + new, notes
     new, notes = generate(stage, course=bool(kinds & set(GROUPS["course"])))  # only when asked for
     cfg: RallyConfig = stage.config.rally

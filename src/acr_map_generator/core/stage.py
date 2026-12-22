@@ -642,7 +642,8 @@ class StageVariant(_Strict):
     finish: Point | None = None
     stop: Point | None = None
     pacenotes: list[PacenoteEdit] = []  # its calls changed by hand (a forward one has the full stage's too)
-    # its own rally day items (core.rally.DRIVE_KINDS: the control signs, the points, the vehicles, the course marking),
+    # its own rally day items (core.rally.DRIVE_KINDS: the control signs, the points, the vehicles, the course marking,
+    # the chicanes),
     # as [rally] objects has the full stage's; None: none placed yet, []: all of them taken away (3 · Props)
     rally: list[RallyObject] | None = Field(default=None, max_length=MAX_OBJECTS)
 
