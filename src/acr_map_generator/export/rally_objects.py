@@ -50,7 +50,7 @@ PREFIX = "acrmg_rally_"
 # ambulance, the vehicles, the tape and the rest stand once, for every drive
 CONTROL_KINDS = tuple(k for k in GROUPS["signs"] if k != "canopy_tent")
 RADIO_KINDS = ("radio_warning", "radio_point")
-DRIVE_KINDS = (*CONTROL_KINDS, *RADIO_KINDS)
+SIGN_KINDS = (*CONTROL_KINDS, *RADIO_KINDS)
 # a tape's texture where it is drawn as a band (write_tape), by its color; None: red and white
 TAPE_TEXTURE = {
     None: "render/rally_tape.dds", "red": "render/rally_tape_red.dds", "green": "render/rally_tape_green.dds",
@@ -941,14 +941,14 @@ def stage_objects(
 
 def shared_places(objs: list[dict]) -> np.ndarray:
     """Where the rally day's objects (rally.place's, or the stage file's) that every drive shares stand (n, 2), E, N:
-    each one's place, a tape's poles and the joints of a crowd barrier's pieces; not the drives' own (DRIVE_KINDS)."""
+    each one's place, a tape's poles and the joints of a crowd barrier's pieces; not the drives' own (SIGN_KINDS)."""
     out = [np.empty((0, 2))]
     for o in objs:
         if o["kind"] == "tape":
             out.append(_poles(np.asarray(o["line"], float)[:, :2]))
         elif o["kind"] == "crowd_barrier":
             out.append(_joints(np.asarray(o["line"], float)[:, :2]).reshape(-1, 2))
-        elif o["kind"] not in (*DRIVE_KINDS, BARBED_WIRE, SAFETY_NET) and "xy" in o:
+        elif o["kind"] not in (*SIGN_KINDS, BARBED_WIRE, SAFETY_NET) and "xy" in o:
             out.append(np.asarray(o["xy"], float)[None, :2])
     return np.vstack(out)
 
@@ -969,7 +969,7 @@ def drive_where(where: Where, drive) -> Where:
 def drive_objects(
     block: dict, drives, ground, where: Where, cfg: RallyConfig, origin, stand=None, taken=()
 ) -> tuple[dict, dict[str, list[dict]], dict, list[str]]:
-    """Each drive's own objects (DRIVE_KINDS) of a stage with variants: (the IR `objects` block without the full
+    """Each drive's own objects (SIGN_KINDS) of a stage with variants: (the IR `objects` block without the full
     stage's, {drive: its instances}, the preview meshes of the templates added to the block, notes). "full" has the full
     stage's as they are (placed by the rules or by hand), each variant those the rules place along it. block: the full
     stage's (build); where: what its rules go by; ground: the land for them; stand: as build's; taken (E, N): where the

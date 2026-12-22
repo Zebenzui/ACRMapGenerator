@@ -552,7 +552,7 @@ def test_each_drive_has_its_own_signs_at_its_start_and_finish():
         f'name = "short_one"\nstart = {_at(1000)}\nfinish = {_at(2000)}'
     )
     block, (out, own, _, _), drives = _drive_signs(text)
-    mine = {ro.PREFIX + k for k in ro.DRIVE_KINDS}
+    mine = {ro.PREFIX + k for k in ro.SIGN_KINDS}
     assert set(own) == {"full", "reverse", "short_one"}
     # the full stage's as they were, out of the objects every drive shares
     assert own["full"] == [i for i in block["instances"] if i["template"] in mine]
@@ -625,7 +625,7 @@ def test_a_variant_has_a_group_of_signs_only_when_the_full_stage_has_it():
     _, (_, own, _, _), _ = _drive_signs(_BOTH, keep=lambda k: k not in ro.CONTROL_KINDS)
     for insts in own.values():
         assert "radio_point" in _kinds(insts) <= set(ro.RADIO_KINDS)
-    block, (out, own, _, _), _ = _drive_signs(_BOTH, keep=lambda k: k not in ro.DRIVE_KINDS)
+    block, (out, own, _, _), _ = _drive_signs(_BOTH, keep=lambda k: k not in ro.SIGN_KINDS)
     assert own == {} and out == block
 
 
@@ -690,7 +690,7 @@ def test_the_export_writes_each_drives_signs_into_its_own_file(tmp_path, monkeyp
     frame = stage_ir.Frame(*origin)
     ir = {"schema": "acrxs/stage-ir", "version": 2, "id": "t", "name": "T", "location": {}, "track_type": "point_to_point",
           "coordinates": {"frame": "f"}}  # fmt: skip
-    mine = {ro.PREFIX + k for k in ro.DRIVE_KINDS}
+    mine = {ro.PREFIX + k for k in ro.SIGN_KINDS}
 
     def export(text: str, out):
         st = _stage("[rally]\nenabled = true\n" + text)

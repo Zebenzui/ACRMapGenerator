@@ -88,6 +88,13 @@ def test_every_kind_has_a_group_and_a_piece():
     assert set(KINDS) - {"tape", "spectator"} - set(rally.MODELS) | several == set(ro.PIECES)
 
 
+def test_each_drive_has_the_signs_points_vehicles_and_course_marking_of_its_own():
+    assert rally.DRIVE_KINDS == (*GROUPS["signs"], *GROUPS["points"], *GROUPS["vehicles"], *GROUPS["course"])
+    shared = set(KINDS) - set(rally.DRIVE_KINDS)  # what every drive has, once
+    assert {"tape", "crowd_barrier", "no_public", "plastic_barrier", "parked_car", "bale_left", "spectator"} <= shared
+    assert not set(rally.GROUPED) & set(rally.DRIVE_KINDS)  # a group of spectators and its tape: shared
+
+
 def test_start_finish_and_stop_with_their_warnings():
     t, objs, notes = rules(max_spectators=0)
     at = {k: t.locate([o["xy"] for o in of(objs, k)])[0] for k in GROUPS["signs"] if k != "canopy_tent"}
