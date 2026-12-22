@@ -18,6 +18,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `verify` checks the rows, that the assets are only in the stage's container, and each variant's list; `dt-selftest`
   covers `DT_DataLayers`; `install-ir-stages.ps1` stacks on other mods' `DT_DataLayers`. Checked in game: a stage with
   six instances loads, times and records a finish.
+- Play (fork extension, `tools/acr-play`, `scripts/play-session.ps1`, [docs/play-session.md](docs/play-session.md)): the
+  pak of one session (stage, car, weather, start time, wetness or snow) entered straight at the service park. It changes
+  five of the game's own assets, and only those it was checked with (their SHA-256): after a game update that changes one,
+  exit code 4 and no pak.
 - Tapes (fork extension, `GameMeshInstances.Tape.cs`): `acr_tape`'s `class` may be
   `/Game/Data/Environments/Common/BC_LargeTapeActor`, the game's safety netting (`AcrMgSafetyNet_<n>`): written as the
   barbed wire, with its `InitialParticlesPositions` too (three rows of 11 points, 40 cm apart), as the game's stages
