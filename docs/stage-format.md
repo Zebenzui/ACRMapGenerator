@@ -345,7 +345,12 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
 finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.
 
-What they share is placed for the full stage: the rally day's signs, tape and spectators, and the service park. The game's own
+Each drive has its own control signs (start, time control, end of the control zone, finish and its warning, the STOP and
+its three boards) and radio points' signs, placed by the same rules at its own start, finish and STOP and facing its
+drivers, and seen only when it is driven; the full stage keeps its own as placed. A drive has them only when the full
+stage has some: with all its radio signs removed, no drive has radio signs; with all its control signs removed, none has
+control signs. The rest is placed for the full stage and shared: the canopy tent, the medical points, the vehicles, the tape
+and the spectators, and the service park. The game's own
 marshals (`[rally] marshals`) stand at each drive's own start and finish: only the ones of the drive chosen in the menu are there.
 
 ### The road's edges: measured, or drawn in the route file (optional, written by the app)

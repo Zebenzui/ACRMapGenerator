@@ -109,9 +109,10 @@ only, but for each drive's own rally signs. With the rally day on, the control s
 are each drive's own, seen only when it is driven: the main file's `drive_objects` (`{instances}`, entries as in
 `objects.instances`) holds the full stage's, as placed, and they are not in its `objects`; each variant's file has
 `drive_objects` with its own, placed by the same rules along the road it drives, facing its drivers (ids
-`rally_<variant>_<kind>_<i>`). Their templates are in the main file's `objects.templates`. The canopy tent, the medical
-points, the vehicles, the tape and the spectators stay in `objects`, for every drive. A stage without variants has no
-`drive_objects`. Sections (`from_m`/`to_m`) have none. How the builder makes them: `builder/docs/ir-stages.md`, "Variants".
+`rally_<variant>_<kind>_<i>`), clear of the shared rally objects; a variant has the control signs only when the full
+stage has some, the radio points' likewise. Their templates are in the main file's `objects.templates`. The canopy tent, the medical
+points, the vehicles, the tape and the spectators stay in `objects`, for every drive. A stage without variants, or
+with none of those signs, has no `drive_objects`. Sections (`from_m`/`to_m`) have none. How the builder makes them: `builder/docs/ir-stages.md`, "Variants".
 
 ## Building with acr-extrastages
 
