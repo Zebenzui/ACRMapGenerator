@@ -68,6 +68,7 @@ BY_HAND = ("chicane", "crowd_barriers", "parked")  # groups with no rule
 HAND_KINDS = (
     "jump_measure",
     "corner_cut",
+    "service_car",
 )  # kinds with no rule in a group that has them: placing it keeps these
 # the kinds there are several of: kind -> model (a board's number, an arrow's way) -> the colours the game has it in. Without a model or a
 # color: the first; an ambulance without a model: LIVERY's
