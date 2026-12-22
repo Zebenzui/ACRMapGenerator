@@ -191,7 +191,6 @@ planting.startAdd = function (kind) {
     saveView();
     boxes.apply("scenery");
   }
-  terrain.lastAdd = { kind };
   planting.adding = { kind: TREES[kind].kind, stroke: null, dots: [] };
   terrain.addButtons().forEach((b) => b.classList.toggle("active", b.dataset.add === kind));
   map.getContainer().style.cursor = "crosshair";

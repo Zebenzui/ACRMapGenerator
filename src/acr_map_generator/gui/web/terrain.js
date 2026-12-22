@@ -1155,7 +1155,7 @@ terrain.clear = function (kind) {
 };
 
 // adding: the kind's button, then two clicks along the road (the first one's side of the road is the run's side)
-// like: what a tool of rally.js had before (terrain.lastAdd)
+// like: rally.js's {turn, model, color} for the one to put (one more like the one picked)
 terrain.startAdd = function (kind, like) {
   if (rally.has(kind)) return rally.startAdd(kind, like);
   if (planting.has(kind)) return planting.startAdd(kind);
@@ -1164,7 +1164,6 @@ terrain.startAdd = function (kind, like) {
   if (terrain.adding && terrain.adding.kind === kind) return terrain.cancelAdd();
   terrain.cancelAdd(true);
   terrain.gap.close();
-  if (state.stepNo === STEP.props) terrain.lastAdd = { kind }; // R takes it again (rally.js repeat)
   terrain.adding = { kind, first: null, marker: null };
   if (terrain.gap.of(terrain.adding)) terrain.gap.openTool(kind); // how far from the road, before it is drawn
   terrain.addButtons().forEach((b) => b.classList.toggle("active", b.dataset.add === kind));

@@ -4,8 +4,8 @@
 // changed here); from the first change on, what is on the map is what is built, like the roadside's runs.
 // Everything is free on the map, on the road too: a click with its tool (view.js PROP_SETS) puts one there, dragging
 // moves it, the handle of the one picked turns it, its card changes which way its chevrons point. What the tool would
-// put is seen under the cursor (rally.ghost); Shift and the wheel, Q and E turn it, or the one picked; R takes the last
-// tool again, or puts another like the one picked (#420). A tape or crowd barriers are drawn point
+// put is seen under the cursor (rally.ghost); Shift and the wheel, Q and E turn it, or the one picked; Ctrl+D puts
+// another like the one picked (#420). A tape or crowd barriers are drawn point
 // by point (the last one again, or Enter, finishes) and changed by its points.
 // Each change goes into the stage's Terrain draft (set_rally; the stage file on Save); Ctrl+Z undoes it (terrain.undo).
 // With variants, "Rally day of" picks a drive: a variant's own signs, points, vehicles and course marking are shown
@@ -699,7 +699,6 @@ rally.startAdd = function (kind, like = null) {
   // the last one made; a vehicle's stay open: by chance (rally.nextLook)
   if (!model && rally.choices(kind) && !RALLY_CARS.includes(kind)) ({ model, paint: color } = rally.looks({ kind, ...rally.last[kind] }));
   rally.adding = RALLY_LINES.includes(kind) ? { kind, color, pts: [], rubber: null } : { kind, turn, model, color, at: null };
-  terrain.lastAdd = { kind, like: rally.adding }; // as it is when it ends, for R
   if (rally.placing()) {
     rally.nextLook();
     rally.toolCard();
@@ -887,13 +886,13 @@ rally.oneMore = function (i) {
   const own = rally.facing(o.group ? "spectator" : kind, L.latLng(frame.at[1], frame.at[0]));
   rally.startAdd(kind, { turn: groupTurn(frame.heading - own), model: kind === "ambulance" ? o.model : look.model, color: look.paint });
 };
-// R: another like the one picked, or the last tool again
-rally.repeat = function () {
+// Ctrl+D: another like the one picked (a tree: its kind planted). Not the last tool again: its button keeps the kind
+// last picked, one click
+rally.duplicate = function () {
   if (!rally.here() || rally.adding || planting.adding || terrain.adding || measure.on || state.lineEdit || isOn(() => edgeEdit.on)) return;
   if (rally.hl !== null) return rally.oneMore(rally.hl);
-  const last = planting.hl !== null ? { kind: `tree_${planting.trees[planting.hl].kind}` } : terrain.lastAdd;
-  if (!last) return setStatus(t("props.status.noLast"));
-  terrain.startAdd(last.kind, last.like);
+  if (planting.hl !== null) return terrain.startAdd(`tree_${planting.trees[planting.hl].kind}`);
+  setStatus(t("props.status.noPicked"));
 };
 // Shift and the wheel: what the tool puts next, or the one picked, 15° a step. Chromium sends it as a sideways one;
 // a trackpad sends many small ones, which add up to a step
@@ -923,11 +922,16 @@ map.getContainer().addEventListener(
 addEventListener("keydown", (e) => {
   if (state.stepNo !== STEP.props) return;
   const field = e.target.closest && e.target.closest("input, textarea, select");
-  // in the card's own fields Q, E, R and Esc work on (no letters go there)
-  if (field && !(rally.box.contains(field) && ["KeyQ", "KeyE", "KeyR", "Escape"].includes(e.code))) return;
+  // in the card's own fields Q, E, Ctrl+D and Esc work on (no letters go there)
+  if (field && !(rally.box.contains(field) && ["KeyQ", "KeyE", "KeyD", "Escape"].includes(e.code))) return;
   if (e.key === "Enter" && rally.adding) rally.finishLine();
   if (e.key === "Delete" && rally.hl !== null) rally.remove(rally.hl);
   if (e.key === "Escape" && !rally.adding && !rally.box.hidden) rally.closeCard();
+  if (e.code === "KeyD" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+    e.preventDefault(); // not the browser's bookmark, with the page in one
+    if (!e.repeat) rally.duplicate();
+    return;
+  }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const next = rally.placing();
   if ((e.code === "KeyQ" || e.code === "KeyE") && (next || rally.hl !== null)) {
@@ -935,10 +939,6 @@ addEventListener("keydown", (e) => {
     const by = (e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? 1 : 5);
     if (next) rally.turnNext(by);
     else rally.nudge(by);
-  }
-  if (e.code === "KeyR" && !e.repeat && !e.shiftKey) {
-    e.preventDefault();
-    rally.repeat();
   }
 });
 // Q and E turn the one picked 5° left and right (with Shift 1°; held, on), Shift and the wheel 15°: shown at once, made
