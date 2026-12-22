@@ -103,6 +103,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   layer alone, wherever on the stage it is (`Marshals.BuildDrives`, `Variants.Unspatial`); stage-build and `-Verify` check it. With `-ReplayCameras`, each has its
   own along its road, and each row its own start location. With `--keep-pacenotes 1` (by hand), the full stage keeps
   Hafren's table and each variant gets a copy of it under its own name; `stage-check` expects that.
+  Each drive's own objects (`drive_objects` in its `stage.json`: its own rally day items from ACRMapGenerator, the signs,
+  points, vehicles, course items and chicanes placed for that drive) go into its gameplay cell, so they are seen only when it is
+  driven (`Visuals.DriveObjects.cs`): a `knock_over` one as a knock-over prop with the ground under it, a solid one (a
+  canopy tent, a parked ambulance) by reference as the shared ones are, its colliders (the shared objects' rules) in
+  the BakedData under that drive's GameplayActors layer alone, so they are there only while it is loaded
+  (`Variants.Colliders.cs`; the game keys its own rally props' so). `[drive_objects] colliders = false` in
+  `config/object-collision.toml` places the solid ones without colliders (drawn only). Checked in game: solid
+  in their own drive, no invisible wall in another. One that cannot be placed is left out and reported, never drawn in the shared level, and gets no
+  collider. The shared objects' refusals hold for them: a mirroring
+  `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at
+  LOD0) is left out. The cell's `drive_objects` in the report has how many were listed and placed, and the BakedData's
+  `drive_objects` each drive's colliders and stride; `stage-check` reads them back, checks that no cell holds another
+  drive's and `StageVisuals` none, that each drive's colliders are keyed by its layer alone and by no other key, and
+  fails a drive that has some and none placed, knock-over and solid counted together (some left out: a note each).
+  Built without objects, the report says so and `stage-check` notes it.
+  Stages without variants, and IRs without `drive_objects`, build as before.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,

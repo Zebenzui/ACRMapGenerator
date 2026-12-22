@@ -104,7 +104,16 @@ driving it needs, as in the main `stage.json` and in the same frame: `centreline
 stage's `gates[].distance`, from past to when it is reversed). The `replay_cameras` step writes each one's own replay cameras beside it,
 `variants/<name>/replay/cameras.json`, along the road it drives and in its direction. A reversed one's gates and
 distances run the way it is driven, so its `left` is the full stage's `right`. The collision, the render data and the objects are the main file's
-only. Sections (`from_m`/`to_m`) have none. How the builder makes them: `builder/docs/ir-stages.md`, "Variants".
+only, but for each drive's own rally day items. With the rally day on, the control signs with the canopy tent, the
+radio and medical points, the vehicles, the course marking and the chicanes (the kinds of `core.rally.DRIVE_KINDS`) are each drive's
+own, seen only when it is driven, as placed in 3 · Props with that drive chosen; the build places none of them by the
+rules. The main file's `drive_objects` (`{instances}`, entries as in `objects.instances`) holds the full stage's (its
+`[rally] objects` of those kinds), and they are not in its `objects`; each variant's file has `drive_objects` with its
+own (its `[[variants]] rally`, those beside the part of the road it is built with; ids `rally_<variant>_<kind>_<i>`),
+`[]` for one with none placed. Their templates are in the main file's `objects.templates`. The tape, the barriers,
+the parked vehicles and the spectators stay in `objects`, for every drive. A stage without variants, or
+with none of those kinds placed for any drive, has no `drive_objects`. Sections (`from_m`/`to_m`) have none. How the
+builder makes them: `builder/docs/ir-stages.md`, "Variants".
 
 ## Building with acr-extrastages
 

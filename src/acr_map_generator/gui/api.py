@@ -675,19 +675,22 @@ class Api:
         return self._session.set_roadside_runs(key, runs)
 
     @_safe
-    def rally_view(self, key: str) -> dict:
-        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view)."""
-        return self._session.rally_view(key)
+    def rally_view(self, key: str, drive: str | None = None) -> dict:
+        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view);
+        drive: a variant's own, with what every drive shares."""
+        return self._session.rally_view(key, drive)
 
     @_safe
-    def set_rally(self, key: str, change: dict) -> dict:
-        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft."""
-        return self._session.set_rally(key, change)
+    def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
+        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft; drive: a
+        variant's own items."""
+        return self._session.set_rally(key, change, drive)
 
     @_safe
-    def place_rally(self, key: str, kinds: list, change: dict | None = None) -> dict:
-        """Some kinds of the rally day placed by the rules again, the others as they are on the map."""
-        return self._session.place_rally(key, kinds, change)
+    def place_rally(self, key: str, kinds: list, change: dict | None = None, drive: str | None = None) -> dict:
+        """Some kinds of the rally day placed by the rules again, the others as they are on the map; drive: in a
+        variant's own items, along it."""
+        return self._session.place_rally(key, kinds, change, drive)
 
     @_safe
     def variants(self, key: str) -> dict:

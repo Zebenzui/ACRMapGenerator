@@ -253,6 +253,52 @@ def test_a_removed_one_comes_back_with_its_calls_on_undo():
     assert tomllib.loads(new)["variants"] == [{"name": "reverse_2", "reverse": True}]
 
 
+_SIGN = {"kind": "start", "at": [2.5, 48.5], "heading": 10.0}
+
+
+def test_a_variants_own_rally_day_items_stay_with_its_name():
+    from acr_map_generator.core.variants import set_rally, set_text
+
+    text = (
+        '[[variants]]\nname = "reverse"\nreverse = true\n\n[[variants]]\nname = "short"\nreverse = true\nlabel = "S"\n'
+    )
+    mine = set_rally(text, "reverse", [_SIGN, {"kind": "ambulance", "at": [2.6, 48.5], "heading": 0.0}])
+    got = tomllib.loads(mine)["variants"]
+    assert [x["kind"] for x in got[0]["rally"]] == ["start", "ambulance"] and "rally" not in got[1]
+    assert parse_stage(VALID.replace("[export.stage_ir]", mine + "\n[export.stage_ir]")).variants[0].rally[0].kind
+    assert tomllib.loads(set_rally(mine, "reverse", []))["variants"][0]["rally"] == []  # emptied: kept as such
+    assert "rally" not in tomllib.loads(set_rally(mine, "reverse", None))["variants"][0]  # none placed
+    # Route's edits (a label, a point) keep the text's, whatever they are given
+    edited = tomllib.loads(set_text(mine, [{"name": "reverse", "reverse": True, "label": "Down", "rally": []}]))
+    assert [x["kind"] for x in edited["variants"][0]["rally"]] == ["start", "ambulance"]
+    # removed, then brought back by Undo with the items view() gave
+    gone = set_text(mine, [])
+    back = set_text(gone, [{"name": "reverse", "reverse": True, "rally": got[0]["rally"]}])
+    assert tomllib.loads(back)["variants"][0]["rally"] == got[0]["rally"]
+    # a new one takes none, though it is given some
+    new = set_text(gone, [{"reverse": True, "rally": got[0]["rally"]}])
+    assert tomllib.loads(new)["variants"] == [{"name": "reverse", "reverse": True}]
+    with pytest.raises(StageError, match="no variant 'long'"):
+        set_rally(text, "long", [])
+    with pytest.raises(StageError, match="spectator, tape stand once for every drive"):
+        set_rally(
+            text, "reverse", [{"kind": "spectator", "at": [2.5, 48.5]}, {"kind": "tape", "line": [[2, 48], [2.1, 48]]}]
+        )
+
+
+def test_the_apps_view_gives_a_variants_own_items_for_undo():
+    from acr_map_generator.core.variants import set_rally, view
+
+    st = _stage(set_rally(_variant('name = "reverse"\nreverse = true'), "reverse", [_SIGN]))
+    coords = [[_pt(m)["lon"], _pt(m)["lat"]] for m in range(0, 3001, 100)]
+    (seen,) = view(st.config.variants, coords, [], st.area.crs)["variants"]
+    assert seen["rally"] == [_SIGN]
+    (none,) = view(_stage(_variant('name = "reverse"\nreverse = true')).config.variants, coords, [], st.area.crs)[
+        "variants"
+    ]
+    assert none["rally"] is None
+
+
 def test_the_app_refuses_what_the_build_would():
     with pytest.raises(StageError, match="full stage"):
         _set("", {"reverse": False})
@@ -502,3 +548,198 @@ def test_the_same_part_the_other_way():
     assert b["error"] is None and a["has_turned"] and b["has_turned"]
     (v,) = _view((True, {}))
     assert v["has_turned"]  # the stage itself
+
+
+# --- each drive's own rally day items (#512) ---
+
+
+class _Level:
+    """The ground level with the road beside it (_road: climbing 1 % to the north)."""
+
+    def sample(self, e, n):
+        return 100 + (np.asarray(n, float) - CL[0, 1]) * 0.01
+
+
+_BOTH = _variant('name = "reverse"\nreverse = true') + _variant(
+    f'name = "short_one"\nstart = {_at(1000)}\nfinish = {_at(2000)}'
+)
+
+
+def _rules():
+    """The full stage's rally day by the rules (E, N), its track, what they go by and the drives of _BOTH."""
+    from acr_map_generator.core.rally import RallyConfig
+    from acr_map_generator.export.rally import Track, Where, place
+
+    road, main, cfg = _road(), _main(), RallyConfig(enabled=True)
+    track = Track(road.cl, (road.hl, road.hr), road.cf, _Level())
+    where = Where(main.start, main.finish, main.plan.stop, main.s0, main.s1)
+    objs, _ = place(track, where, cfg)
+    return objs, track, where, variants.place_variants(_stage(_BOTH), road, main)
+
+
+def _own(d, where, taken=()) -> tuple[list[dict], list[str]]:
+    """A drive's own items by the rules along it, as 3 · Props places them (rally.drive_place)."""
+    from acr_map_generator.core.rally import DRIVE_KINDS, RallyConfig
+    from acr_map_generator.export.rally import Track, drive_place
+    from acr_map_generator.export.rally_objects import drive_where
+
+    track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, _Level())
+    return drive_place(track, drive_where(where, d), RallyConfig(enabled=True), DRIVE_KINDS, taken)
+
+
+def _of(objs: list[dict], kind: str) -> list[dict]:
+    return [o for o in objs if o["kind"] == kind]
+
+
+def test_each_drive_has_its_own_items_at_its_start_and_finish_facing_its_drivers():
+    full, _, where, drives = _rules()
+    length = float(S[-1])
+    for d in drives:
+        own, _ = _own(d, where)
+        kinds = {o["kind"] for o in own}
+        assert {"start", "finish", "stop", "canopy_tent", "radio_point", "medical_point", "ambulance"} <= kinds
+        for kind, m in (("start", d.sec.start), ("finish", d.sec.finish)):
+            on_road = length - m if d.variant.reverse else m  # N of the road's start: it runs north
+            assert all(abs(o["xy"][1] - CL[0, 1] - on_road) < 12 for o in _of(own, kind)), (d.variant.name, kind)
+        turned = 180.0 if d.variant.reverse else 0.0  # facing its drivers: the other way round on the reverse
+        for o in _of(own, "start"):
+            assert abs((o["heading"] - _of(full, "start")[0]["heading"] - turned + 180) % 360 - 180) < 5
+        # a radio point on the right as it is driven: east of the road going north, west of it coming back
+        east = [o["xy"][0] > CL[0, 0] for o in _of(own, "radio_point")]
+        assert all(east) if not d.variant.reverse else not any(east)
+
+
+def test_a_variants_own_items_keep_clear_of_what_every_drive_shares():
+    from acr_map_generator.export.rally import SIGN_GAP
+
+    _, _, where, drives = _rules()
+    for d in drives:
+        own, _ = _own(d, where)
+        # where its signs and vehicles would stand, taken by something every drive has (a junction's tape, say)
+        there = np.array([o["xy"] for o in own if o["kind"] in ("start", "finish", "stop", "ambulance")])
+        again, _ = _own(d, where, there)
+        assert {"start", "finish", "stop", "ambulance"} <= {o["kind"] for o in again}  # moved, not left out
+        for o in again:
+            gap = np.min(np.hypot(*(there - o["xy"]).T))
+            assert gap > (1.0 if o["kind"] in ("ambulance", "intervention_car", "canopy_tent") else SIGN_GAP), o
+
+
+def test_a_reverse_drive_has_the_roadside_and_bridges_from_the_other_end_on_their_other_side():
+    from acr_map_generator.export.rally import Where
+    from acr_map_generator.export.rally_objects import drive_where
+
+    main = _main()
+    runs = [
+        {"kind": "guardrail", "side": "left", "from_m": 100.0, "to_m": 300.0},
+        {"kind": "wall", "side": "right", "from_m": 900.0, "to_m": 1000.0, "offset_m": 0.5},
+    ]
+    bridges = [{"kind": "bridge", "from_m": 500.0, "to_m": 520.0}]
+    where = Where(main.start, main.finish, main.plan.stop, main.s0, main.s1, (), runs, bridges)
+    rev, short = variants.place_variants(_stage(_BOTH), _road(), main)
+    length = float(rev.road.s[-1])
+    got = drive_where(where, rev)
+    assert got.runs == [
+        {"kind": "wall", "side": "left", "from_m": length - 1000, "to_m": length - 900, "offset_m": 0.5},
+        {"kind": "guardrail", "side": "right", "from_m": length - 300, "to_m": length - 100},
+    ]
+    assert got.structures == [{"kind": "bridge", "from_m": length - 520, "to_m": length - 500}]
+    sec = rev.sec
+    assert (got.start, got.finish, got.stop, got.s0, got.s1) == (sec.start, sec.finish, sec.plan.stop, sec.s0, sec.s1)
+    same = drive_where(where, short)  # in the stage's direction: as they are
+    assert same.runs == runs and same.structures == bridges and same.start == short.sec.start
+
+
+def test_on_a_reverse_drive_each_warning_comes_before_what_it_announces():
+    _, _, where, (rev, _) = _rules()
+    own, _ = _own(rev, where)
+    length = float(rev.road.s[-1])
+
+    def at(kind: str) -> list[float]:  # m along the drive: it starts at the road's north end
+        return sorted(length - (o["xy"][1] - CL[0, 1]) for o in _of(own, kind))
+
+    for first, then in (("time_control", "start"), ("start", "zone_end"), ("finish_warning", "finish"),
+                        ("finish", "stop_3"), ("stop_3", "stop_2"), ("stop_2", "stop_1"), ("stop_1", "stop")):  # fmt: skip
+        assert max(at(first)) < max(at(then)) and min(at(first)) < min(at(then)), (first, then)
+    assert at("finish_warning")[0] == pytest.approx(rev.sec.finish - 100, abs=25)
+
+
+def _ids(insts: list[dict]) -> set[str]:
+    from acr_map_generator.export import rally_objects as ro
+
+    return {i["template"].removeprefix(ro.PREFIX) for i in insts}
+
+
+def test_the_export_writes_each_drives_own_items_into_its_own_file(tmp_path, capsys):
+    """stage_ir._objects, the main stage.json's drive_objects and write_variants: the full stage's own items out of the
+    shared objects into the main file's drive_objects, each variant's as placed into its file; none of it without
+    variants. The build places none of them by the rules."""
+    from acr_map_generator.core.rally import DRIVE_KINDS, RallyConfig, block
+    from acr_map_generator.core.variants import set_rally
+    from acr_map_generator.export import rally_objects as ro
+
+    full, _, where, (rev, short) = _rules()
+    plain = _stage("")
+    road, main = _road(), _main()
+    origin = (float(CL[0, 0]), float(CL[0, 1]))
+    pos = np.array([[x, 100.0, z] for z in (60.0, -3100.0) for x in (-50.0, 50.0)])  # the collision mesh: flat
+    mesh = (pos, {"terrain": np.array([[0, 1, 2], [1, 3, 2]])})
+    frame = stage_ir.Frame(*origin)
+    ir = {"schema": "acrxs/stage-ir", "version": 2, "id": "t", "name": "T", "location": {}, "track_type": "point_to_point",
+          "coordinates": {"frame": "f"}}  # fmt: skip
+    mine = {ro.PREFIX + k for k in DRIVE_KINDS}
+
+    def export(text: str, out, lists=None, objs=full):
+        for name, theirs in (lists or {}).items():
+            text = set_rally(text, name, theirs)
+        st = _stage(block(RallyConfig(objects=ro.lonlat(plain, objs))) + text)
+        drives = variants.place_variants(st, road, main) if text else []
+        out.mkdir()
+        objects, own = stage_ir._objects(
+            st, out, road, main, _Level(), _Level(), None, origin, mesh, [], "Tarmac", drives
+        )
+        doc = {**ir, "objects": objects, **stage_ir.drive_block(own)}
+        if drives:
+            runs = st.surface_runs(0.0, float(S[-1]), CL[:, :2], S)
+            doc["variants"] = variants.write_variants(
+                st, out, doc, main, runs, drives, frame, stage_ir.DEFAULT_SURFACES, own
+            )
+        files = {v["name"]: json.loads((out / v["file"]).read_text(encoding="utf-8")) for v in doc.get("variants", [])}
+        return objects, json.loads(json.dumps(doc)), files
+
+    back = ro.lonlat(plain, _own(rev, where)[0])
+    objects, doc, files = export(_BOTH, tmp_path / "with", {"reverse": back})
+    said = capsys.readouterr().out
+    assert not any(i["template"] in mine for i in objects["instances"])
+    assert {"tape", "spectator"} <= set(objects["rally"])  # every drive's
+    assert {"start", "canopy_tent", "medical_point", "intervention_car"} <= _ids(doc["drive_objects"]["instances"])
+    assert objects["rally"]["start"] == len(_of(full, "start"))  # the full stage's day, counted
+    theirs = files["reverse"]["drive_objects"]["instances"]
+    assert {"start", "finish", "stop", "canopy_tent", "intervention_car"} <= _ids(theirs)
+    assert "ambulance_france" in _ids(theirs)  # the stage's country's livery, as the full stage's
+    assert len(theirs) == len(back) + sum(o["kind"] == "ambulance" for o in back)  # (an ambulance has its lights)
+    assert all(i["id"].startswith("rally_reverse_") for i in theirs)
+    every = [i["id"] for i in objects["instances"]] + [
+        i["id"] for f in (doc, *files.values()) for i in f["drive_objects"]["instances"]
+    ]
+    assert len(every) == len(set(every))
+    assert {i["template"] for f in (doc, *files.values()) for i in f["drive_objects"]["instances"]} <= set(
+        objects["templates"]
+    )
+    # one with none placed yet has none of its own, and the build says so
+    assert files["short_one"]["drive_objects"]["instances"] == []
+    assert "short_one: none of its own signs, points or vehicles placed yet" in said and "reverse: none" not in said
+
+    # emptied by hand: none, and nothing said; the full stage's own placed for another drive: said, and left out
+    theirs = ro.lonlat(plain, [o for o in full if o["kind"] in DRIVE_KINDS])
+    export(_BOTH, tmp_path / "emptied", {"reverse": [], "short_one": theirs})
+    said = capsys.readouterr().out
+    assert "none of its own" not in said
+    assert "short_one: its start signs stand 800 m from its start" in said
+    assert "short_one: " in said and "of its own objects left out: not beside its road" in said
+
+    # none of those kinds placed for any drive: no drive_objects anywhere, and nothing said
+    objects, doc, files = export(_BOTH, tmp_path / "none", objs=[o for o in full if o["kind"] not in DRIVE_KINDS])
+    assert "drive_objects" not in doc and not any("drive_objects" in f for f in files.values())
+    assert "none of its own" not in capsys.readouterr().out
+    objects, doc, files = export("", tmp_path / "without")
+    assert "drive_objects" not in doc and {"start", "finish", "canopy_tent"} <= _ids(objects["instances"])

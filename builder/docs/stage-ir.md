@@ -396,6 +396,7 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 | the file `replay/cameras.json` (schema `replay_cameras/1`, "replay cameras" below; **fork extension**) | with the spec's `ReplayCameras`: where the replay's TV cameras stand and from where on the road each is in use | placed by the ground alone (docs/ir-stages.md) |
 | `pacenotes.tokens[]` | co-driver calls, see below | the host pace note table is emptied (no calls) |
 | `objects` | object collision (`config/object-collision.toml`); drawn from `render/objects.glb`, or from a game mesh named in a template's `acr_render` (**fork extension**, below) | none |
+| `drive_objects.instances[]` (**fork extension**, a stage with `variants` only) | the objects one way to drive the stage has of its own (ACRMapGenerator: its own rally day items, the signs, points, vehicles, course items and chicanes placed for it), in each drive's `stage.json` (the full stage's in the main one, each variant's in `variants/<name>/stage.json`): entries as `objects.instances[]`, their templates in the main `objects.templates`, ids unique among the shared instances and every drive's. Placed in that drive's gameplay cell only ([ir-stages.md](ir-stages.md), Variants): a `knock_over` template's as knock-over props, any other's by reference with its collider shapes (`config/object-collision.toml`) in the BakedData under that drive's own layer (`[drive_objects] colliders = false`: drawn only); one whose game mesh reaches into the road corridor is left out and reported (never copied into the shared mesh as a shared one would be). Refused without `variants` | the drive has no objects of its own |
 
 Ignored by the build (kept for the producer's own use): `structures`, `surface_segments` beyond the menu surface and `style` (its `look`, `code`, ...),
 `land_cover` (a summary; the file is what counts), `validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
@@ -610,6 +611,9 @@ world: the ground within 15 m of each one is laid with 3 m boxes of the engine's
 the ground drawn, of two roads over each other the one the prop stands on (`AcrMgKnockOverGround`, one instanced
 component). The report's `knock_over` has the instances and tiles;
 `stage-check` reads the actors, their meshes, places and masses back (`GameMeshInstances.KnockOver.cs`).
+With variants, a drive's own objects (`drive_objects`) of such a template are such actors in its own gameplay cell, with
+their tiles (`Visuals.DriveObjects.cs`); the cell's `drive_objects` in the report has them. A drive's own of any other
+template are placed by reference in its cell, their colliders keyed by its layer ([ir-stages.md](ir-stages.md), Variants).
 
 `"mass_kg": 150` (optional, a number > 0, beside `knock_over`) gives the prop that mass in place of its mesh's: its
 `StaticMeshComponent`'s `BodyInstance` has `bOverrideMass` and `MassInKgOverride`, as Munster's branches that hold the

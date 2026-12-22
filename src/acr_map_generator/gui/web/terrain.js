@@ -1092,7 +1092,7 @@ terrain.undoLast = async function () {
   const stack = o && terrain.undo[o.label];
   if (!stack || !stack.length) return setStatus(t("terrain.status.nothingToUndo"));
   const last = stack.pop();
-  if (last.rally) return rally.undo(last.rally);
+  if (last.rally) return rally.undo(last.rally, last.drive);
   if (last.planting) return planting.undo(last.planting);
   if (last.marks) return terrain.commitMarks(o, last.marks, null, t("terrain.surf.undone"));
   try {

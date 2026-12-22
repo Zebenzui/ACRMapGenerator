@@ -19,14 +19,14 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
-from ..core.rally import GROUPS, LINES, MODELS, RallyConfig, livery_of
+from ..core.rally import DRIVE_KINDS, GROUPS, LINES, MODELS, livery_of
 from .ir_objects import box, collider, game_mesh, quad_mesh, quat, template, unique_ids, yaw_quat
-from .rally import TENT_LEG, TENT_SCALE, SideRoads, Track, Where, in_buildings, place
+from .rally import TENT_LEG, TENT_SCALE, SideRoads, Track, Where, drive_place, in_buildings, place
 from .roadside import (
     BARBED_GAP,
     BARBED_WIRE,
@@ -44,6 +44,16 @@ SIGNS = PROPS + "Signs/"
 CARS = "/Game/Props/NonDrivableVehicles/"
 CROWD = "/Game/Data/Crowd/CrowdMeshes/"
 PREFIX = "acrmg_rally_"
+# the chicane pieces whose arrows point one way, and the one pointing the other way: copied to a reversed variant
+TURNED = {
+    "bale_left": "bale_right",
+    "bale_right": "bale_left",
+    "chevron_left": "chevron_right",
+    "chevron_right": "chevron_left",
+}
+FAR_SIGN = (
+    30.0  # m: a drive's own start or finish sign further than this from its start or finish was placed for another
+)
 # a tape's texture where it is drawn as a band (write_tape), by its color; None: red and white
 TAPE_TEXTURE = {
     None: "render/rally_tape.dds", "red": "render/rally_tape_red.dds", "green": "render/rally_tape_green.dds",
@@ -687,7 +697,6 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
         if key not in meshes:
             meshes[key] = _stand_in(key)
     unique_ids(instances)
-    counts = Counter(o["kind"] for o in objects)
     return {
         "sources": {"producer": "acr-map-generator rally day (by rules, or placed by hand)"},
         "corridor_m": None,
@@ -701,9 +710,15 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
         },
         "templates": tpls,
         "instances": instances,
-        "rally": {k: counts[k] for g in GROUPS.values() for k in g if counts[k]}
-        | {k: counts[k] for k in (BARBED_WIRE, SAFETY_NET) if counts[k]},
+        "rally": _tally(Counter(o["kind"] for o in objects)),
     }, meshes
+
+
+def _tally(counts: Counter) -> dict[str, int]:
+    """How many of each kind, in the order of the groups (the IR `objects` block's `rally`)."""
+    return {k: counts[k] for g in GROUPS.values() for k in g if counts[k]} | {
+        k: counts[k] for k in (BARBED_WIRE, SAFETY_NET) if counts[k]
+    }
 
 
 def _ribbon(*lines: np.ndarray, h: float = TAPE_H):
@@ -837,11 +852,12 @@ def where_of(stage, road, sec, runs, side_roads) -> Where:
     )  # fmt: skip
 
 
-def placed(stage, cfg: RallyConfig) -> list[dict]:
-    """The stage file's objects in the working CRS."""
+def placed(stage, objects) -> list[dict]:
+    """Objects of the stage file (core.rally.RallyObject: [rally] objects, a variant's rally; None: none) in the working
+    CRS."""
     from pyproj import Transformer
 
-    objs = cfg.objects or []
+    objs = objects or []
     if not objs:
         return []
     t = Transformer.from_crs("EPSG:4326", stage.area.crs, always_xy=True)
@@ -885,16 +901,20 @@ def lonlat(stage, objects: list[dict]) -> list[dict]:
     return out
 
 
-def stage_objects(stage, road, sec, ground, origin, mesh=None) -> tuple[dict | None, dict, list[str]]:
+def stage_objects(
+    stage, road, sec, ground, origin, mesh=None, drives=()
+) -> tuple[dict | None, dict, list[str], dict[str, list[dict]]]:
     """The IR's rally day of a stage being exported, with the tapes, barbed wire and safety netting along the road
-    ([roadside] tape_line, barbed_wire, safety_net; they are there without [rally] too): (objects block, preview meshes, notes). ground: the land for the
-    rules; mesh (mesh_ground.MeshGround): the one built, which everything stands on."""
+    ([roadside] tape_line, barbed_wire, safety_net; they are there without [rally] too): (objects block, preview meshes,
+    notes, each drive's own objects: drive_objects). ground: the land for the rules; mesh (mesh_ground.MeshGround): the
+    one built, which everything stands on. drives: the variants placed (export/variants.py): with them, the objects of
+    the kinds each drive has of its own (core.rally.DRIVE_KINDS) are each drive's (drive_objects), not in the block."""
     from ..core.stage import CATEGORY
 
     cfg = stage.config.rally
     track = Track(road.cl, (road.hl, road.hr), road.cf, ground)
     roads, notes = side_roads_of(stage), []
-    objs = placed(stage, cfg) if cfg.enabled else []
+    objs = placed(stage, cfg.objects) if cfg.enabled else []
     xy = np.array([o["line"][0] if o["kind"] in LINES else o["xy"] for o in objs], float).reshape(-1, 2)
     if len(objs):  # beside the part of the road that is built only
         m, _, edge = track.locate(xy)
@@ -906,6 +926,9 @@ def stage_objects(stage, road, sec, ground, origin, mesh=None) -> tuple[dict | N
         inside = int(in_buildings(_buildings(stage), [o["xy"] for o in objs if o["kind"] == "spectator"]).sum())
         if inside:
             notes.append(f"{inside} spectators stand in a building: By rules (3 · Props, Spectators) places them again")
+    own = [o for o in objs if o["kind"] in DRIVE_KINDS] if drives else []  # the full stage's own
+    if drives:
+        objs = [o for o in objs if o["kind"] not in DRIVE_KINDS]
     objs = [*objs, *tape_lines(stage, road.cl, (road.hl, road.hr), road.s, sec.s0, sec.s1)]
     winter = CATEGORY.get(stage.config.route.surface) == "Snow"  # the spectators' clothes
     livery = livery_of(stage.config.location.country)
@@ -916,7 +939,118 @@ def stage_objects(stage, road, sec, ground, origin, mesh=None) -> tuple[dict | N
         return np.where(np.isnan(on), z, on)
 
     obj, meshes = build(objs, track, origin, livery, winter, cfg.seed, roads, stand)
-    return obj, meshes, notes
+    mine: dict[str, list[dict]] = {}
+    if drives and cfg.enabled:
+        lists, said = drive_lists(stage, own, track, sec, drives, ground)
+        obj, mine, more = drive_objects(obj, lists, origin, livery, winter, cfg.seed, roads, stand)
+        meshes |= more
+        notes += said
+    return obj, meshes, notes, mine
+
+
+def drive_lists(stage, full: list[dict], track: Track, sec, drives, ground) -> tuple[dict, list[str]]:
+    """Each drive's own objects (E, N) as placed (3 · Props), with the road it is driven along: {drive: (objects,
+    track)}, and the notes. full: the full stage's own ("full"), beside its road (track, sec); a variant's are its
+    [[variants]] rally (drives: export/variants.Drive), those beside the part of the road it is built with. Notes: a
+    variant with none placed yet (while the full stage has some), its own left out, and a start or finish sign
+    further than FAR_SIGN from that drive's start or finish (placed before its points were moved, or it was turned)."""
+    out, notes = {"full": (full, track)}, _far("the full stage", full, track, sec)
+    for d in drives:
+        v = d.variant
+        t = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, ground)
+        objs = placed(stage, v.rally)
+        notes += _far(v.name, objs, t, d.sec)
+        if objs:
+            m, _, edge = t.locate(np.array([o["xy"] for o in objs], float))
+            keep = (m >= d.sec.s0) & (m <= d.sec.s1) & (edge < 200)
+            if not keep.all():
+                notes.append(f"{v.name}: {int((~keep).sum())} of its own objects left out: not beside its road")
+                objs = [o for o, k in zip(objs, keep) if k]
+        elif v.rally is None and full:
+            notes.append(
+                f"{v.name}: none of its own signs, points or vehicles placed yet (3 · Props: choose it, By rules)"
+            )
+        out[v.name] = (objs, t)
+    return out, notes
+
+
+def _far(name: str, objs: list[dict], track: Track, sec) -> list[str]:
+    """Notes on a drive's start and finish signs that all stand further than FAR_SIGN from its start, its finish."""
+    out = []
+    for kind, at in (("start", sec.start), ("finish", sec.finish)):
+        xy = [o["xy"] for o in objs if o["kind"] == kind]
+        if xy:
+            far = float(np.min(np.abs(track.locate(np.array(xy, float))[0] - at)))
+            if far > FAR_SIGN:
+                out.append(
+                    f"{name}: its {kind} signs stand {far:.0f} m from its {kind} (3 · Props: choose it, By rules)"
+                )
+    return out
+
+
+def shared_places(objs: list[dict]) -> np.ndarray:
+    """Where the rally day's objects (rally.place's, or the stage file's) that every drive shares stand (n, 2), E, N:
+    each one's place, a tape's poles and the joints of a crowd barrier's pieces; not the drives' own (DRIVE_KINDS)."""
+    out = [np.empty((0, 2))]
+    for o in objs:
+        if o["kind"] == "tape":
+            out.append(_poles(np.asarray(o["line"], float)[:, :2]))
+        elif o["kind"] == "crowd_barrier":
+            out.append(_joints(np.asarray(o["line"], float)[:, :2]).reshape(-1, 2))
+        elif o["kind"] not in (*DRIVE_KINDS, BARBED_WIRE, SAFETY_NET) and "xy" in o:
+            out.append(np.asarray(o["xy"], float)[None, :2])
+    return np.vstack(out)
+
+
+def drive_where(where: Where, drive) -> Where:
+    """What the rules go by along one drive (export/variants.Drive), from the full stage's: its timed and built part, and
+    the roadside and the bridges as they come in its direction (reversed: from the other end, the sides swapped)."""
+    from .variants import reversed_runs
+
+    sec, length = drive.sec, float(drive.road.s[-1])
+    turn = (lambda rs: reversed_runs(rs, length)) if drive.variant.reverse else list
+    return replace(
+        where, start=sec.start, finish=sec.finish, stop=sec.plan.stop, s0=sec.s0, s1=sec.s1, runs=turn(where.runs),
+        structures=turn(where.structures),
+    )  # fmt: skip
+
+
+def drive_objects(
+    block: dict | None, lists: dict, origin, livery: str = "spain", winter: bool = False, seed: int = 1,
+    side_roads=(), stand=None,
+) -> tuple[dict | None, dict[str, list[dict]], dict]:  # fmt: skip
+    """Each drive's own objects of a stage with variants, as placed: (the IR `objects` block with their templates
+    added, {drive: its instances}, the preview meshes of the templates added). block: what every drive shares
+    (build; None: nothing); lists: drive_lists's; the rest as build's. None placed for any drive: the block as it is
+    and no drive's; else every drive has its list, [] for one with none. The full stage's ids are build's
+    (rally_<kind>_<i>), a variant's rally_<its name>_<kind>_<i>; the block's `rally` counts the full stage's own too."""
+    if not any(objs for objs, _ in lists.values()):
+        return block, {}, {}
+    out = block or {
+        "sources": {"producer": "acr-map-generator rally day (by rules, or placed by hand)"}, "corridor_m": None,
+        "instances_total": 0, "instances_in_corridor": 0,
+        "render": {"file": "render/objects.glb", "materials": None, "prototypes": 0, "triangles": 0},
+        "templates": {}, "instances": [], "rally": {},
+    }  # fmt: skip  # the templates' place: a drive's are read from the main file's objects
+    out = {**out, "templates": dict(out["templates"]), "render": dict(out["render"])}
+    own, meshes = {}, {}
+    for name, (objs, track) in lists.items():
+        b, m = build(objs, track, origin, livery, winter, seed, side_roads, stand)
+        own[name] = [] if b is None else b["instances"]
+        if name != "full":
+            for i in own[name]:
+                i["id"] = f"rally_{name}_{i['id'].removeprefix('rally_')}"
+        for k, v in (b["templates"] if b else {}).items():
+            if k not in out["templates"]:
+                out["templates"][k] = v
+                meshes[k] = m[k]
+                out["render"]["prototypes"] += 1
+                out["render"]["triangles"] += len(m[k][2])
+    out["rally"] = _tally(Counter(out["rally"]) + Counter(o["kind"] for o in lists["full"][0]))
+    unique_ids(
+        [*out["instances"], *(i for v in own.values() for i in v)]
+    )  # a variant's name could make one id another's
+    return out, own, meshes
 
 
 def generate(stage, seed: int | None = None, course: bool = False) -> tuple[list[dict], list[str]]:
@@ -934,6 +1068,62 @@ def generate(stage, seed: int | None = None, course: bool = False) -> tuple[list
         track, where_of(stage, road, sec, _runs(stage, road, dtm, roads, sec.start), roads), cfg, course
     )
     return lonlat(stage, objs), notes
+
+
+def generate_drive(stage, name: str, kinds, course: bool = False) -> tuple[list[dict], list[str]]:
+    """What the rules place of these kinds (some of core.rally.DRIVE_KINDS) along the variant `name`, as it is driven
+    (course: the course marking too), as stage-file objects, and the notes: for the app, as generate. Its signs keep
+    clear of what every drive shares (the stage file's objects of the other kinds). StageError: no such variant;
+    PlacementError: its points do not fit on the road, as at the build."""
+    from ..core.rally import DRIVE_KINDS
+    from ..core.raster import load_terrain
+    from ..core.stage import StageError
+    from .stage_ir import _read_road, _section
+    from .variants import place_variant
+
+    v = next((v for v in stage.config.variants if v.name == name), None)
+    if v is None:
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    road = _read_road(stage)
+    sec = _section(stage, road, None, None)
+    d = place_variant(stage, road, sec, v)
+    cfg = stage.config.rally
+    dtm, roads = load_terrain(stage.area), side_roads_of(stage)
+    where = drive_where(where_of(stage, road, sec, _runs(stage, road, dtm, roads, sec.start), roads), d)
+    track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, dtm)
+    shared = [o for o in placed(stage, cfg.objects) if o["kind"] not in DRIVE_KINDS]
+    objs, notes = drive_place(track, where, cfg, kinds, shared_places(shared), course)
+    return lonlat(stage, objs), notes
+
+
+def copied_drive(stage, name: str, kinds) -> tuple[list[dict], list[str]]:
+    """The full stage's objects of these kinds (the chicane's: no rule places them) as the variant `name` gets them
+    when they are copied to it, as stage-file objects, and the notes: those beside the part of the road it is built
+    with; for a reversed one turned round, a chicane bale or board pointing left made one pointing right and the other
+    way round, so their arrows still point the way through. StageError, PlacementError: as generate_drive."""
+    from ..core.raster import load_terrain
+    from ..core.stage import StageError
+    from .stage_ir import _read_road, _section
+    from .variants import place_variant
+
+    v = next((v for v in stage.config.variants if v.name == name), None)
+    if v is None:
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    objs = [o for o in placed(stage, stage.config.rally.objects) if o["kind"] in kinds]
+    if not objs:
+        return [], ["the full stage has none to copy"]
+    road = _read_road(stage)
+    d = place_variant(stage, road, _section(stage, road, None, None), v)
+    track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, load_terrain(stage.area))
+    m, _, edge = track.locate(np.array([o["xy"] for o in objs], float))
+    keep = (m >= d.sec.s0) & (m <= d.sec.s1) & (edge < 200)
+    out = [o for o, k in zip(objs, keep) if k]
+    if v.reverse:
+        out = [o | {"kind": TURNED.get(o["kind"], o["kind"]), "heading": (o["heading"] + 180.0) % 360.0} for o in out]
+    left = len(objs) - len(out)
+    return lonlat(stage, out), [
+        f"{left} of the full stage's not copied: not beside this variant's road"
+    ] if left else []
 
 
 def _runs(stage, road, dtm, roads, start: float) -> list[dict]:

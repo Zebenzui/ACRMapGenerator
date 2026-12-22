@@ -74,8 +74,11 @@ internal static class StageBuild
         /// from the file again (it is not changed after Load)
         public JsonNode Json = null!;
         public JsonNode Objects => (_main ?? this).Json["objects"]!;
+        /// fork extension (Variants.cs): the objects this way to drive the stage has of its own (its stage.json's
+        /// drive_objects instances, their templates the main's objects.templates), seen only when it is driven; null: none
+        public JsonArray? DriveObjects => Json["drive_objects"]?["instances"] as JsonArray;
         /// fork extension (Variants.cs): the ways to drive the stage, the first this one; null without variants. A
-        /// variant's own Ir has its road, timing and pace notes, and the rest (objects, collision, materials) of the main.
+        /// variant's own Ir has its road, timing and pacenotes, and the rest (objects, collision, materials) of the main.
         public List<Variants.Drive>? Drives;
         Ir? _main;
         /// fork extension: an IR from another producer (stage-build --ir-producer 1, which build.ps1 passes for a spec with
@@ -224,6 +227,7 @@ internal static class StageBuild
         if (ir.Drives is not null)   // fork extension (Variants.cs): what is drawn, in the level the variants share, and the variants' own cells
         {
             shared = BuildShared(o, ir, pl, legacy, outRoot, objectShapes, packageRoot, park?.Pad);
+            Variants.AddColliders(outRoot, ir.Drives, registry, report);   // each drive's own solid objects that the visuals placed
             var own = new JsonObject();
             foreach (var d in ir.Drives.Skip(1))
             {
@@ -578,6 +582,10 @@ internal static class StageBuild
             }
             objs.Report["unregistered_remapped"] = objRemap;
             r["objects"] = objs.Report;
+            // fork extension (Variants.Colliders.cs): each drive's own solid objects' shapes, written once the visuals have placed them
+            if (ir.Drives is not null)
+                r["drive_objects"] = Variants.DriveShapes(ir.Drives, objectsCfg, inst => ObjectColliders.Build(ir.Objects, pl, objectsCfg, road, InPhysicsBounds, surfaces,
+                    ir.Centre.Select(pl.ToUe).ToList(), underLine: ir.FromProducer, declared: ir.RoadCodes, instances: inst), wall => !registry.Contains(ObjPrefix + wall));
             Console.WriteLine($"objects: {objs.Report["kept_total"]} shapes kept, {objs.Report["dropped_on_road_total"]} dropped on the road, skipped {objs.Report["skipped"]!.ToJsonString()}");
             foreach (var g in objs.Kept.Where(s => s.MeshPhysics is not null).GroupBy(s => s.Material))
             {
@@ -673,7 +681,7 @@ internal static class StageBuild
         return Vector3.Cross(V(b) - va, V(c) - va);
     }
 
-    static int ResolveImport(LegacyPackage pkg, string assetPath, out bool isNew)
+    internal static int ResolveImport(LegacyPackage pkg, string assetPath, out bool isNew)   // fork extension: internal (Variants.Colliders.cs)
     {
         var name = assetPath[(assetPath.LastIndexOf('/') + 1)..];
         int template = -1;
@@ -1136,7 +1144,7 @@ internal static class StageBuild
                                   report["options"]?["sky_section"]?.GetValue<string>() ?? "nz");
 
         var bpath = HostPaths.Resolve(root, HostPaths.Baked);
-        _ = new LegacyPackage(bpath);
+        var bpkg = new LegacyPackage(bpath);
         var data = File.ReadAllBytes(Path.ChangeExtension(bpath, ".uexp"));
         var (cols, _, simpleStart) = BakedEdit.ParseColliders(data);
         var (mapStart, meshMap, _) = BakedEdit.LocateMaps(data, simpleStart);
@@ -1148,13 +1156,22 @@ internal static class StageBuild
         C(dr2.Count > 0 && cols.Count == hostCount + dr2.Count, $"BakedData re-read: {cols.Count} mesh colliders = {hostCount} host + {groundCols.Count} DR2 ground + {objMesh} DR2 object, {simple.Entries} simple entries");
         C(tris >= ir.CollisionTriangles * 0.99, $"DR2 triangles {tris} of {ir.CollisionTriangles} in the IR ({100.0 * tris / ir.CollisionTriangles:0.##}%)");
         var road = Road(ir, pl);
-        if (report["baked"]?["simple_added"] is { } addedNode)
+        int sharedAdded = report["baked"]?["simple_added"]?.GetValue<int>() ?? 0;
+        int driveAdded = report["baked"]?["drive_objects"]?["simple_added"]?.GetValue<int>() ?? 0;   // fork extension: Variants.Colliders.cs
+        if (sharedAdded + driveAdded > 0)
         {
             var cfg = Toml.Load(report["options"]!["objects"]!.GetValue<string>());
             var surf = new SurfaceGrid(Path.Combine(ir.Dir, "collision.glb"), pl);
             var roadSurf = RoadSurfaces.For(cfg.Arr("road", "surfaces"), surf, ir.Centre.Select(pl.ToUe).ToList(), underLine: ir.FromProducer, declared: ir.RoadCodes);   // fork extension: underLine, declared
-            failures += CheckObjects(data, simpleStart, mapStart, simple, addedNode.GetValue<int>(), road,
-                                     (x, y) => surf.At(x / 100, y / 100) is { } s && roadSurf.Contains(s), new OnRoad(ir.Objects, pl), w);   // fork extension: OnRoad.cs
+            failures += CheckObjects(data, simpleStart, mapStart, simple, sharedAdded, driveAdded, road,
+                                     (x, y) => surf.At(x / 100, y / 100) is { } s && roadSurf.Contains(s),
+                                     new OnRoad(ir.Objects, pl, ir.Drives?.SelectMany(d => d.Ir.DriveObjects ?? [])), w);   // fork extension: OnRoad.cs, the drives' own
+        }
+        if (ir.Drives is not null)   // fork extension: Variants.Colliders.cs
+        {
+            int maps = mapStart;
+            BakedEdit.ReadMap(data, ref maps);
+            failures += Variants.CheckColliders(bpkg, BakedEdit.ReadMap(data, ref maps), simple.Entries, ir.Drives, report, w);
         }
         C(meshMap.Any(e => e.Strides.Any(s => s.Index == hostCount && s.Num == dr2.Count)), $"always-active stride {{{hostCount}, {dr2.Count}}} present");
         float hostTop = cols.Take(hostCount).Max(c => c.Max.Y);
@@ -1180,6 +1197,7 @@ internal static class StageBuild
         {
             failures += Variants.Check(root, ir.Drives, new Options().Usmap, report["options"]?["keep_pacenotes"]?.GetValue<bool>() == true, w);
             var vcfg = Visuals.Options.FromReport(report["options"]!).LoadConfig(report["options"]!["visuals"]!.GetValue<string>());
+            failures += Variants.CheckObjects(root, ir.Drives, report, pl, vcfg, InPhysicsBounds, w);
             foreach (var d in ir.Drives)
             {
                 var own = d.Full ? report : report["variant_cells"]![d.Name]!;
@@ -1356,18 +1374,20 @@ internal static class StageBuild
     }
 
     /// Re-parses the appended simple entries and checks them against what the build reported.
-    static int CheckObjects(byte[] d, int simpleStart, int mapStart, SimpleColliders.Info simple, int added, RoadCorridor road,
-                            Func<double, double, bool> onRoadSurface, OnRoad placed, TextWriter w)   // fork extension: placed
+    /// fork extension: drives, the entries of each drive's own solid objects after them (Variants.Colliders.cs), checked
+    /// alike; the stride of the DR2 objects' is the None key's.
+    static int CheckObjects(byte[] d, int simpleStart, int mapStart, SimpleColliders.Info simple, int added, int drives, RoadCorridor road,
+                            Func<double, double, bool> onRoadSurface, OnRoad placed, TextWriter w)   // fork extension: placed, drives
     {
         int failures = 0;
         void C(bool ok, string what) { w.WriteLine($"{Advisory.Verdict(ok, what, out var bad)} {what}"); if (bad) failures++; }
         int total = BitConverter.ToInt32(d, simpleStart);
-        int host = total - added;
-        C(simple.Entries == total, $"simple entries: {total} = {host} host + {added} DR2 objects");
+        int host = total - added - drives;
+        C(simple.Entries == total, $"simple entries: {total} = {host} host + {added} DR2 objects" + (drives > 0 ? $" + {drives} the drives' own" : ""));
         int p = simple.Owners[host - 1].End;
         int boxes = 0, capsules = 0, outOfWorld = 0, onRoad = 0, badRot = 0;
         double minR = double.MaxValue, maxR = 0;
-        for (int i = 0; i < added; i++)
+        for (int i = 0; i < added + drives; i++)
         {
             foreach (var s in Unv.ReadHeader(d, ref p))
             {
@@ -1418,13 +1438,13 @@ internal static class StageBuild
                 }
             }
         }
-        C(p == mapStart, $"added simple entries parse exactly to the stride maps ({added} entries: {boxes} boxes, {capsules} capsules, radius {minR:0.#}..{maxR:0.#} cm)");
+        C(p == mapStart, $"added simple entries parse exactly to the stride maps ({added + drives} entries: {boxes} boxes, {capsules} capsules, radius {minR:0.#}..{maxR:0.#} cm)");
         C(badRot == 0 && outOfWorld == 0, $"added simple entries: {badRot} with a non-rotation, {outOfWorld} outside the physics bounds");
         C(onRoad == 0, $"added simple entries: {onRoad} with their centre over the road surface at car height");
         var mapsAt = mapStart;
         var meshMap = BakedEdit.ReadMap(d, ref mapsAt);
         var simpleMap = BakedEdit.ReadMap(d, ref mapsAt);
-        C(simpleMap.Any(e => e.Strides.Any(s => s.Index == host && s.Num == added)), $"simple stride {{{host}, {added}}} present");
+        if (added > 0) C(simpleMap.Any(e => e.Strides.Any(s => s.Index == host && s.Num == added)), $"simple stride {{{host}, {added}}} present");
         return failures;
     }
 }

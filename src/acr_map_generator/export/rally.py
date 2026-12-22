@@ -754,3 +754,22 @@ def place(track: Track, where: Where, cfg, course: bool = False) -> tuple[list[d
     p.spectators(cfg.max_spectators)
     p.out_of_buildings()
     return p.out, p.notes
+
+
+def drive_place(track: Track, where: Where, cfg, kinds, taken=(), course: bool = False) -> tuple[list[dict], list[str]]:
+    """What place() puts of these kinds (some of core.rally.DRIVE_KINDS) along one drive of a stage with variants
+    (track, where: as it is driven; rally_objects.generate_drive), and the notes on what had no room. taken (E, N): where
+    the rally day's objects every drive shares stand (the tape's poles, the no-public signs, the barriers, ...): a sign
+    keeps SIGN_GAP from them, as from one placed before it, and a vehicle stays clear of them. course: the course
+    marking too, at the junctions closed and before the sharp bends as they come along this drive."""
+    p = _Placer(track, where, cfg)
+    near = [np.asarray(q, float)[:2] for q in taken]
+    p.signs += near
+    p.taken += [(q, 1.0) for q in near]
+    p.controls()
+    p.tents()
+    p.points()
+    if course:
+        p.side_roads()  # for the junctions it closes only: its tape, barriers and signs are every drive's
+        p.course()
+    return [o for o in p.out if o["kind"] in kinds], p.notes

@@ -422,6 +422,8 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                 };
             r["objects"] = objRep;
         }
+        else if (ir.Drives is { } drivesOff)   // fork extension: Visuals.DriveObjects.cs
+            DriveObjectsOff(drivesOff, objects is null ? "objects off in this build (no --objects)" : "objects off in this build ([objects] enabled = 0)");
         if (vistaBuilt is (var vista, var vr))   // fork extension: made above, before the objects
         {
             int vistaMat;

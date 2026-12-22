@@ -3,7 +3,8 @@
 The game lists a stage's variants together, on one level: the same ground, road and scenery, each with its own timing
 points, road splines, calls and menu images. So the Stage IR is built once, for the full stage, and each variant adds a
 file with only what driving it needs, <IR>/variants/<name>/stage.json: the same fields as stage.json, in the same frame, without
-the ground and the objects (docs/stage-ir.md, "Variants of one level").
+the ground and the objects but for its own rally day items as placed in 3 · Props, `drive_objects` (docs/stage-ir.md,
+"Variants of one level").
 
 A reversed variant is the road read from its other end (reversed_road): its left is the road's right, its distances count from
 the end. Everything after that is made as for any stage (export/stage_ir.py).
@@ -42,9 +43,17 @@ def reversed_road(road):
     )
 
 
+SWAP = {"left": "right", "right": "left"}
+
+
 def reversed_runs(runs: list[dict], length: float) -> list[dict]:
-    """Stretches (from_m, to_m along the road) as they come from its other end."""
-    return [{**r, "from_m": length - r["to_m"], "to_m": length - r["from_m"]} for r in reversed(runs)]
+    """Stretches (from_m, to_m along the road) as they come from its other end: one on a side (the roadside's) is on the
+    other side then."""
+    return [
+        {**r, "from_m": length - r["to_m"], "to_m": length - r["from_m"]}
+        | ({"side": SWAP[r["side"]]} if "side" in r else {})
+        for r in reversed(runs)
+    ]
 
 
 @dataclass
@@ -85,15 +94,26 @@ def place_variants(stage, road, main) -> list[Drive]:
 
 
 def write_variants(
-    stage, out: Path, ir: dict, full, runs: list[dict], drives: list[Drive], frame, codes: dict[str, str]
+    stage,
+    out: Path,
+    ir: dict,
+    full,
+    runs: list[dict],
+    drives: list[Drive],
+    frame,
+    codes: dict[str, str],
+    own: dict[str, list[dict]] | None = None,
 ) -> list[dict]:
     """Each variant's <out>/variants/<name>/stage.json; returns the main file's `variants` list. ir, full: the full stage's
     stage.json and its part of the road (_Section); runs: the stretches along the whole route; frame: its frame, every
-    variant's too; codes: mesh material -> surface code."""
-    return [_write(stage, out, ir, full, runs, d, frame, codes) for d in drives]
+    variant's too; codes: mesh material -> surface code; own: each drive's own rally day items
+    (rally_objects.drive_objects), none: no `drive_objects`."""
+    return [_write(stage, out, ir, full, runs, d, frame, codes, own or {}) for d in drives]
 
 
-def _write(stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, codes: dict[str, str]) -> dict:
+def _write(
+    stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, codes: dict[str, str], own: dict
+) -> dict:
     from . import stage_ir as base
     from .pacenotes import make_pacenotes, road_grip
     from .pacenotes import summary as pacenote_summary
@@ -150,12 +170,15 @@ def _write(stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, 
         "validation": {"start_line": base._start_check(road, sec, g)},
     }
     doc["difficulty"] = difficulty.of(doc)  # its own, as the full stage's: the menu's difficulty and road width
+    if own:  # its own rally day items, as placed along it; their templates are in the main file's objects
+        doc["drive_objects"] = {"instances": own.get(v.name, [])}
     folder = out / DIR / v.name
     folder.mkdir(parents=True)
     (folder / "stage.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     print(
         f"  variant {v.name} ({v.title}): {doc['length_m'] / 1000:.2f} km{' in reverse' if v.reverse else ''}, "
         f"{len(g.d)} gates; pacenotes: {pacenote_summary(pacenotes)}"
+        + (f"; its own rally day items: {len(doc['drive_objects']['instances'])}" if own else "")
     )
     return {
         "name": v.name,

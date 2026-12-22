@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from acr_map_generator.core import rally
-from acr_map_generator.core.rally import GROUPS, KINDS, RallyConfig
+from acr_map_generator.core.rally import GROUPS, KINDS, RallyConfig, RallyObject
 from acr_map_generator.core.stage import StageError
 from acr_map_generator.export import rally_objects as ro
 from acr_map_generator.export import rally_view
@@ -86,6 +86,24 @@ def test_every_kind_has_a_group_and_a_piece():
     several = {f"{k}_{m}_{c}" for k, v in rally.MODELS.items() for m, cs in v.items() for c in cs if cs}
     several |= {f"ambulance_{m}" for m in rally.MODELS["ambulance"]}
     assert set(KINDS) - {"tape", "spectator"} - set(rally.MODELS) | several == set(ro.PIECES)
+
+
+def test_each_drive_has_the_signs_points_vehicles_course_marking_and_chicanes_of_its_own():
+    assert rally.DRIVE_KINDS == (
+        *GROUPS["signs"], *GROUPS["points"], *GROUPS["vehicles"], *GROUPS["course"], *GROUPS["chicane"]
+    )  # fmt: skip
+    shared = set(KINDS) - set(rally.DRIVE_KINDS)  # what every drive has, once
+    assert shared == {
+        "tape",
+        "crowd_barrier",
+        "no_public",
+        "plastic_barrier",
+        "parked_car",
+        "crew_van",
+        "recovery_tractor",
+        "spectator",
+    }
+    assert not set(rally.GROUPED) & set(rally.DRIVE_KINDS)  # a group of spectators and its tape: shared
 
 
 def test_start_finish_and_stop_with_their_warnings():
@@ -628,7 +646,7 @@ def test_nothing_is_placed_until_asked_for(example_location, monkeypatch):
     assert stage.config.rally.enabled and stage.config.rally.objects is None
     v = rally_view.view(stage)
     assert (v["placed"], v["objects"]) == (False, [])
-    assert ro.placed(stage, stage.config.rally) == []
+    assert ro.placed(stage, stage.config.rally.objects) == []
 
 
 def test_the_rules_wait_for_the_trees_and_buildings(example_location, monkeypatch):
@@ -757,3 +775,133 @@ def test_the_wrapped_bale_stood_up_is_on_the_ground_over_its_place():
     assert got[:, 1].min() == pytest.approx(0.0, abs=0.02) and got[:, 1].max() == pytest.approx(y1, abs=0.02)
     assert abs(got[:, 0].mean()) < 0.02 and abs(got[:, 2].mean()) < 0.05
     assert got[:, 0].min() >= x0 - 0.02 and got[:, 2].max() <= z1 + 0.02 and got[:, 2].min() >= z0 - 0.02
+
+
+# --- each drive's own (a stage with variants, #512) ---
+
+
+def test_one_drive_gets_only_the_kinds_asked_for_clear_of_what_every_drive_shares():
+    from acr_map_generator.core.rally import DRIVE_KINDS
+    from acr_map_generator.export.rally import SIGN_GAP, drive_place
+
+    t = road()
+    w = Where(100.0, 4700.0, 4900.0, 0.0, 5000.0)
+    cfg = RallyConfig(max_spectators=0)
+    objs, _ = drive_place(t, w, cfg, DRIVE_KINDS)
+    kinds = {o["kind"] for o in objs}
+    assert {"start", "stop", "canopy_tent", "radio_point", "medical_point", "ambulance", "intervention_car"} <= kinds
+    assert kinds <= set(DRIVE_KINDS) and not kinds & set(GROUPS["course"])  # the course marking only when asked for
+    signs, _ = drive_place(t, w, cfg, GROUPS["signs"])
+    assert {o["kind"] for o in signs} == set(GROUPS["signs"])
+    # where the start, the ambulance and the intervention car would stand: taken by what every drive has
+    there = [o["xy"] for o in objs if o["kind"] in ("start", "ambulance", "intervention_car")]
+    again, _ = drive_place(t, w, cfg, DRIVE_KINDS, taken=there)
+    for o in again:
+        gap = np.min(np.hypot(*(np.asarray(there) - o["xy"]).T))
+        assert gap > (SIGN_GAP if o["kind"] in ("start", "radio_point") else 1.0), o["kind"]
+    assert {"start", "ambulance"} <= {o["kind"] for o in again}  # moved, not left out
+
+
+def test_one_drive_has_its_course_marking_at_the_junctions_it_passes():
+    from acr_map_generator.export.rally import drive_place
+
+    t = bent(90)
+    x, y = t.point(610.0, "left", 0.0)[0]
+    w = Where(50.0, 1300.0, None, 0.0, t.s[-1], [(np.array([[x, y], [x + 100, y]]), 2.5)])
+    got, _ = drive_place(t, w, RallyConfig(max_spectators=0), GROUPS["course"], course=True)
+    arrows = [(o["model"], o["color"]) for o in got if o["kind"] == "junction_arrow"]
+    assert arrows == [("right", "orange"), ("right", "yellow")]
+    assert {o["kind"] for o in got} <= set(GROUPS["course"])  # not the tape, barriers or signs closing the road
+
+
+def test_placing_a_variants_own_kinds_keeps_its_others(monkeypatch):
+    from acr_map_generator.core.stage import StageVariant
+
+    def o(kind, lon):
+        return {"kind": kind, "at": [lon, 41.0], "heading": 0.0}
+
+    asked = []
+
+    def rules(stage, name, kinds, course=False):
+        asked.append((name, set(kinds), course))
+        return [o(k, 1.5) for k in sorted(kinds)], [f"{name}: a note"]
+
+    monkeypatch.setattr(rally_view, "generate_drive", rules)
+    monkeypatch.setattr(rally_view, "generate", lambda *a, **k: pytest.fail("the full stage's rules ran"))
+    monkeypatch.setattr(rally_view, "unfound", lambda stage: False)
+    mine = [o("start", 1.1), o("corner_cut", 1.2), o("ambulance", 1.3)]
+    v = StageVariant(name="short", reverse=True, rally=mine)
+    stage = SimpleNamespace(config=SimpleNamespace(rally=RallyConfig(objects=[o("bale_left", 1.0)]), variants=[v]))
+    got, notes = rally_view.replaced(stage, GROUPS["course"], "short")
+    assert [x["kind"] for x in got] == ["start", "corner_cut", "ambulance", "distance_sign", "junction_arrow"]
+    assert asked[-1] == ("short", {"distance_sign", "junction_arrow"}, True) and notes == ["short: a note"]
+    got, _ = rally_view.replaced(stage, ["start"], "short")
+    assert [(x["kind"], x["at"][0]) for x in got] == [("corner_cut", 1.2), ("ambulance", 1.3), ("start", 1.5)]
+    v.rally = None  # none placed yet: what was asked for only (no rule places a service car: by hand only)
+    assert [x["kind"] for x in rally_view.replaced(stage, GROUPS["vehicles"], "short")[0]] == [
+        "ambulance", "intervention_car",
+    ]  # fmt: skip
+    # its chicane: no rule, the full stage's copied (copied_drive), its own of those kinds replaced, the rest kept
+    monkeypatch.setattr(rally_view, "copied_drive", lambda stage, name, kinds: ([o("bale_right", 1.9)], ["copied"]))
+    v.rally = [RallyObject(**o("start", 1.1)), RallyObject(**o("cone", 1.2))]
+    got, notes = rally_view.replaced(stage, GROUPS["chicane"], "short")
+    assert [x["kind"] for x in got] == ["start", "bale_right"] and notes == ["copied"]
+    with pytest.raises(ValueError, match="full stage chosen"):
+        rally_view.replaced(stage, ["start", "spectator"], "short")
+    with pytest.raises(StageError, match="no variant 'long'"):
+        rally_view.replaced(stage, ["start"], "long")
+
+
+def test_the_rules_place_a_variants_own_along_it_as_it_is_driven(example_location, monkeypatch):
+    """export.rally_objects.generate_drive on the example stage driven from its end: the start where the full stage
+    finishes, the signs facing who comes that way, clear of the shared objects."""
+    from test_variants import _with_centreline
+
+    from acr_map_generator.core import raster
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.core.rally import DRIVE_KINDS
+
+    folder = example_location()
+    toml = folder / "t.toml"
+    toml.write_text(
+        toml.read_text(encoding="utf-8") + '\n[[variants]]\nname = "reverse"\nreverse = true\n', encoding="utf-8"
+    )
+    _with_centreline(folder, monkeypatch)
+    path = folder / "centreline.geojson"
+    from acr_map_generator.core import manifest
+
+    monkeypatch.setattr(manifest, "layer_path", lambda area, kind: path if kind == "centreline" else None)
+    monkeypatch.setattr(raster, "load_terrain", lambda area: SimpleNamespace(sample=lambda e, n: np.zeros(np.shape(e))))
+    stage = stage_mod.load_stage("x_t")
+    full, _ = ro.generate(stage)
+    back, _ = ro.generate_drive(stage, "reverse", DRIVE_KINDS)
+    assert {o["kind"] for o in back} <= set(DRIVE_KINDS) and {"zone_end", "finish", "ambulance"} <= {
+        o["kind"] for o in back
+    }
+
+    def first(objs, kind):
+        return np.array(next(o["at"] for o in objs if o["kind"] == kind))
+
+    k = np.array([111320 * np.cos(np.radians(first(full, "start")[1])), 111320.0])
+    # it starts where the full stage ends (where the full stage has no room for its finish sign: nor this its start)
+    assert np.hypot(*((first(back, "zone_end") - first(full, "finish_warning")) * k)) < 150
+    assert np.hypot(*((first(back, "finish") - first(full, "start")) * k)) < 40
+    assert np.hypot(*((first(back, "finish_warning") - first(full, "zone_end")) * k)) < 150
+    with pytest.raises(StageError, match="no variant"):
+        ro.generate_drive(stage, "long", DRIVE_KINDS)
+    # the chicane, which no rule places: the full stage's copied to it, turned round and left for right
+    at = [float(x) for x in first(full, "start")]
+    far = [at[0] + 0.05, at[1] + 0.05]  # not beside the road
+    chicane = [
+        RallyObject(kind="bale_left", at=at, heading=10.0),
+        RallyObject(kind="chevron_right", at=at, heading=350.0),
+        RallyObject(kind="cone", at=at, heading=0.0),
+        RallyObject(kind="hay_bale", at=far, heading=0.0),
+        RallyObject(kind="start", at=at, heading=0.0),  # not asked for
+    ]
+    stage.config.rally = RallyConfig(objects=chicane)
+    got, notes = ro.copied_drive(stage, "reverse", GROUPS["chicane"])
+    assert [(o["kind"], o["heading"]) for o in got] == [("bale_right", 190.0), ("chevron_left", 170.0), ("cone", 180.0)]
+    assert notes == ["1 of the full stage's not copied: not beside this variant's road"]
+    stage.config.rally = RallyConfig(objects=[])
+    assert ro.copied_drive(stage, "reverse", GROUPS["chicane"]) == ([], ["the full stage has none to copy"])

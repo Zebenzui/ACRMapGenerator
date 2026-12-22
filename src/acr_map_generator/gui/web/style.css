@@ -203,6 +203,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* tape measure */
 .map-tools a.active { background: #ffd400; color: #111; }
 .map-tools a.disabled { color: #bbb; cursor: default; }
+.map-tools a.rally-shared { color: #bbb; } /* every drive's: placed with the full stage chosen (Props, Rally day of) */
+.roadside-row.shared { opacity: 0.6; }
 /* a Roadside tool's picture, beside it on the mouse over */
 .map-tools a .tool-card { display: none; position: absolute; left: calc(100% + 10px); top: -6px; width: 210px; z-index: 1000;
   background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;

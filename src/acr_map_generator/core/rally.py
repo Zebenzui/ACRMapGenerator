@@ -64,6 +64,12 @@ GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "public": ("spectator",),
 }
+# with variants ([[variants]]), the groups each drive has of its own: the full stage's in `objects`, a variant's in its
+# [[variants]] rally, placed in 3 · Props with that drive chosen and seen only when it is driven. The other groups
+# (the tape, the barriers, the parked vehicles, the spectators) stand once, in `objects`, for every drive. No rule
+# places a chicane: a variant's are the full stage's copied to it (3 · Props, Copy), turned round for a reversed one
+DRIVE_GROUPS = ("signs", "points", "vehicles", "course", "chicane")
+DRIVE_KINDS: tuple[str, ...] = tuple(k for g in DRIVE_GROUPS for k in GROUPS[g])
 BY_HAND = ("chicane", "crowd_barriers", "parked")  # groups with no rule
 HAND_KINDS = (
     "jump_measure",
@@ -187,7 +193,10 @@ def read(text: str) -> RallyConfig:
         raise StageError(f"[rally]: {e}") from None
 
 
-def _line(o: dict) -> str:
+def line(o: dict) -> str:
+    """One object as the stage file writes it, an inline table on a line of its own in an array ([rally] objects,
+    [[variants]] rally)."""
+
     def p(q) -> str:
         return f"[{q[0]:.7f}, {q[1]:.7f}]"
 
@@ -208,7 +217,7 @@ def block(cfg: RallyConfig) -> str:
     if cfg.objects is not None:
         out += "# where they go: placed by the rules, then edited on the map; the build uses them as they are\n"
         objs = [o.model_dump() for o in cfg.objects]
-        out += "objects = [\n" + "".join(map(_line, objs)) + "]\n" if objs else "objects = []\n"
+        out += "objects = [\n" + "".join(map(line, objs)) + "]\n" if objs else "objects = []\n"
     return out + "\n"
 
 

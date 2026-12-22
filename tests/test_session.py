@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from pyproj import Transformer
 
+from acr_map_generator.core.stage import StageError
 from acr_map_generator.core.surfaces import osm_paved
 from acr_map_generator.process import route_import
 from acr_map_generator.session import Session
@@ -917,6 +918,30 @@ def test_the_rally_day_edited_from_the_app(tmp_path, monkeypatch):
     assert _saved(res)["rally"] == {"max_spectators": 40, "objects": [bale]}
     s.set_rally("SS1 Test", {"objects": None, "max_spectators": None})
     assert "rally" not in _saved(res)
+    # a variant's own: in its [[variants]] entry, the shared ones seen beside them
+    sign = {"kind": "no_public", "at": bale["at"], "heading": 90.0}
+    s.set_rally("SS1 Test", {"objects": [sign]})
+    s.set_variants("SS1 Test", [{"reverse": True}])
+    v = json.loads(json.dumps(s.rally_view("SS1 Test", "reverse")))  # as the app has it
+    assert v["drives"] == [{"name": "reverse", "title": "Reverse", "reverse": True}] and v["drive"] == "reverse"
+    assert (v["placed"], v["objects"], v["shared"]) == (False, [], [sign])
+    assert s.rally_view("SS1 Test")["shared"] == [] and s.rally_view("SS1 Test")["objects"][0]["kind"] == "no_public"
+    start = {"kind": "start", "at": sign["at"], "heading": 180.0}
+    v = s.set_rally("SS1 Test", {"objects": [start | {"layer": None}]}, "reverse")
+    assert v["placed"] and json.loads(json.dumps(v["objects"])) == [start]
+    saved = _saved(res)
+    assert saved["variants"][0]["rally"] == [start] and saved["rally"]["objects"] == [sign]
+    with pytest.raises(StageError, match="settings are the full stage's"):
+        s.set_rally("SS1 Test", {"objects": [], "max_spectators": 10}, "reverse")
+    with pytest.raises(StageError, match="stand once for every drive"):
+        s.set_rally("SS1 Test", {"objects": [sign]}, "reverse")
+    with pytest.raises(ValueError, match="full stage chosen"):
+        s.place_rally("SS1 Test", ["spectator"], None, "reverse")
+    with pytest.raises(StageError, match="no variant 'long'"):
+        s.rally_view("SS1 Test", "long")
+    assert s.set_rally("SS1 Test", {"objects": None}, "reverse")["placed"] is False
+    s.set_variants("SS1 Test", [])
+    s.set_rally("SS1 Test", {"objects": None})
     tree = {"at": [round(lon, 7), round(lat, 7)], "kind": "conifer", "height": 12.0}
     assert s.set_planting("SS1 Test", [tree])["trees"] == [tree | {"at": tuple(tree["at"])}]
     s.write("SS1 Test")

@@ -1283,37 +1283,50 @@ class Session:
         return self.roadside_view(key)
 
     # --- the rally day (GUI Props step): [rally], placed by the rules, then edited on the map ---
-    def rally_view(self, key: str) -> dict:
-        """The stage's rally day (export.rally_view.view): signs, tape, vehicles, chicanes, spectators."""
+    def rally_view(self, key: str, drive: str | None = None) -> dict:
+        """The stage's rally day (export.rally_view.view): signs, tape, vehicles, chicanes, spectators; drive: a
+        variant's, its own items to edit and those every drive shares to be seen."""
         from .export.rally_view import view
 
-        return view(self._roadside_stage(key))
+        return view(self._roadside_stage(key), drive or None)
 
-    def set_rally(self, key: str, change: dict) -> dict:
+    def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """Set some of the stage's [rally] keys (core.rally.SETTINGS, and objects: the whole list as edited on the map,
-        None: nothing placed) into its Terrain draft; the view after."""
+        None: nothing placed) into its Terrain draft; the view after. drive: a variant's own items (objects only: the
+        settings are the stage's), into its [[variants]] rally."""
         from .core.rally import set_text
+        from .core.variants import set_rally
         from .export.rally_view import clean
 
         st = self._roadside_stage(key)
         if "objects" in change:
             change = {**change, "objects": clean(change["objects"])}
-        self._edit_stage_file(st.name, lambda text: set_text(text, change))
-        return self.rally_view(key)
+        if drive:
+            if set(change) != {"objects"}:
+                raise StageError("a variant has its own rally day items only: the settings are the full stage's")
+            self._edit_stage_file(st.name, lambda text: set_rally(text, drive, change["objects"]))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, change))
+        return self.rally_view(key, drive)
 
-    def place_rally(self, key: str, kinds: list[str], change: dict | None = None) -> dict:
+    def place_rally(self, key: str, kinds: list[str], change: dict | None = None, drive: str | None = None) -> dict:
         """Place these kinds by the rules now (after setting some keys: the spectators' number, the seed), the others
-        as they are on the map; into the Terrain draft. The view after, with the rules' notes."""
+        as they are on the map; into the Terrain draft. The view after, with the rules' notes. drive: in a variant's
+        own items, along it as it is driven (kinds of core.rally.DRIVE_KINDS only)."""
         from .core.rally import set_text
+        from .core.variants import set_rally
         from .export.rally_view import replaced
 
         st = self._roadside_stage(key)
         if change:
             self._edit_stage_file(st.name, lambda text: set_text(text, change))
             st = self._roadside_stage(key)
-        objects, notes = replaced(st, kinds)
-        self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
-        return self.rally_view(key) | {"notes": notes}
+        objects, notes = replaced(st, kinds, drive or None)
+        if drive:
+            self._edit_stage_file(st.name, lambda text: set_rally(text, drive, objects))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
+        return self.rally_view(key, drive) | {"notes": notes}
 
     # --- other ways to drive the stage (GUI Route step): [[variants]] ---
     def variants(self, key: str) -> dict:
