@@ -44,10 +44,13 @@ SIGNS = PROPS + "Signs/"
 CARS = "/Game/Props/NonDrivableVehicles/"
 CROWD = "/Game/Data/Crowd/CrowdMeshes/"
 PREFIX = "acrmg_rally_"
-# what each drive of a stage with variants has of its own, where the rules put it for that drive (#512): the control
-# signs and the radio points' signs, loose (the car knocks them over). The canopy tent, the medical points by the
+# what each drive of a stage with variants has of its own, where the rules put it for that drive (#512), in two groups:
+# the control signs and the radio points' signs, loose (the car knocks them over). A drive has a group only when the
+# full stage has some of it (none of it left there: none on any drive). The canopy tent, the medical points by the
 # ambulance, the vehicles, the tape and the rest stand once, for every drive
-DRIVE_KINDS = (*(k for k in GROUPS["signs"] if k != "canopy_tent"), "radio_warning", "radio_point")
+CONTROL_KINDS = tuple(k for k in GROUPS["signs"] if k != "canopy_tent")
+RADIO_KINDS = ("radio_warning", "radio_point")
+DRIVE_KINDS = (*CONTROL_KINDS, *RADIO_KINDS)
 # a tape's texture where it is drawn as a band (write_tape), by its color; None: red and white
 TAPE_TEXTURE = {
     None: "render/rally_tape.dds", "red": "render/rally_tape_red.dds", "green": "render/rally_tape_green.dds",
@@ -914,6 +917,7 @@ def stage_objects(
         inside = int(in_buildings(_buildings(stage), [o["xy"] for o in objs if o["kind"] == "spectator"]).sum())
         if inside:
             notes.append(f"{inside} spectators stand in a building: By rules (3 · Props, Spectators) places them again")
+    rally = objs  # the rally day's, without the roadside's tape, barbed wire and netting
     objs = [*objs, *tape_lines(stage, road.cl, (road.hl, road.hr), road.s, sec.s0, sec.s1)]
     winter = CATEGORY.get(stage.config.route.surface) == "Snow"  # the spectators' clothes
     livery = livery_of(stage.config.location.country)
@@ -927,10 +931,26 @@ def stage_objects(
     own: dict[str, list[dict]] = {}
     if drives and cfg.enabled and obj is not None:
         where = where_of(stage, road, sec, list(runs), roads)
-        obj, own, more, said = drive_objects(obj, drives, ground if dtm is None else dtm, where, cfg, origin, stand)
+        obj, own, more, said = drive_objects(
+            obj, drives, ground if dtm is None else dtm, where, cfg, origin, stand, shared_places(rally)
+        )
         meshes |= more
         notes += said
     return obj, meshes, notes, own
+
+
+def shared_places(objs: list[dict]) -> np.ndarray:
+    """Where the rally day's objects (rally.place's, or the stage file's) that every drive shares stand (n, 2), E, N:
+    each one's place, a tape's poles and the joints of a crowd barrier's pieces; not the drives' own (DRIVE_KINDS)."""
+    out = [np.empty((0, 2))]
+    for o in objs:
+        if o["kind"] == "tape":
+            out.append(_poles(np.asarray(o["line"], float)[:, :2]))
+        elif o["kind"] == "crowd_barrier":
+            out.append(_joints(np.asarray(o["line"], float)[:, :2]).reshape(-1, 2))
+        elif o["kind"] not in (*DRIVE_KINDS, BARBED_WIRE, SAFETY_NET) and "xy" in o:
+            out.append(np.asarray(o["xy"], float)[None, :2])
+    return np.vstack(out)
 
 
 def drive_where(where: Where, drive) -> Where:
@@ -947,15 +967,19 @@ def drive_where(where: Where, drive) -> Where:
 
 
 def drive_objects(
-    block: dict, drives, ground, where: Where, cfg: RallyConfig, origin, stand=None
+    block: dict, drives, ground, where: Where, cfg: RallyConfig, origin, stand=None, taken=()
 ) -> tuple[dict, dict[str, list[dict]], dict, list[str]]:
     """Each drive's own objects (DRIVE_KINDS) of a stage with variants: (the IR `objects` block without the full
     stage's, {drive: its instances}, the preview meshes of the templates added to the block, notes). "full" has the full
     stage's as they are (placed by the rules or by hand), each variant those the rules place along it. block: the full
-    stage's (build); where: what its rules go by; ground: the land for them; stand: as build's. With none of those kinds
-    in the block (none placed), or no drives: the block as it is and no drive's. A variant's ids are
-    rally_<its name>_<kind>_<i>; its templates are the block's, a missing one added."""
-    mine = {PREFIX + k for k in DRIVE_KINDS}
+    stage's (build); where: what its rules go by; ground: the land for them; stand: as build's; taken (E, N): where the
+    objects every drive shares stand (shared_places), which a variant's signs keep clear of. A variant has a group of
+    those kinds (CONTROL_KINDS, RADIO_KINDS) only when the full stage has one of it: with no radio signs left there, no
+    drive has any. With none of those kinds in the block (none placed), or no drives: the block as it is and no
+    drive's. A variant's ids are rally_<its name>_<kind>_<i>; its templates are the block's, a missing one added."""
+    has = {i["template"].removeprefix(PREFIX) for i in block["instances"]}
+    kinds = tuple(k for group in (CONTROL_KINDS, RADIO_KINDS) if has & set(group) for k in group)
+    mine = {PREFIX + k for k in kinds}
     full = [i for i in block["instances"] if i["template"] in mine]
     if not drives or not full:
         return block, {}, {}, []
@@ -965,7 +989,7 @@ def drive_objects(
     for d in drives:
         name = d.variant.name
         track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, ground)
-        objs, said = drive_signs(track, drive_where(where, d), cfg, DRIVE_KINDS)
+        objs, said = drive_signs(track, drive_where(where, d), cfg, kinds, taken)
         notes += [f"{name}: {n}" for n in said]
         b, m = build(objs, track, origin, stand=stand)
         own[name] = [] if b is None else b["instances"]

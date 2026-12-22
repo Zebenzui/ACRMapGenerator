@@ -756,13 +756,26 @@ def place(track: Track, where: Where, cfg, course: bool = False) -> tuple[list[d
     return p.out, p.notes
 
 
-def drive_signs(track: Track, where: Where, cfg, kinds) -> tuple[list[dict], list[str]]:
+def drive_signs(track: Track, where: Where, cfg, kinds, taken=()) -> tuple[list[dict], list[str]]:
     """The objects of these kinds only that place() puts along one drive of a stage with variants (rally_objects.py
-    drive_objects), and the notes on those that had no room: the control signs, the canopy tent and the points are placed
-    as place() places them, so the ones kept stand where it would put them."""
+    drive_objects), and the notes on those that had no room. taken (E, N): where the rally day's objects every drive
+    shares stand (the junction arrows, the tape's poles, the no-public signs, the tent, the vehicles, ...): a sign keeps
+    SIGN_GAP from them, as from one placed before it. The canopy tent and this drive's medical points (with their
+    ambulances) are placed too, then left out: its radio signs are spaced from those as the rules space them on this
+    drive, while the tent, the medical points and the vehicles its drivers see stay where the full stage has them (until
+    a later step gives each drive its own)."""
     p = _Placer(track, where, cfg)
+    p.signs += [np.asarray(q, float)[:2] for q in taken]
     p.controls()
     p.tents()
     p.points()
-    notes = [n for n in p.notes if not any(w in n for w in ("tent", "ambulance", "medical"))]
+
+    def kept(n: str) -> bool:  # none on what is placed for the spacing only
+        if n.startswith("no room for the ") and " sign at " in n:
+            return n.removeprefix("no room for the ").split(" sign at ")[0].replace(" ", "_") in kinds
+        if any(w in n for w in ("tent", "ambulance", "medical")):
+            return False
+        return "stop" in kinds or "STOP" not in n
+
+    notes = [n for n in p.notes if kept(n)]
     return [o for o in p.out if o["kind"] in kinds], notes

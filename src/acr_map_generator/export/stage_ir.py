@@ -637,6 +637,12 @@ def _objects(
     return objects, own
 
 
+def drive_block(own: dict[str, list[dict]]) -> dict:
+    """The main stage.json's `drive_objects` from each drive's own signs (_objects): the full stage's, as each variant's
+    file has its own; none without variants (no key, the file as it was)."""
+    return {"drive_objects": {"instances": own.get("full", [])}} if own else {}
+
+
 def road_line(s: np.ndarray, st: np.ndarray, width: np.ndarray, s0: float, s1: float) -> list[list[float]]:
     """The road's centre line from s0 to s1 every ROAD_LINE_STEP m, [x, y, z, width] (m, the IR's frame): a smooth curve through
     the built one's vertices (st, at s). The builder lays the road's picture along it: along the gates, 10 m apart, a
@@ -867,8 +873,7 @@ def export_stage_ir(
             for m in meshes
         ],
         "objects": objects,  # roadside ([roadside]: guardrails, walls) and scenery ([scenery]: trees, buildings), or None
-        # extension, with variants only: the full stage's own signs, as each variant's file has its own (#512)
-        **({"drive_objects": {"instances": own["full"]}} if own else {}),
+        **drive_block(own),  # extension, with variants only: the full stage's own signs (#512)
         "render": render,
         "ground_bake": ground_bake,  # render/ground_bake/manifest.json summary (aerial imagery), or None
         # extension: render/land_cover/manifest.json summary; no key without a map (the rest of the file as it was)
