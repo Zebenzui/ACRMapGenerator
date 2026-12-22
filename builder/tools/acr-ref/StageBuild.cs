@@ -74,8 +74,11 @@ internal static class StageBuild
         /// from the file again (it is not changed after Load)
         public JsonNode Json = null!;
         public JsonNode Objects => (_main ?? this).Json["objects"]!;
+        /// fork extension (Variants.cs): the objects this way to drive the stage has of its own (its stage.json's
+        /// drive_objects instances, their templates the main's objects.templates), seen only when it is driven; null: none
+        public JsonArray? DriveObjects => Json["drive_objects"]?["instances"] as JsonArray;
         /// fork extension (Variants.cs): the ways to drive the stage, the first this one; null without variants. A
-        /// variant's own Ir has its road, timing and pace notes, and the rest (objects, collision, materials) of the main.
+        /// variant's own Ir has its road, timing and pacenotes, and the rest (objects, collision, materials) of the main.
         public List<Variants.Drive>? Drives;
         Ir? _main;
         /// fork extension: an IR from another producer (stage-build --ir-producer 1, which build.ps1 passes for a spec with
@@ -1179,6 +1182,7 @@ internal static class StageBuild
         if (ir.Drives is not null)   // fork extension: Variants.cs
         {
             failures += Variants.Check(root, ir.Drives, new Options().Usmap, report["options"]?["keep_pacenotes"]?.GetValue<bool>() == true, w);
+            failures += Variants.CheckObjects(root, ir.Drives, report, pl, w);
             var vcfg = Visuals.Options.FromReport(report["options"]!).LoadConfig(report["options"]!["visuals"]!.GetValue<string>());
             foreach (var d in ir.Drives)
             {

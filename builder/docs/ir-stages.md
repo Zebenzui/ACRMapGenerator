@@ -245,9 +245,15 @@ in one level under one track:
   sectors, triggers, respawn walls and gantries, is one of Hafren's cells under that cell's name, in its GameplayActors layer
   alone: first Hafren's four that are not spatially loaded, then cells of Hafren's grid, taken off it as the marshals' are
   (`tools/acr-ref/Variants.cs`). stage-build's report has each one's cell and layer (`variant_layout`). With `ReplayCameras`, its replay cameras are there too,
-  from its own `variants/<name>/replay/cameras.json` (without the file: placed by the ground alone, along its road). Its pace notes are a table of its own, `DT_Pacenote_<name>`.
+  from its own `variants/<name>/replay/cameras.json` (without the file: placed by the ground alone, along its road). Its pacenotes are a table of its own, `DT_Pacenote_<name>`.
 - **What is seen** is shared, in a level that is always loaded (`StageVisuals`, held by the actor `AcrMgStage`): the road, the ground and the
   objects. Without variants it all stays in the gameplay cell, as before.
+- **Its own objects** (`drive_objects` in each drive's `stage.json`, the full stage's in the main one: ACRMapGenerator's rally control
+  and radio signs, facing that drive's drivers at its start and finish) go into its gameplay cell beside its gantries, so they are
+  seen only when it is driven. They are the game's loose props the car knocks over, with the ground under them, placed as the shared
+  objects are (`docs/stage-ir.md`, `objects.templates.*.knock_over`); one that cannot be is left out, never drawn in the shared level,
+  and the cell's `drive_objects.not_placed` in the report says why. The cell's `drive_objects` has how many were listed and placed.
+  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none.
 - **Hafren's other cells** go to one of Hafren's own layers (reverse RallyProps), which no row loads.
 - **The menu** has a route map, an elevation profile, sectors and surfaces per variant.
 
