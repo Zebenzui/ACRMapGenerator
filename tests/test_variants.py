@@ -154,7 +154,6 @@ def test_the_files_written(tmp_path):
             "".join(_variant(f'name = "v{i}"\nreverse = true') for i in range(MAX_VARIANTS + 1)),
             f"at most {MAX_VARIANTS}",
         ),
-        (_variant(f'name = "x"\nreverse = true\nsplits = [{_at(1000)}]'), "no splits, or two or more"),
     ],
 )
 def test_stage_files_that_are_refused(text, says):
@@ -327,6 +326,32 @@ def test_the_apps_view_places_them_as_the_build_does():
     )
     (seen,) = view(st.config.variants, coords, marks, st.area.crs)["variants"]
     assert seen["pacenotes"] == [{"at": [2.5, 48.5], "severity": "4"}]  # as set_text takes them back (Undo of Remove)
+
+
+def test_one_split_is_kept_while_they_are_added_and_left_out_by_the_build(capsys):
+    # the app adds a variant's splits one at a time; one alone is built as none, as the full stage's one placemark
+    st = _stage(_variant(f'name = "x"\nreverse = true\nsplits = [{_at(1000)}]'))
+    assert len(st.config.variants[0].splits) == 1
+    sec = _placed(f'name = "x"\nreverse = true\nsplits = [{_at(1000)}]').sec
+    assert sec.plan.splits == []
+    assert sec.splits == pytest.approx([sec.start + (sec.finish - sec.start) * k / 3 for k in (1, 2)])
+    assert "one split: left out" in capsys.readouterr().out
+
+
+def test_a_new_one_the_other_way_takes_the_full_stages_splits_turned_round():
+    # as the game's own reversed stages: the same splits, numbered in the order they are driven
+    from acr_map_generator.core.variants import view
+
+    st = _stage("")
+    coords = [[_pt(m)["lon"], _pt(m)["lat"]] for m in range(0, 3001, 100)]
+    timing = (("start", 200), ("split", 1000), ("split", 2000), ("finish", 2700), ("stop", 2800))
+    marks = [{"timing": n, **_pt(m)} for n, m in timing] + [{"timing": None, "surface": "Tarmac", **_pt(1500)}]
+    got = view(st.config.variants, coords, marks, st.area.crs)["full_turned_splits"]
+    want = [_pt(m) for m in (2000, 1000)]
+    assert [p["lon"] for p in got] == pytest.approx([p["lon"] for p in want], abs=1e-5)
+    assert [p["lat"] for p in got] == pytest.approx([p["lat"] for p in want], abs=1e-5)
+    no_splits = [x for x in marks if x["timing"] != "split"]
+    assert view(st.config.variants, coords, no_splits, st.area.crs)["full_turned_splits"] == []
 
 
 def test_they_wait_in_the_draft_until_save():

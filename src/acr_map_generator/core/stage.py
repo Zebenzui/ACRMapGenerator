@@ -638,7 +638,9 @@ class StageVariant(_Strict):
     label: str = ""  # its name in the menu; none: the stage's with `name`, e.g. "Maurines (Reverse)"
     reverse: bool = False  # driven from the route's end to its beginning
     start: Point | None = None
-    splits: list[Point] = []  # in the order they are driven; none (1/3 and 2/3), or two or more
+    # in the order they are driven; none (1/3 and 2/3), or two or more. One is kept (the app adds them one by one) and
+    # left out by the build, as the full stage's one split placemark
+    splits: list[Point] = []
     finish: Point | None = None
     stop: Point | None = None
     pacenotes: list[PacenoteEdit] = []  # its calls changed by hand (a forward one has the full stage's too)
@@ -646,8 +648,6 @@ class StageVariant(_Strict):
     # the chicanes),
     # as [rally] objects has the full stage's; None: none placed yet, []: all of them taken away (3 · Props)
     rally: list[RallyObject] | None = Field(default=None, max_length=MAX_OBJECTS)
-
-    _two_splits = field_validator("splits")(_two_splits)
 
     @field_validator("rally")
     @classmethod

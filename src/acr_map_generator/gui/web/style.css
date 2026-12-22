@@ -86,6 +86,13 @@ aside { overflow-x: hidden; }
 .variants .todo button { padding: 2px 6px; font-size: 12px; }
 .variants .muted { font-size: 12px; }
 .variants .error { color: var(--error); }
+/* under the row open: its start, finish, stop and splits (#529); those a variant takes from the full stage faded */
+.variants ul.vpoints { display: block; margin: 0 0 4px 18px; padding: 0; list-style: none; }
+.variants ul.vpoints .node { font-weight: normal; }
+.variants ul.vpoints .inherited { opacity: 0.5; }
+.variants ul.vpoints .muted { padding: 2px 6px 4px 4px; }
+/* the full stage's alone are under Full stage while the variants' list is there (Route) */
+.tree li[data-label]:has(> ul.variants) > ul:not(.variants) > li.timing-only { display: none; }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 #written { margin-top: 6px; word-break: break-all; }
 #map-wrap { flex: 1; position: relative; min-width: 0; }

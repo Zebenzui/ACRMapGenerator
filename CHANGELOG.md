@@ -37,6 +37,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A variant's start, finish and splits are its own in 1 · Route** (#529): with a variant open, the map showed the full
+  stage's splits (3, 2, 1 on a reversed one; those inside a shorter one as if its own), while the build splits one with
+  none of its own at 1/3 and 2/3; and a split added on the road went to the full stage. Now each row of the variants'
+  list has its start, finish, stop and splits under it (those it takes from the full stage faded), the map shows only the
+  open one's with the rest of the road faded, and a start, finish, stop or split clicked on the road (E) is that
+  variant's; right-click removes a split of its own. + Opposite direction takes the full stage's splits turned round, as
+  the game's own reversed stages do; + Shorter starts with none and says how to add them. A variant may have one split
+  while they are added (the build leaves one alone out, as the full stage's), and the elevation profile under the map
+  shows the open variant's road, the way it is driven, with its start, splits and finish.
 - **Read them and Extract wait for what they need** (8 · Install, What the builder needs; #484): Read them is greyed
   until acr-mappings and the .NET SDK are there, and Extract until retoc, the .NET SDK, PowerShell 7 and the mappings
   are; the button's tip names the row to do first. Extract pressed before the mappings stopped with an error about a

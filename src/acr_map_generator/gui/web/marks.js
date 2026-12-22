@@ -5,10 +5,15 @@ function drawStageMarks() {
   const o = state.stage;
   if (!o) return;
   const p = state.preview;
+  // a variant open (Route): its start, finish and splits are drawn instead of the full stage's; a surface change stays
+  const mine = typeof variants !== "undefined" && variants.shown();
+  const shown = (m) => !mine || !m.timing || m.surface;
+  const look = (m) => (mine && m.timing ? { ...m, timing: null } : m);
   if (state.edit) {
     const nums = splitNumbers(o.marks);
     o.marks.forEach((m, i) => {
-      const mk = mapBadge(m, nums[i], {
+      if (!shown(m)) return;
+      const mk = mapBadge(look(m), nums[i], {
         draggable: true,
         title: `${markTitle(m)}<br><span class="muted">${t("route.marks.editTip")}</span>`,
       });
@@ -37,14 +42,14 @@ function drawStageMarks() {
   }
   if (p) {
     const nums = splitNumbers(p.marks);
-    p.marks.forEach((m, i) => mapBadge(m, nums[i], { title: markTitle(m, m.km) }).addTo(layers.marks));
+    p.marks.forEach((m, i) => shown(m) && mapBadge(look(m), nums[i], { title: markTitle(m, m.km) }).addTo(layers.marks));
     for (const c of p.surfaces.source === "OSM" ? p.surfaces.changes : []) {
       const m = { surface: c.surface, lat: c.lat, lon: c.lon };
       mapBadge(m, null, { osm: true, title: `${c.surface} · ${km(c.km)}<br>${c.note}` }).addTo(layers.marks);
     }
   } else {
     const nums = splitNumbers(o.marks);
-    o.marks.forEach((m, i) => mapBadge(m, nums[i]).addTo(layers.marks));
+    o.marks.forEach((m, i) => shown(m) && mapBadge(look(m), nums[i]).addTo(layers.marks));
   }
 }
 
