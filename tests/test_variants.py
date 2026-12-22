@@ -502,3 +502,85 @@ def test_the_same_part_the_other_way():
     assert b["error"] is None and a["has_turned"] and b["has_turned"]
     (v,) = _view((True, {}))
     assert v["has_turned"]  # the stage itself
+
+
+# --- each drive's own signs (#512) ---
+
+
+class _Level:
+    """The ground level with the road beside it (_road: climbing 1 % to the north)."""
+
+    def sample(self, e, n):
+        return 100 + (np.asarray(n, float) - CL[0, 1]) * 0.01
+
+
+def _drive_signs(text: str):
+    """The full stage's rally day by the rules, and each drive's own signs taken out of it (rally_objects.drive_objects)."""
+    from acr_map_generator.core.rally import RallyConfig
+    from acr_map_generator.export import rally_objects as ro
+    from acr_map_generator.export.rally import Track, Where, place
+
+    road, main, cfg = _road(), _main(), RallyConfig(enabled=True)
+    track = Track(road.cl, (road.hl, road.hr), road.cf, _Level())
+    where = Where(main.start, main.finish, main.plan.stop, main.s0, main.s1)
+    objs, _ = place(track, where, cfg)
+    origin = (float(CL[0, 0]), float(CL[0, 1]))
+    block, _ = ro.build(objs, track, origin)
+    drives = variants.place_variants(_stage(text), road, main) if text else []
+    return block, ro.drive_objects(json.loads(json.dumps(block)), drives, _Level(), where, cfg, origin), drives
+
+
+def _yaw(inst: dict) -> float:
+    x, y, z, w = inst["transform"]["rotation"]
+    return float(np.degrees(2 * np.arctan2(y, w))) % 360
+
+
+def test_a_stage_without_variants_keeps_its_objects_as_they_were():
+    block, (out, own, meshes, notes), _ = _drive_signs("")
+    assert out == block and own == {} and meshes == {} and notes == []
+
+
+def test_each_drive_has_its_own_signs_at_its_start_and_finish():
+    from acr_map_generator.export import rally_objects as ro
+
+    text = _variant('name = "reverse"\nreverse = true') + _variant(
+        f'name = "short_one"\nstart = {_at(1000)}\nfinish = {_at(2000)}'
+    )
+    block, (out, own, _, _), drives = _drive_signs(text)
+    mine = {ro.PREFIX + k for k in ro.DRIVE_KINDS}
+    assert set(own) == {"full", "reverse", "short_one"}
+    # the full stage's as they were, out of the objects every drive shares
+    assert own["full"] == [i for i in block["instances"] if i["template"] in mine]
+    assert not any(i["template"] in mine for i in out["instances"])
+    assert out["instances_total"] == len(out["instances"])
+    shared = {i["template"].removeprefix(ro.PREFIX) for i in out["instances"]}
+    assert {"canopy_tent", "medical_point", "intervention_car"} <= shared and any("ambulance" in k for k in shared)
+    every = [i["id"] for i in out["instances"]] + [i["id"] for v in own.values() for i in v]
+    assert len(every) == len(set(every))
+    assert {i["template"] for v in own.values() for i in v} <= set(out["templates"])
+    assert all(i["id"].startswith("rally_reverse_") for i in own["reverse"])
+
+    def at(name: str, kind: str) -> list[dict]:
+        return [i for i in own[name] if i["template"] == ro.PREFIX + kind]
+
+    length = float(S[-1])
+    for d in drives:
+        name, sec = d.variant.name, d.sec
+        assert {i["template"].removeprefix(ro.PREFIX) for i in own[name]} >= {"start", "finish", "stop", "radio_point"}
+        for kind, m in (("start", sec.start), ("finish", sec.finish)):
+            on_road = length - m if d.variant.reverse else m  # z = south of the origin, where the road starts
+            assert at(name, kind) and all(abs(-i["transform"]["position"][2] - on_road) < 12 for i in at(name, kind))
+    # facing its drivers: the other way round from the full stage's on the reverse, as them on the short one
+    for name, turned in (("reverse", 180.0), ("short_one", 0.0)):
+        for a in at(name, "start"):
+            assert abs((_yaw(a) - _yaw(at("full", "start")[0]) - turned + 180) % 360 - 180) < 5
+    # a radio point on the right as it is driven: east of the road going north, west of it coming back
+    assert all(i["transform"]["position"][0] > 0 for i in at("full", "radio_point"))
+    assert all(i["transform"]["position"][0] < 0 for i in at("reverse", "radio_point"))
+
+
+def test_the_roadside_comes_from_the_other_end_on_its_other_side():
+    runs = [{"kind": "guardrail", "side": "left", "from_m": 100.0, "to_m": 300.0}]
+    assert variants.reversed_runs(runs, 3000.0) == [
+        {"kind": "guardrail", "side": "right", "from_m": 2700.0, "to_m": 2900.0}
+    ]

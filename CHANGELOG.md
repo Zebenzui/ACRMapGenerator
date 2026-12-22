@@ -15,7 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   finish to its start; Add its reverse, under a shorter one, adds that same part driven
   the other way, its start and finish already set. Each point stays on the road and goes only as far as the stage can be built, shown in
   green while it is dragged. Up to 10 besides the full stage, in one level: the ground
-  and the scenery are built and stored once. The rally day's signs, tape and spectators stay where the full stage has them; the
+  and the scenery are built and stored once. Each one has its own control and radio signs, placed by the same rules at its own
+  start, finish and STOP and facing its drivers, seen only when it is driven (the full stage keeps its own, as placed); the
+  canopy tent, the medical points, the vehicles, the tape and the spectators stay where the full stage has them; the
   marshals stand at the start and finish of the one chosen, and the replay's cameras follow the one driven (5 · Cameras shows
   the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes ("Calls of"); a
   shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new

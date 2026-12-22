@@ -754,3 +754,15 @@ def place(track: Track, where: Where, cfg, course: bool = False) -> tuple[list[d
     p.spectators(cfg.max_spectators)
     p.out_of_buildings()
     return p.out, p.notes
+
+
+def drive_signs(track: Track, where: Where, cfg, kinds) -> tuple[list[dict], list[str]]:
+    """The objects of these kinds only that place() puts along one drive of a stage with variants (rally_objects.py
+    drive_objects), and the notes on those that had no room: the control signs, the canopy tent and the points are placed
+    as place() places them, so the ones kept stand where it would put them."""
+    p = _Placer(track, where, cfg)
+    p.controls()
+    p.tents()
+    p.points()
+    notes = [n for n in p.notes if not any(w in n for w in ("tent", "ambulance", "medical"))]
+    return [o for o in p.out if o["kind"] in kinds], notes
