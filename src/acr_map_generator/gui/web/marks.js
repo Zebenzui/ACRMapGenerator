@@ -5,10 +5,21 @@ function drawStageMarks() {
   const o = state.stage;
   if (!o) return;
   const p = state.preview;
+  // a variant open (Route): its start, finish and splits are drawn instead of the full stage's; a surface change stays
+  const mine = typeof variants !== "undefined" && variants.shown();
+  const shown = (m) => !mine || !m.timing || m.surface;
+  const look = (m) => (mine && m.timing ? { ...m, timing: null } : m);
   if (state.edit) {
     const nums = splitNumbers(o.marks);
     o.marks.forEach((m, i) => {
-      const mk = mapBadge(m, nums[i], {
+      if (!shown(m)) return;
+      // a surface change that is the full stage's start, finish or split too: not changed with a variant open, where
+      // its timing is hidden (it would move or remove the full stage's)
+      if (mine && m.timing) {
+        mapBadge(look(m), nums[i], { title: `${markTitle(look(m))}<br><span class="muted">${t("route.variants.fullOnly")}</span>` }).addTo(layers.marks);
+        return;
+      }
+      const mk = mapBadge(look(m), nums[i], {
         draggable: true,
         title: `${markTitle(m)}<br><span class="muted">${t("route.marks.editTip")}</span>`,
       });
@@ -24,7 +35,10 @@ function drawStageMarks() {
         const current = m.timing && !m.surface ? m.timing : !m.timing && m.surface ? m.surface : null;
         // a surface change keeps its look while the new surface takes it
         const withLook = (word) => (m.look && !m.timing && looksOf(word).includes(m.look) ? `${word} ${m.look}` : word);
-        markMenu(mk.getLatLng(), t("route.marks.changeTo", { name: m.name }), (word) => editMarks((ms) => (ms[i].name = markName(withLook(word)))), {
+        // with a variant open a start, finish, stop or split picked here is the variant's (#529), the surface stays
+        const pick = (word) =>
+          mine && TIMING_WORDS.some(([w]) => w === word) ? variants.setPoint(word, mk.getLatLng()) : editMarks((ms) => (ms[i].name = markName(withLook(word))));
+        markMenu(mk.getLatLng(), t("route.marks.changeTo", { name: m.name }), pick, {
           current,
           look: !m.timing && m.surface ? { surface: m.surface, value: m.look, pick: (name) => editMarks((ms) => (ms[i].name = markName(name))) } : null,
           onDelete: () => editMarks((ms) => ms.splice(i, 1)),
@@ -37,14 +51,14 @@ function drawStageMarks() {
   }
   if (p) {
     const nums = splitNumbers(p.marks);
-    p.marks.forEach((m, i) => mapBadge(m, nums[i], { title: markTitle(m, m.km) }).addTo(layers.marks));
+    p.marks.forEach((m, i) => shown(m) && mapBadge(look(m), nums[i], { title: markTitle(m, m.km) }).addTo(layers.marks));
     for (const c of p.surfaces.source === "OSM" ? p.surfaces.changes : []) {
       const m = { surface: c.surface, lat: c.lat, lon: c.lon };
       mapBadge(m, null, { osm: true, title: `${c.surface} · ${km(c.km)}<br>${c.note}` }).addTo(layers.marks);
     }
   } else {
     const nums = splitNumbers(o.marks);
-    o.marks.forEach((m, i) => mapBadge(m, nums[i]).addTo(layers.marks));
+    o.marks.forEach((m, i) => shown(m) && mapBadge(look(m), nums[i]).addTo(layers.marks));
   }
 }
 

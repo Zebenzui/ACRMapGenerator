@@ -217,8 +217,9 @@ function markMenu(at, title, pick, { current = null, look = null, onDelete = nul
 map.on("click", (e) => {
   if (!state.edit || measure.on || drawing.on) return;
   const at = snapToRoute(e.latlng, 30);
+  // with a variant open, its start, finish, stop or a split (#529); a surface is the stage's, every variant's
   markMenu(at, at === e.latlng ? t("route.menu.addHere") : t("route.menu.addOnRoute"), (word) =>
-    editMarks((ms) => ms.push({ name: markName(word), lat: at.lat, lon: at.lng }))
+    variants.shown() && TIMING_WORDS.some(([w]) => w === word) ? variants.setPoint(word, at) : editMarks((ms) => ms.push({ name: markName(word), lat: at.lat, lon: at.lng }))
   );
 });
 

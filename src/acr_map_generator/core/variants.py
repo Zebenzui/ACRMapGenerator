@@ -215,7 +215,9 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     `given` names those it does), its calls changed by hand in the stage file (`pacenotes`, for set_text to bring a removed
     one back with them), length, line, what keeps it from being built (`error`), how far each point may be dragged
     (`limits`: [from, to], as parts of the line), and the same part of the road driven the other way (`turned`: its start,
-    splits and finish, as set_text takes them; `has_turned`: the stage or another variant is that).
+    splits and finish, as set_text takes them; `has_turned`: the stage or another variant is that). `full_turned_splits`:
+    the full stage's splits for a new variant in the other direction, in the order it is driven (+ Opposite direction),
+    as the game's own reversed stages have them.
     Each with its own rally day items too (`rally`, None: none placed), for set_text to bring a removed one back with
     them. Only a first look: the build places them on the road it measures."""
     from pyproj import Transformer
@@ -238,6 +240,9 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     start = main.get("start", min(RUN_UP, length / 2))
     plan = TimingPlan(start, [], main.get("finish", default_finish(length, start)), main.get("stop"))
     built = kept_road(length, plan.start, plan.finish, "start" in main, plan.stop)
+    full_splits = sorted(on_line(m["lon"], m["lat"])[0] for m in marks if m["timing"] == "split")
+    full_at = {"start": plan.start, **{f"split {i + 1}": m for i, m in enumerate(full_splits)}, "finish": plan.finish}
+    _, back_splits, _ = turned(full_at, length, built)
 
     out = []
     driven = [(False, plan.start, plan.finish)]  # each: reversed, and its start and finish along the route
@@ -281,4 +286,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
         back.append((not v.reverse, t0, t1))
     for v, (way_back, a, b) in zip(out, back):
         v["has_turned"] = any(r == way_back and abs(x - a) < SAME_M and abs(y - b) < SAME_M for r, x, y in driven)
-    return {"full_m": round(plan.finish - plan.start, 1), "variants": out}
+    turned_splits = (
+        [{"lon": lon, "lat": lat} for lon, lat in lonlat([length - m for m in back_splits])] if back_splits else []
+    )
+    return {"full_m": round(plan.finish - plan.start, 1), "variants": out, "full_turned_splits": turned_splits}

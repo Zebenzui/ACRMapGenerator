@@ -76,6 +76,9 @@ def place_variant(stage, road, main, variant) -> Drive:
     main_plan = TimingPlan(main.start, [], main.finish, main.plan.stop)
     at = place(stage, variant, mine.cl[:, :2], mine.s, main_plan, (main.s0, main.s1))
     splits = [m for n, m in at.items() if n.startswith("split")]
+    if len(splits) == 1:  # the app adds them one at a time: one alone is left out, as the full stage's
+        print(f"  {variant.name}: one split: left out, two at 1/3 and 2/3 (a stage of two sectors is not built yet)")
+        splits = []
     start, finish, stop = at["start"], at["finish"], at.get("stop")
 
     _, note = place_start(mine.s, mine.cl, mine.hw, start, given=True)

@@ -572,9 +572,10 @@ function nearest(pts, latlng) {
   }
   return best;
 }
-function pointText(line, i) {
+// at: m to show (a variant's, along the way it is driven), the line's own by default
+function pointText(line, i, at = line.m[i]) {
   return (
-    t("build.map.point", { at: km(line.m[i] / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
+    t("build.map.point", { at: km(at / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
     (lineNow(build.view) ? ` ${t("build.map.lastBuild")}` : "")
   );
 }
@@ -601,15 +602,26 @@ function drawProfile(v, layer = build.layer) {
   const pad = { l: 44, r: 12, t: 10, b: 20 };
   const L_ = v.line;
   const len = L_.m[L_.m.length - 1];
-  const zmin = Math.min(...L_.z),
-    zmax = Math.max(...L_.z);
+  // a variant open in Route: only its road, the way it is driven, with its timing (#529)
+  const part = state.stepNo === STEP.route && typeof variants !== "undefined" ? variants.profilePart(L_) : null;
+  const a = part ? part.a : 0,
+    b = part ? part.b : len,
+    span = Math.max(1, b - a);
+  const along = (m) => (part && part.back ? b - m : m - a); // m along the line -> m along the way driven
+  const at = (driven) => (part && part.back ? b - driven : a + driven);
+  const idx = [];
+  for (let i = 0; i < L_.m.length; i++) if (L_.m[i] >= a && L_.m[i] <= b) idx.push(i);
+  if (part && part.back) idx.reverse();
+  const zs = idx.map((i) => L_.z[i]);
+  const zmin = Math.min(...zs),
+    zmax = Math.max(...zs);
   const zr = Math.max(10, zmax - zmin);
-  const x = (m) => pad.l + ((W - pad.l - pad.r) * m) / len;
+  const x = (m) => pad.l + ((W - pad.l - pad.r) * along(m)) / span;
   const y = (z) => H - pad.b - ((H - pad.t - pad.b) * (z - zmin)) / zr;
-  const step = Math.max(1, Math.floor(L_.m.length / (W - pad.l - pad.r)));
+  const step = Math.max(1, Math.floor(idx.length / (W - pad.l - pad.r)));
   let d = "";
-  for (let i = 0; i < L_.m.length; i += step) d += `${d ? "L" : "M"}${x(L_.m[i]).toFixed(1)},${y(L_.z[i]).toFixed(1)}`;
-  const area = `${d}L${x(len).toFixed(1)},${H - pad.b}L${pad.l},${H - pad.b}Z`;
+  for (let k = 0; k < idx.length; k += step) d += `${d ? "L" : "M"}${x(L_.m[idx[k]]).toFixed(1)},${y(L_.z[idx[k]]).toFixed(1)}`;
+  const area = `${d}L${(W - pad.r).toFixed(1)},${H - pad.b}L${pad.l},${H - pad.b}Z`;
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", W);
@@ -624,22 +636,26 @@ function drawProfile(v, layer = build.layer) {
   add("path", { d: area, class: "p-area" });
   add("path", { d, class: "p-line" });
   for (const z of [zmin, zmax]) add("text", { x: pad.l - 6, y: y(z) + 4, class: "p-axis", "text-anchor": "end" }, `${z.toFixed(0)} m`);
-  for (let k = 0; k <= len / 1000; k++) add("text", { x: x(k * 1000), y: H - 5, class: "p-axis", "text-anchor": "middle" }, `${k} km`);
+  for (let k = 0; k <= span / 1000; k++) add("text", { x: x(at(k * 1000)), y: H - 5, class: "p-axis", "text-anchor": "middle" }, `${k} km`);
   const tm = v.timing || {},
     s = v.start || {};
   const mark = (m, cls, label) => {
     add("line", { x1: x(m), x2: x(m), y1: pad.t, y2: H - pad.b, class: `p-mark ${cls}` });
     add("text", { x: x(m) + 3, y: pad.t + 9, class: `p-label ${cls}` }, label);
   };
-  if (s.at) {
-    const c = s.moved_m > 0 ? s.at_check || s.check : s.check;
-    mark(s.at.m, c && c.straight && c.level && c.wide ? "start" : "start bad", "S");
+  if (part) part.marks.forEach(([m, cls, label]) => mark(m, cls, label));
+  else {
+    if (s.at) {
+      const c = s.moved_m > 0 ? s.at_check || s.check : s.check;
+      mark(s.at.m, c && c.straight && c.level && c.wide ? "start" : "start bad", "S");
+    }
+    (tm.splits || []).forEach((p, k) => mark(p.m, "split", String(k + 1)));
+    if (tm.finish) mark(tm.finish.m, "finish", "F");
   }
-  (tm.splits || []).forEach((p, k) => mark(p.m, "split", String(k + 1)));
-  if (tm.finish) mark(tm.finish.m, "finish", "F");
   const cur = add("line", { x1: 0, x2: 0, y1: pad.t, y2: H - pad.b, class: "p-cursor", visibility: "hidden" });
   const tip = add("text", { x: 0, y: pad.t + 22, class: "p-tip", visibility: "hidden" }, "");
   build.profileAt = (i) => {
+    if (i != null && part && (L_.m[i] < a || L_.m[i] > b)) i = null; // off the variant's road: not on its profile
     if (i == null) {
       cur.setAttribute("visibility", "hidden");
       tip.setAttribute("visibility", "hidden");
@@ -649,21 +665,23 @@ function drawProfile(v, layer = build.layer) {
     cur.setAttribute("x1", px);
     cur.setAttribute("x2", px);
     cur.setAttribute("visibility", "visible");
-    tip.textContent = pointText(L_, i);
+    tip.textContent = part ? pointText(L_, i, along(L_.m[i])) : pointText(L_, i);
     tip.setAttribute("x", Math.min(px + 6, W - 330));
     tip.setAttribute("visibility", "visible");
   };
-  svg.onmousemove = (e) => {
+  const driven = (e) => {
     const r = svg.getBoundingClientRect();
-    const m = ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * len;
+    return Math.min(span, Math.max(0, ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * span));
+  };
+  svg.onmousemove = (e) => {
+    const m = at(driven(e));
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i < 0) i = L_.m.length - 1;
     profileCursor(i);
   };
   svg.onmouseleave = () => profileCursor(null);
   svg.onclick = (e) => {
-    const r = svg.getBoundingClientRect();
-    const m = ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * len;
+    const m = at(driven(e));
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i >= 0) map.panTo([L_.lat[i], L_.lon[i]]);
   };

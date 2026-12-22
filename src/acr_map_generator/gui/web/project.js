@@ -153,7 +153,8 @@ function stageNode(o) {
       el("span", { className: "info", textContent: what !== m.name ? what : "" })
     );
     node.onclick = () => map.setView([m.lat, m.lon], Math.max(map.getZoom(), 16));
-    kids.append(el("li", {}, node));
+    // a start, finish, stop or split alone is the full stage's: in Route it is under Full stage, in its variants (#529)
+    kids.append(el("li", { className: m.timing && !m.surface ? "timing-only" : "" }, node));
   });
   for (const n of o.unknown) {
     kids.append(
