@@ -95,12 +95,16 @@ internal static class Variants
             foreach (var (id, g) in GatesReport?["by_reference"]?["gates"] as JsonObject ?? [])
                 Console.WriteLine($"  {id}: {g?["placed"]}");
             // its own objects: the actors the car knocks over, and the ground tiles under them laid while the visuals were built
+            // none taken: the visuals were not built, so neither were its objects (Visuals.DriveObjectsOff for objects off)
+            if (ObjectsReport is null && Ir.DriveObjects is { } listed)
+                ObjectsReport = new JsonObject { ["listed"] = listed.Count, ["placed"] = 0, ["not_placed"] = new JsonObject(), ["off"] = "no visuals in this build" };
             if (ObjectsReport is not null)
             {
                 var rep = ObjectsReport.DeepClone().AsObject();
                 if (Objects?.WriteKnockOver(cell, ReplayCameras.Mappings(usmap), null) is { } knocked) rep["knock_over"] = knocked;
                 report["drive_objects"] = rep;
-                Console.WriteLine($"  its own objects: {rep["placed"]} of {rep["listed"]} placed" + (rep["not_placed"] is JsonObject { Count: > 0 } np ? $", {np.Count} not: {string.Join("; ", np.Take(3).Select(kv => $"{kv.Key} {kv.Value}"))}" : ""));
+                if (rep["off"] is { } off) Console.WriteLine($"  its own objects: {rep["listed"]}, not built: {off}");
+                else Console.WriteLine($"  its own objects: {rep["placed"]} of {rep["listed"]} placed" + (rep["not_placed"] is JsonObject { Count: > 0 } np ? $", {np.Count} not: {string.Join("; ", np.Take(3).Select(kv => $"{kv.Key} {kv.Value}"))}" : ""));
             }
             if (Full) return;
             Rename(cell, TablePackage, $"/Game/Levels/{World}/{TableName}");
@@ -429,8 +433,16 @@ internal static class Variants
             var knocked = own["knock_over"]?["list"] as JsonArray ?? [];
             var mine = GameMeshInstances.Holding(cell, Ids(d));
             var strange = GameMeshInstances.Holding(cell, all.Except(Ids(d)));
-            C(listed == Ids(d).Length && knocked.Count == placed && mine.Count == placed && strange.Count == 0,
-              $"variants: {d.Name}'s cell holds {mine.Count} of its {listed} own objects ({placed} placed), none of another drive's{(strange.Count > 0 ? ": " + string.Join(", ", strange.Take(5)) : "")}");
+            string others = strange.Count > 0 ? ": " + string.Join(", ", strange.Take(5)) : "";
+            if (own["off"] is { } off)   // built without objects: none expected, none of another drive's either
+            {
+                w.WriteLine($"NOTE variant {d.Name}: its {listed} own objects not built: {off}");
+                C(mine.Count == 0 && strange.Count == 0, $"variants: {d.Name}'s cell holds none of the drives' own objects (built without objects){(mine.Count > 0 ? ": " + string.Join(", ", mine.Take(5)) : others)}");
+                continue;
+            }
+            C(listed == Ids(d).Length && knocked.Count == placed && mine.Count == placed && strange.Count == 0 && (placed > 0 || listed == 0),
+              $"variants: {d.Name}'s cell holds {mine.Count} of its {Ids(d).Length} own objects ({placed} of {listed} placed by the build), none of another drive's{others}" +
+              (placed == 0 && listed > 0 ? $"; none placed: {string.Join("; ", (own["not_placed"] as JsonObject ?? []).Select(kv => kv.Value?.ToString()).Distinct().Take(3))}" : ""));
             fail += GameMeshInstances.CheckKnockOver(cell, d.Ir, pl, own["knock_over"], () => Program.Open(new Options()), w,
                                                      d.Ir.DriveObjects, ServiceParkObjects.FromJson(own["service_park_pad"]), $"{d.Name}'s own ");
             foreach (var (id, why) in own["not_placed"] as JsonObject ?? []) w.WriteLine($"NOTE variant {d.Name}: {id} not placed: {why}");

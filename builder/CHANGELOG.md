@@ -109,7 +109,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reported, never drawn in the shared level. The shared objects' refusals hold for them: a mirroring
   `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at
   LOD0) is left out. The cell's `drive_objects` in the report has how many were listed and placed; `stage-check` reads
-  them back and checks that no cell holds another drive's and `StageVisuals` none. Stages without variants, and IRs without `drive_objects`, build as before.
+  them back, checks that no cell holds another drive's and `StageVisuals` none, and fails a drive that has some and
+  none placed (some left out: a note each). Built without objects, the report says so and `stage-check` notes it.
+  Stages without variants, and IRs without `drive_objects`, build as before.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,

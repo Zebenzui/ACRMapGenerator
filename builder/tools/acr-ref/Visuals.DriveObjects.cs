@@ -59,4 +59,12 @@ internal static partial class Visuals
         }
     }
 
+    /// A build without objects (no --objects, [objects] enabled = 0): each drive's own are not built either, and its
+    /// report says so (off), which stage-check notes instead of failing (Variants.CheckObjects).
+    internal static void DriveObjectsOff(List<Variants.Drive> drives, string why)
+    {
+        foreach (var d in drives)
+            if (d.Ir.DriveObjects is { } listed)
+                d.ObjectsReport = new JsonObject { ["listed"] = listed.Count, ["placed"] = 0, ["not_placed"] = new JsonObject(), ["off"] = why };
+    }
 }

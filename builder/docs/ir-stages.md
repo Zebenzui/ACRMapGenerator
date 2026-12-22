@@ -256,7 +256,9 @@ in one level under one track:
   `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at LOD0, which
   the game draws) or is over `max_game_mesh_triangles` is left out. Where a shared one would then be copied into the shared mesh or
   drawn as its collider shapes, a drive's is not drawn at all. The cell's `drive_objects` has how many were listed and placed.
-  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none.
+  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none; a drive
+  that lists some and has none placed fails, one with some left out has a note for each. Built without objects (no `--objects`, or
+  `[objects] enabled = 0`), the cell's `drive_objects.off` says so and `stage-check` notes it instead of failing.
 - **Hafren's other cells** go to one of Hafren's own layers (reverse RallyProps), which no row loads.
 - **The menu** has a route map, an elevation profile, sectors and surfaces per variant.
 
