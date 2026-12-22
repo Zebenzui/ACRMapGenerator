@@ -729,7 +729,7 @@ def test_the_export_writes_each_drives_signs_into_its_own_file(tmp_path, monkeyp
     road, main = _road(), _main()
     track = Track(road.cl, (road.hl, road.hr), road.cf, _Level())
     objs, _ = place(track, Where(main.start, main.finish, main.plan.stop, main.s0, main.s1), RallyConfig(enabled=True))
-    monkeypatch.setattr(ro, "placed", lambda stage, cfg: objs)
+    monkeypatch.setattr(ro, "placed", lambda stage, objects: objs)
     origin = (float(CL[0, 0]), float(CL[0, 1]))
     pos = np.array([[x, 100.0, z] for z in (60.0, -3100.0) for x in (-50.0, 50.0)])  # the collision mesh: flat
     mesh = (pos, {"terrain": np.array([[0, 1, 2], [1, 3, 2]])})

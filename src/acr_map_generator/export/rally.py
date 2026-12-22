@@ -756,26 +756,20 @@ def place(track: Track, where: Where, cfg, course: bool = False) -> tuple[list[d
     return p.out, p.notes
 
 
-def drive_signs(track: Track, where: Where, cfg, kinds, taken=()) -> tuple[list[dict], list[str]]:
-    """The objects of these kinds only that place() puts along one drive of a stage with variants (rally_objects.py
-    drive_objects), and the notes on those that had no room. taken (E, N): where the rally day's objects every drive
-    shares stand (the junction arrows, the tape's poles, the no-public signs, the tent, the vehicles, ...): a sign keeps
-    SIGN_GAP from them, as from one placed before it. The canopy tent and this drive's medical points (with their
-    ambulances) are placed too, then left out: its radio signs are spaced from those as the rules space them on this
-    drive, while the tent, the medical points and the vehicles its drivers see stay where the full stage has them (until
-    a later step gives each drive its own)."""
+def drive_place(track: Track, where: Where, cfg, kinds, taken=(), course: bool = False) -> tuple[list[dict], list[str]]:
+    """What place() puts of these kinds (some of core.rally.DRIVE_KINDS) along one drive of a stage with variants
+    (track, where: as it is driven; rally_objects.generate_drive), and the notes on what had no room. taken (E, N): where
+    the rally day's objects every drive shares stand (the tape's poles, the no-public signs, the barriers, ...): a sign
+    keeps SIGN_GAP from them, as from one placed before it, and a vehicle stays clear of them. course: the course
+    marking too, at the junctions closed and before the sharp bends as they come along this drive."""
     p = _Placer(track, where, cfg)
-    p.signs += [np.asarray(q, float)[:2] for q in taken]
+    near = [np.asarray(q, float)[:2] for q in taken]
+    p.signs += near
+    p.taken += [(q, 1.0) for q in near]
     p.controls()
     p.tents()
     p.points()
-
-    def kept(n: str) -> bool:  # none on what is placed for the spacing only
-        if n.startswith("no room for the ") and " sign at " in n:
-            return n.removeprefix("no room for the ").split(" sign at ")[0].replace(" ", "_") in kinds
-        if any(w in n for w in ("tent", "ambulance", "medical")):
-            return False
-        return "stop" in kinds or "STOP" not in n
-
-    notes = [n for n in p.notes if kept(n)]
-    return [o for o in p.out if o["kind"] in kinds], notes
+    if course:
+        p.side_roads()  # for the junctions it closes only: its tape, barriers and signs are every drive's
+        p.course()
+    return [o for o in p.out if o["kind"] in kinds], p.notes

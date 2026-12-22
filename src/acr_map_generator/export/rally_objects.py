@@ -26,7 +26,7 @@ import numpy as np
 
 from ..core.rally import GROUPS, LINES, MODELS, RallyConfig, livery_of
 from .ir_objects import box, collider, game_mesh, quad_mesh, quat, template, unique_ids, yaw_quat
-from .rally import TENT_LEG, TENT_SCALE, SideRoads, Track, Where, drive_signs, in_buildings, place
+from .rally import TENT_LEG, TENT_SCALE, SideRoads, Track, Where, drive_place, in_buildings, place
 from .roadside import (
     BARBED_GAP,
     BARBED_WIRE,
@@ -844,11 +844,12 @@ def where_of(stage, road, sec, runs, side_roads) -> Where:
     )  # fmt: skip
 
 
-def placed(stage, cfg: RallyConfig) -> list[dict]:
-    """The stage file's objects in the working CRS."""
+def placed(stage, objects) -> list[dict]:
+    """Objects of the stage file (core.rally.RallyObject: [rally] objects, a variant's rally; None: none) in the working
+    CRS."""
     from pyproj import Transformer
 
-    objs = cfg.objects or []
+    objs = objects or []
     if not objs:
         return []
     t = Transformer.from_crs("EPSG:4326", stage.area.crs, always_xy=True)
@@ -905,7 +906,7 @@ def stage_objects(
     cfg = stage.config.rally
     track = Track(road.cl, (road.hl, road.hr), road.cf, ground)
     roads, notes = side_roads_of(stage), []
-    objs = placed(stage, cfg) if cfg.enabled else []
+    objs = placed(stage, cfg.objects) if cfg.enabled else []
     xy = np.array([o["line"][0] if o["kind"] in LINES else o["xy"] for o in objs], float).reshape(-1, 2)
     if len(objs):  # beside the part of the road that is built only
         m, _, edge = track.locate(xy)
@@ -989,7 +990,7 @@ def drive_objects(
     for d in drives:
         name = d.variant.name
         track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, ground)
-        objs, said = drive_signs(track, drive_where(where, d), cfg, kinds, taken)
+        objs, said = drive_place(track, drive_where(where, d), cfg, kinds, taken)
         notes += [f"{name}: {n}" for n in said]
         b, m = build(objs, track, origin, stand=stand)
         own[name] = [] if b is None else b["instances"]
@@ -1022,6 +1023,32 @@ def generate(stage, seed: int | None = None, course: bool = False) -> tuple[list
     objs, notes = place(
         track, where_of(stage, road, sec, _runs(stage, road, dtm, roads, sec.start), roads), cfg, course
     )
+    return lonlat(stage, objs), notes
+
+
+def generate_drive(stage, name: str, kinds, course: bool = False) -> tuple[list[dict], list[str]]:
+    """What the rules place of these kinds (some of core.rally.DRIVE_KINDS) along the variant `name`, as it is driven
+    (course: the course marking too), as stage-file objects, and the notes: for the app, as generate. Its signs keep
+    clear of what every drive shares (the stage file's objects of the other kinds). StageError: no such variant;
+    PlacementError: its points do not fit on the road, as at the build."""
+    from ..core.rally import DRIVE_KINDS
+    from ..core.raster import load_terrain
+    from ..core.stage import StageError
+    from .stage_ir import _read_road, _section
+    from .variants import place_variant
+
+    v = next((v for v in stage.config.variants if v.name == name), None)
+    if v is None:
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    road = _read_road(stage)
+    sec = _section(stage, road, None, None)
+    d = place_variant(stage, road, sec, v)
+    cfg = stage.config.rally
+    dtm, roads = load_terrain(stage.area), side_roads_of(stage)
+    where = drive_where(where_of(stage, road, sec, _runs(stage, road, dtm, roads, sec.start), roads), d)
+    track = Track(d.road.cl, (d.road.hl, d.road.hr), d.road.cf, dtm)
+    shared = [o for o in placed(stage, cfg.objects) if o["kind"] not in DRIVE_KINDS]
+    objs, notes = drive_place(track, where, cfg, kinds, shared_places(shared), course)
     return lonlat(stage, objs), notes
 
 
