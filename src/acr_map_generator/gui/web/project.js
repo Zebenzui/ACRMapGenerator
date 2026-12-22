@@ -29,6 +29,7 @@ async function openFile(result, keepView = false) {
   checkServers(state.outlines.map((o) => o.label));
   api("warm_satellite").catch(() => {}); // the satellite tiles around the stages, made ahead in the background
   if (state.stepNo === STEP.install) inst.refresh();
+  if (state.stepNo === STEP.menu) menuView.enter(); // after a save: the pictures as saved
 }
 
 // the project bar's file: its path (a route file opened as its saved copy says so)
@@ -204,6 +205,7 @@ function markSelected() {
   for (const li of $("tree").querySelectorAll("li[data-label]")) {
     li.firstChild.classList.toggle("sel", !!state.stage && li.dataset.label === state.stage.label);
   }
+  variants.place();
   updateFetchButtons();
   renderFetchSteps();
 }

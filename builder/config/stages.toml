@@ -7,8 +7,9 @@
 #   description = info-box text; country = vanilla DT_Countries row (flag + Nation); surface = Gravel / Tarmac / Snow (info box,
 #   car-setup default and allowed tyres, copied from a vanilla location / stage of that surface);
 #   tile / logo = vanilla DT_TracksLocationsBackgrounds / Logos row; otherwise the tile is cropped from DR2 loading art
-#   (tile_art = "<tpk name>", default the location's first rally route 0) and the logo is a generated rally plate in
-#   logo_colors = "<plate>,<stripe>,..." (scripts/menu-location-logos.ps1).
+#   (tile_art = "<tpk name>", default the location's first rally route 0) and the logo is a generated rally plate when
+#   logo_colors is set (scripts/menu-location-logos.ps1); its colours are no longer used: logo_style = "<style>" picks
+#   assets/rally-plate/banner-round-<style>.png (default charcoal-gold).
 
 [locations.argentina]
 name = "Argentina"

@@ -180,6 +180,7 @@ window.addEventListener("pywebviewready", async () => {
   $("about-sponsors").onclick = openUrl("https://github.com/sponsors/icq4ever");
   $("about-notices").onclick = openUrl(`${repo}/blob/main/THIRD_PARTY_NOTICES.md`);
   if (app.license) $("about-license").textContent = app.license;
+  showWelcome(openUrl); // once after the app is installed or updated (welcome.js)
   $("about").onclick = () => $("about-dialog").showModal();
   $("about-close").onclick = () => $("about-dialog").close();
   $("update-close").onclick = () => $("update-dialog").close();

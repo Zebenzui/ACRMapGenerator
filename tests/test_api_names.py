@@ -24,3 +24,22 @@ def test_every_name_the_api_uses_is_there():
     }
     missing = sorted((line, name) for name, line in used if name not in set_in_init and not hasattr(api_mod.Api, name))
     assert not missing, f"Api uses names it does not have: {missing}"
+
+
+def test_an_error_of_a_call_goes_to_the_log_for_a_bug_report(tmp_path, monkeypatch):
+    # an error the page shows is in the Log (Copy, for an issue), a project open or not; no folders in it
+    from acr_map_generator.gui.api import Api, _safe
+
+    def deep():
+        raise RuntimeError("reading the image failed")
+
+    monkeypatch.setattr(Api, "broken", _safe(lambda self: deep()), raising=False)
+    api = Api()
+    assert api.broken() == {"error": "reading the image failed"}
+    api.page_error("Error: reading the image failed")
+    lines = api.log()["lines"]
+    assert lines[0] == "error in <lambda>: RuntimeError: reading the image failed"
+    assert any(x.startswith("  at test_api_names.py:") and x.endswith(" deep") for x in lines)
+    assert lines[-1] == "[page] Error: reading the image failed"
+    assert not any("\\" in x or "/" in x for x in lines)
+    assert api.log()["lines"] == []  # read once

@@ -26,9 +26,10 @@ The menu reads the dmdb database plugin.
 |---|---|---|
 | `DT_TracksLocations` (`TracksLocations`) | DBTrackLocation | `Tracks` (**Set** of refs). A new track must be appended to its location's set. |
 | `DT_Tracks` (`Tracks`) | DBTrack | `Name` (Text), `Asset` → `Levels` row, `Location`, `Variants` (Set), plus images (`TracksTextures` refs) |
-| `DT_TracksVariants` (`TracksVariants`) | DBTrackVariant | `Name`, `StageName` (Text), `Track`, `Length` (float, km, shown in the menu), `DataLayers` (data-layer asset names), elevation, images, sectors, weather |
+| `DT_TracksVariants` (`TracksVariants`) | DBTrackVariant | `Name`, `StageName` (Text), `Track`, `Length` (float, km, shown in the menu), `DataLayers` (a set of `DT_DataLayers` rows: the layers the variant loads), elevation, images, sectors, weather |
 | `DT_Levels` (`Levels`) | DBLevel | `Value` = soft path of the level (`/Game/…/X.X`) |
-| `DT_DataLayers`, string tables, textures | – | Reused as they are. New Text uses culture-invariant strings, so no string-table rows are needed; images are the template's `TracksTextures` refs. |
+| `DT_DataLayers` (`DataLayers`) | DBDataLayer | `Value` = soft path of a DataLayerAsset. An IR stage adds two rows, its own layers (see (a) below; fork extension) |
+| string tables, textures | – | Reused as they are. New Text uses culture-invariant strings, so no string-table rows are needed; images are the template's `TracksTextures` refs. |
 
 Facts behind the design:
 - No package hard-imports the DB tables [V]. A container-header scan of 38,430 packages in 106 containers found
@@ -57,6 +58,15 @@ that holds our cell.
 - The host scenery cells and always-loaded actors stay on in the new variant.
 - One mod per host level could own the persistent package, so stages on the same host would conflict.
 
+Fork extension: inside the relocated clone of (b) none of these apply, so an IR stage now gets its own layers this way
+(acr-ref `DataLayers.cs`, spec `OwnLayers` and `DataLayers`, written by `gen-ir-spec.ps1`). Each is a copy of
+`DL_HafrenSouthFullForwardGameplayActors` below the clone's level, a new `DataLayerInstanceWithAsset` after Hafren's four
+in `WorldDataLayers`, and a `DT_DataLayers` row; the forward gameplay cell moves to the GameplayActors one, and the
+variant row lists the two rows. A stage with variants has a pair for each, its gameplay cell and marshals' cells in its
+GameplayActors one (ir-stages.md, Variants). The game loads a variant's layers from that row, not from the level's GameConfigurator
+(the clone's still names Hafren's forward layers). Checked in game: a stage with six instances loads, times and records
+a finish.
+
 ### (b) Relocated clone of the host level: chosen
 
 Copy the host's persistent level, its 163 generated cells and its BakedData under new package paths. Rename every
@@ -75,7 +85,8 @@ reference, and register the copy with a new `DT_Levels` row.
   are. The rename counts were 167 names in the persistent level, 3 per cell and 4 in BakedData.
 - Shared on purpose, untouched:
   - `WalesS4HafrenSouth_BuiltData` (58 MB). Only the level imports it, and it does not import the level back [V].
-  - the `DL_HafrenSouth*` data-layer assets, so the template variant row's `DataLayers` still resolve;
+  - the `DL_HafrenSouth*` data-layer assets: Hafren's four instances keep pointing at them (an IR stage's own layers are
+    copies, see (a));
   - environment meshes and materials, the baked occlusion textures and the pacenote tables.
 - BakedData / TrackAvatar: the clone's `BC_TrackAvatar.BakedData` points at the clone's own
   `DA_<Id>BakedData` [V]. That BakedData's collider `Owner` paths name the clone level (renamed with the package map).
@@ -179,5 +190,6 @@ Paks\~mods\
   `WalesS4HafrenSouth_C` lives in the clone's own package, so it does not collide.
 - [I] Only one registry can be installed. It conflicts with the nz01r5 override (dist v1.x), which also ships
   `DT_TracksVariants`, so do not install them together. Porting nz01r5 to a stage spec removes the conflict.
-- The variant `DataLayers` override in the spec is unused. Its struct encoding is a guess, and the template's value is
-  kept.
+- The variant `DataLayers` override in the spec (`Variants[].DataLayers`, row names) is written in the game's layout:
+  `Common` {`Value`: a set of `DT_DataLayers` refs} and an empty `RaceEventTypes` map, checked first on the template's
+  own value (fork extension; the earlier array encoding was a guess). IR stages list their own layers' rows.

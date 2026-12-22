@@ -396,6 +396,7 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 | the file `replay/cameras.json` (schema `replay_cameras/1`, "replay cameras" below; **fork extension**) | with the spec's `ReplayCameras`: where the replay's TV cameras stand and from where on the road each is in use | placed by the ground alone (docs/ir-stages.md) |
 | `pacenotes.tokens[]` | co-driver calls, see below | the host pace note table is emptied (no calls) |
 | `objects` | object collision (`config/object-collision.toml`); drawn from `render/objects.glb`, or from a game mesh named in a template's `acr_render` (**fork extension**, below) | none |
+| `drive_objects.instances[]` (**fork extension**, a stage with `variants` only) | the objects one way to drive the stage has of its own (ACRMapGenerator: its own rally day items, the signs, points, vehicles, course items and chicanes placed for it), in each drive's `stage.json` (the full stage's in the main one, each variant's in `variants/<name>/stage.json`): entries as `objects.instances[]`, their templates in the main `objects.templates`, ids unique among the shared instances and every drive's. Placed in that drive's gameplay cell only ([ir-stages.md](ir-stages.md), Variants): a `knock_over` template's as knock-over props, any other's by reference with its collider shapes (`config/object-collision.toml`) in the BakedData under that drive's own layer (`[drive_objects] colliders = false`: drawn only); one whose game mesh reaches into the road corridor is left out and reported (never copied into the shared mesh as a shared one would be). Refused without `variants` | the drive has no objects of its own |
 
 Ignored by the build (kept for the producer's own use): `structures`, `surface_segments` beyond the menu surface and `style` (its `look`, `code`, ...),
 `land_cover` (a summary; the file is what counts), `validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
@@ -432,7 +433,7 @@ narrower than about one and a half of their sides breaks up or is gone, without 
 
 ### replay cameras (fork extension)
 
-`replay/cameras.json` says where the replay's TV cameras stand. `stage-build --replay-cameras 1` (the spec's
+`replay/cameras.json` says where the replay's TV cameras stand (a variant's are in `variants/<name>/replay/cameras.json`). `stage-build --replay-cameras 1` (the spec's
 `ReplayCameras`) reads it from the IR folder (`ReplayCameras.cs`); how a camera follows the car and zooms is the builder's.
 
 ```json
@@ -576,6 +577,11 @@ among the components placed by reference, reported in `objects.by_reference.gate
 section as one hidden triangle. Render only, as the posts were. `stage-check` checks their matrices against the IR's
 gates instead of `stage.json` (the feet at the report's `foot_z_cm`, within the sink limit), without the road corridor test (they span the road by design). Without `gate_game_mesh`,
 for DR2 stages, or for an IR without objects, the posts and banner are drawn as before.
+With variants ([ir-stages.md](ir-stages.md), Variants) each drive's gantries go into its own gameplay cell (the cell's
+`gantries`), both or neither for each drive alone: a drive whose gantries the placer refuses has none of its own (the
+cell's `gantries_not_placed` says why; stage-check prints it as a NOTE), the others keep theirs. The shared visuals
+draw the posts and banner at the full stage's gates only, and only when the full stage's gantries were refused; they
+are then seen in every drive, so no variant keeps a gantry of its own beside them.
 
 #### objects.templates.*.on_road (fork extension)
 
@@ -604,7 +610,14 @@ A stage's ground has no Unreal collision (the car drives on BakedData), so a pro
 world: the ground within 15 m of each one is laid with 3 m boxes of the engine's cube, not drawn, their tops 1 cm under
 the ground drawn, of two roads over each other the one the prop stands on (`AcrMgKnockOverGround`, one instanced
 component). The report's `knock_over` has the instances and tiles;
-`stage-check` reads the actors, their meshes and places back (`GameMeshInstances.KnockOver.cs`).
+`stage-check` reads the actors, their meshes, places and masses back (`GameMeshInstances.KnockOver.cs`).
+With variants, a drive's own objects (`drive_objects`) of such a template are such actors in its own gameplay cell, with
+their tiles (`Visuals.DriveObjects.cs`); the cell's `drive_objects` in the report has them. A drive's own of any other
+template are placed by reference in its cell, their colliders keyed by its layer ([ir-stages.md](ir-stages.md), Variants).
+
+`"mass_kg": 150` (optional, a number > 0, beside `knock_over`) gives the prop that mass in place of its mesh's: its
+`StaticMeshComponent`'s `BodyInstance` has `bOverrideMass` and `MassInKgOverride`, as Munster's branches that hold the
+barbed wire.
 
 #### objects.templates.*.acr_strip (fork extension)
 
@@ -632,12 +645,48 @@ along it, its v from the upper edge down. Every strip with the same texture goes
 }
 ```
 
+```json
+"acrmg_rally_barbed_0": {
+  "acr_strip": { ... },
+  "acr_tape": { "poles": ["rally_barbed_0_0", ...], "ties": [[0, 1.38, 0], ...],
+                "class": "/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence", "tension": 0.6 }
+}
+```
+
+```json
+"acrmg_rally_net_0": {
+  "acr_strip": { ... },
+  "acr_tape": { "poles": ["rally_net_0_0", ...], "ties": [[0, 1.0, 0], ...],
+                "class": "/Game/Data/Environments/Common/BC_LargeTapeActor", "tension": 0.6 }
+}
+```
+
 With `acr_strip`: the game's own tape in place of the band, which waves and breaks when a car runs into it. `poles` are
-the ids of `knock_over` instances, not scaled, and `ties` where the tape is tied at each (metres, the tape template's
-frame). The poles become `TapePoleActor` actors (`AcrMgTapePole_<n>`) instead of `BC_PhysicsActor_C`, and each two
-neighbours get one `BC_NarrowTapeActor_C` (`AcrMgTape_<n>`) tied to both, 1.2 - 0.4 `tension` times as long as they are
-apart, as in the game's stages. A tape whose poles are not all placed by reference is drawn as its `acr_strip`. The
-report's `knock_over.tapes` lists them; `stage-check` reads their ends back (`GameMeshInstances.Tape.cs`).
+the ids of `knock_over` instances, scaled the same in all three axes if at all, and `ties` where the tape is tied at
+each (metres, the tape template's frame). The poles become `TapePoleActor` actors (`AcrMgTapePole_<n>`) instead of
+`BC_PhysicsActor_C`, and each two neighbours get one tape actor tied to both, 1.2 - 0.4 `tension` times as long as the
+ties are apart in the world, as in the game's stages; the ties are written in each pole mesh's own frame, not scaled,
+as the game's are.
+
+`class` is the tape's blueprint, one the fork knows (another is an error):
+
+- absent, or `/Game/Data/Environments/Common/BC_NarrowTapeActor`: `BC_NarrowTapeActor_C` (`AcrMgTape_<n>`), as
+  Hafren South's; `material` is needed.
+- `/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence`: `BC_LargeTapeActorBarbedWireFence_C`
+  (`AcrMgBarbedWire_<n>`), Munster's barbed wire, written as Munster's: its two ties, its end pole and its length, the
+  rest (height, rows, tension, `MI_BarbedWireFence`) the blueprint's. `material` is optional: without it the
+  blueprint's (with it, `OverrideMaterials`). `tension` sets only its length here, the blueprint's own being 0.6: give
+  0.6, as the game's stages do (0.96 times as long as the ties are apart).
+- `/Game/Data/Environments/Common/BC_LargeTapeActor`: `BC_LargeTapeActor_C` (`AcrMgSafetyNet_<n>`), the game's safety
+  netting, written as the barbed wire and with its `InitialParticlesPositions` too, as the game's stages have them:
+  three rows of 11 points from one tie to the other, 40 cm apart, from the tie down. Its height (80 cm), rows and
+  orange `M_SafetyNetting_Orange` are the blueprint's; `material` is optional as for the barbed wire (the game's stages
+  have `M_SafetyNetting_Blue` and `_Green` too).
+
+A tape whose poles are not all placed by reference is drawn as its `acr_strip`. The report's `knock_over.tapes` lists
+them with their class; `stage-check` reads their class, ends and lengths back (`GameMeshInstances.Tape.cs`).
+`stage-selftest --barbed-cell <a legacy cell of Munster's>` writes the game's barbed wire again from its own values and
+expects its bytes.
 
 #### objects.templates.*.acr_facade (fork extension)
 
@@ -698,7 +747,7 @@ is accepted; each image is cover-cropped (centred, aspect kept) to its target. P
 
 | file | menu use | target size | when missing |
 |---|---|---|---|
-| `menu/logo.png` | location logo plate (main menu, track select). **Implemented**: `gen-ir-spec.ps1` sets `Location.LogoPng` to it (or `-LogoPng <file>`); `scripts/location-logo-png.ps1` clears a white background connected to the border, crops to the logo and fits it (contain, not cover) | 485 x 218, transparent background | generated "RALLY <location>" plate |
+| `menu/logo.png` | location logo plate (main menu, track select). **Implemented**: `gen-ir-spec.ps1` sets `Location.LogoPng` to it (or `-LogoPng <file>`); `scripts/location-logo-png.ps1` clears a white background connected to the border, crops to the logo and fits it (contain, not cover); with `-LogoFrame`, `scripts/location-logo-frame.ps1` puts it in the rally plate instead (cover, under the style's frame, with or without the ACRMG band) | 485 x 218, transparent background | generated "RALLY <location>" plate |
 | `menu/tile.png` | location tile (portrait card on the main menu) | 406 x 737 | the vanilla template location's tile |
 | `menu/art.png` | stage backdrop 1325 x 922, variant banner 1720 x 448, lobby thumbnail 170 x 100, all cropped from this one image | at least 1920 x 1080, landscape, no text near the edges | the template stage's (Hafren South) photos |
 

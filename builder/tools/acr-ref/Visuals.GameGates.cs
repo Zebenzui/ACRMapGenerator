@@ -106,6 +106,30 @@ internal static partial class Visuals
         return placed == 2;
     }
 
+    /// A stage with variants (Variants.cs): each one's own gantries, kept in its Drive until its gameplay cell is written,
+    /// both or neither for each drive alone. One the placer refuses keeps no gantries (its GatesReport says why), as
+    /// with gate_game_mesh off; the others keep theirs. True if the full stage's were placed: the shared visuals then
+    /// draw no posts or banner, which stand at the full stage's gates only.
+    static bool AddDriveGates(List<Variants.Drive> drives, Func<GameMeshInstances> make, StageBuild.Placement pl, Toml cfg, IReadOnlyList<ProcMesh.Section> ground)
+    {
+        foreach (var d in drives)
+        {
+            d.Gates = make();
+            d.GatesReport = new JsonObject();
+            if (!AddGameGates(d.Gates, d.Ir, pl, cfg, d.GatesReport, ground)) d.Gates = null;
+        }
+        // the full stage's refused: its posts and banner stand in the shared visuals, seen in every drive, so no variant
+        // stands a gantry of its own beside them (a reverse one starts at the full stage's finish)
+        if (drives[0].Gates is null)
+            foreach (var d in drives.Skip(1).Where(d => d.Gates is not null))
+            {
+                d.Gates = null;
+                foreach (var (_, g) in d.GatesReport?["by_reference"]?["gates"] as JsonObject ?? [])
+                    if (g is JsonObject o) o["placed"] = "NOT placed: the full stage's gantries were refused, and its posts stand in every drive";
+            }
+        return drives[0].Gates is not null;
+    }
+
     /// Corners and centre of a leg's footprint in plan (UE cm), side -1 the left leg, +1 the right one.
     static List<Vector2> LegFootprint(GameGate gate, int side)
     {

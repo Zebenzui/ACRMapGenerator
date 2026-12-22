@@ -1,5 +1,5 @@
 "use strict";
-// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Menu, 7 Build, 8 Install (STEP); the stage tree stays, the
+// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Build, 7 Menu, 8 Install (STEP); the stage tree stays, the
 // toolbar and the main view change ---
 function setStep(n) {
   if (n !== STEP.route) {
@@ -23,6 +23,7 @@ function setStep(n) {
   for (const b of document.querySelectorAll("#steps .step")) b.classList.toggle("on", +b.dataset.step === n);
   for (const el of document.querySelectorAll("#topbar .step-tools")) el.hidden = !el.dataset.step.split(" ").map(Number).includes(n);
   drawFetch(); // Route only
+  variants.place(); // Route only
   placeSearch.show(n === STEP.route); // finding where a route goes: Route only (#279)
   markFetch();
   for (const el of document.querySelectorAll("#step-pane .step-card")) el.hidden = +el.dataset.step !== n;
@@ -32,6 +33,10 @@ function setStep(n) {
   if (n === STEP.build) build.enter();
   if (n === STEP.notes) notes.enter();
   if (n === STEP.replay) replay.enter();
+  if (n === STEP.menu) {
+    logo.enter();
+    menuView.enter(); // menu.js
+  }
   if (n === STEP.install) {
     inst.enter();
     askOldNamed();
@@ -65,7 +70,7 @@ function hideRoute() {
   }
   $("route-views").hidden = true;
   state.routeStale = true;
-  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer];
+  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight, lineLayer];
   routeHidden = drawn.filter((g) => map.hasLayer(g));
   routeHidden.forEach((g) => map.removeLayer(g));
   for (const id of ["stage-box", "location-edit", "toml-panel", "legend"]) $(id).hidden = true;
@@ -109,12 +114,12 @@ function closeOnBackdrop(d) {
 }
 
 // --- projects: New project, Import, Settings (the projects folder) ---
-// another project replaces the one open: its unsaved edits would be lost, asked first (Terrain's and Pacenotes' are
-// kept in their drafts and show again when it opens)
+// another project replaces the one open: its unsaved edits would be lost, asked first (Terrain's, Pacenotes' and
+// 7 · Menu's pictures are kept in their drafts and show again when it opens)
 function leaveOk() {
   const f = state.file;
   if (!f || !anyEdits()) return true;
-  const kept = (f.terrain_unsaved || []).length || (f.pacenotes_unsaved || []).length;
+  const kept = (f.terrain_unsaved || []).length || (f.pacenotes_unsaved || []).length || f.menu_unsaved;
   const lost = state.outlines.some((x) => x.edited) || f.location_edited || !f.saved;
   if (!lost) return true; // only drafts: they wait for it
   return confirm(t(kept ? "map.leave.confirmKept" : "map.leave.confirm", { name: f.location.name || f.location.id }));
@@ -323,15 +328,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
   // the log, whole, to the clipboard (to paste in an issue); the old way when the page may not use the clipboard API
   $("log-copy").onclick = async () => {
     const text = $("log").textContent;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const t = el("textarea", { value: text });
-      document.body.append(t);
-      t.select();
-      document.execCommand("copy");
-      t.remove();
-    }
+    await copyText(text);
     setStatus(t("map.log.copied", { count: text.split("\n").filter(Boolean).length }));
   };
   // the projects in the old folder go with it: move or copy, asked

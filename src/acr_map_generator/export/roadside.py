@@ -187,13 +187,17 @@ class LineProp:
     shape_class: str
     wall: str = GUARD_WALL  # the collider's ACR wall material
     feet: float = 0.0  # m to either side of its line: its feet, on the ground both (0: posts in the ground)
+    post: str | None = None  # the game's StaticMesh of a post standing at each piece's ends (its own template), or none
+    post_height: float = 0.0  # m: the post's collider
 
 
 # Measured with acr-ref mesh-uv: the Alsace wire fence module is 2.0 m (x 0..2, a dark green post at x 0, hexagonal
 # wire netting, 1.7 m high); Livigno's wooden fence a piece every 3.0 m (a post at x 0, two rough log rails to x 3.23
 # that run into the next post, 1.2 m high, the post 0.25 m into the ground; pieces are cut FINE apart); the service park's crowd barrier 2.1 m (x -1.1..1.0,
-# feet +-0.3 m, 1.1 m high), a piece every 2.0 m so they meet. Beyond the verge: they stand on the ground, not on the
-# shoulder.
+# feet +-0.3 m, 1.1 m high), a piece every 2.0 m so they meet. The barbed wire net (Saverne's field fence, the only
+# place the game has it): a 4.03 m panel (x -0.07..3.96, square netting 0.32..1.1 m and one barbed strand on top,
+# 1.22 m) with a 0.98 m squared wooden post (base at 0) at each end, the post and the panel's origin on the same
+# ground point as there (no shift: the panel reaches 7 cm behind its post), a piece every 4.0 m. Beyond the verge: they stand on the ground, not on the shoulder.
 LINE_PROPS = {
     "wire_fence": LineProp(
         "/Game/Props/AlsaceProps/FenceModularA/SM_FenceModularPole2Module2m1", 0.0, 2.0, VERGE + 0.3, 1.7, 0.1, 0.05,
@@ -206,7 +210,13 @@ LINE_PROPS = {
     "crowd_barrier_line": LineProp(
         "/Game/Props/ServicePark/CrowdBarrier1/SM_CrowdBarrier", 1.05, 2.0, VERGE, 1.1, 0.6, 0.0, "sArmco", feet=0.3
     ),
+    "barbed_net": LineProp(
+        "/Game/Props/Fences/SmallFencesA/SM_SmallFencesSquareNet", 0.0, 4.0, VERGE + 0.3, 1.22, 0.1, 0.0, "sArmco",
+        post="/Game/Props/Fences/SmallFencesA/SM_SM_SmallFencesWoodSqPole", post_height=0.98,
+    ),
 }  # fmt: skip
+POST_TEMPLATE = "_post"  # LINE_TEMPLATE + kind + this: a line prop's post
+POST_SIZE = 0.12  # m: a post's collider, square
 # m: a piece goes lower than the ground at its middle by this much at most, so that its lower foot is on the ground
 FEET_DROP = 0.3
 LINE_TEMPLATE = "acrmg_line_"  # + the kind
@@ -215,7 +225,14 @@ LINE_TEMPLATE = "acrmg_line_"  # + the kind
 TAPE_LINE = "tape_line"
 TAPE_OFFSET = VERGE + 0.3  # m beyond the edge, as the fences, unless the run says
 TAPE_STEP = 4.0  # m along the road between the line's points: a pole at each
-LINE_KINDS = (*LINE_PROPS, TAPE_LINE)  # placed by hand only
+# the game's barbed wire tape on branches or wooden posts, as the tape (rally_objects.py stage_objects); m between two
+# poles at most, by what they are: the game's median span on Munster's branches and on Sisteron's posts
+BARBED_WIRE = "barbed_wire"
+BARBED_GAP = {"branch": 6.2, "post": 4.3}
+# the game's orange safety netting on wooden stakes, as the tape; m between two stakes at most: the game's median span
+SAFETY_NET = "safety_net"
+NET_GAP = 6.0
+LINE_KINDS = (*LINE_PROPS, TAPE_LINE, BARBED_WIRE, SAFETY_NET)  # placed by hand only
 # m: a ditch's lip held down (Plan.lip_hold) fades out as the terrain GRADE_REACH m behind it comes within this much of
 # the graded slope's top there, so the slope always meets the terrain before its reach ends
 LIP_MEET = 0.5
@@ -720,6 +737,8 @@ def plan_roadside(
                 plan.runs[-1]["offset_m"] = float(r["offset_m"])
             if r.get("color"):
                 plan.runs[-1]["color"] = r["color"]
+            if r.get("poles"):
+                plan.runs[-1]["poles"] = r["poles"]
     plan.runs.sort(key=lambda r: (r["from_m"], r["side"], r["kind"]))
     return plan
 
@@ -839,7 +858,22 @@ def line_prop_mesh(kind: str, seg: float) -> tuple[tuple[np.ndarray, np.ndarray,
         for y in (0.3, 0.8):  # the hooks that join it to the next
             bars.append(_bent([(x1, y, 0), (x1 + 0.06, y, 0), (x1 + 0.06, y - 0.05, 0)], 0.008, 5))
         return _merge(*bars), "barrier_metal"
+    if kind == "barbed_net":  # square netting from 0.32 to 1.1 m, one barbed strand on top (its posts: post_mesh)
+        for y in np.arange(0.32, 1.11, 0.13):
+            bars.append(box(0.0, seg, y - 0.005, y + 0.005, -0.005, 0.005))
+        for x in np.arange(0.0, seg - 0.01, 0.15):
+            bars.append(box(x - 0.005, x + 0.005, 0.32, 1.1, -0.005, 0.005))
+        bars.append(box(0.0, seg, 1.21, 1.22, -0.006, 0.006))
+        for x in np.arange(0.1, seg, 0.12):  # its barbs
+            bars.append(box(x - 0.02, x + 0.02, 1.2, 1.23, -0.02, 0.02))
+        return _merge(*bars), "fence_wire"
     return box(0, seg, 0, 1.0, -0.05, 0.05), "guardrail_metal"
+
+
+def post_mesh(height: float) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray], str]:
+    """A line prop's post for the previews (the builder draws the game's): a squared wooden post, its base at 0."""
+    h = POST_SIZE / 2 * 0.8
+    return box(-h, h, 0.0, height, -h, h), "fence_wood"
 
 
 def wall_mesh(length: float = WALL_SEG, thick: float = WALL_THICK) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -889,6 +923,19 @@ def templates() -> dict:
                 game_mesh(lp.mesh, position=(lp.shift, 0.0, 0.0)),
             )
             for k, lp in LINE_PROPS.items()
+        },
+        # a line prop's post: the game's mesh, its base at the origin, a square box over it
+        **{
+            LINE_TEMPLATE + k + POST_TEMPLATE: tpl(
+                LINE_TEMPLATE + k + POST_TEMPLATE,
+                (POST_SIZE, lp.post_height, POST_SIZE),
+                (0.0, lp.post_height / 2, 0.0),
+                "sLogWood",
+                "PM_WallWoodTreeTrunks",
+                game_mesh(lp.post),
+            )
+            for k, lp in LINE_PROPS.items()
+            if lp.post
         },
         # a boulder: the game's mesh, its plan centred on the origin; a box a little inside its bounds
         **{
@@ -950,6 +997,20 @@ def feet_height(height, en: np.ndarray, across: np.ndarray, half: float) -> np.n
     either side along `across` (unit plan directions), so none hangs in the air, at most FEET_DROP m."""
     mid, a, b = np.split(height(np.vstack([en, en + across * half, en - across * half])), 3)
     return np.clip(np.minimum(a, b), mid - FEET_DROP, mid)
+
+
+def post_transform(at: np.ndarray, before: np.ndarray, after: np.ndarray) -> dict:
+    """Transform of an upright post at `at` (IR frame), its x turned along the line from `before` to `after` (E, N)."""
+    d = after - before
+    yaw = float(np.arctan2(-d[1], d[0]))  # IR x east, z south: the plan direction (E, N) is (x, -z)
+    x = np.array([np.cos(yaw), 0.0, np.sin(yaw)])
+    rot = np.column_stack([x, [0.0, 1.0, 0.0], np.cross(x, [0.0, 1.0, 0.0])])
+    return {
+        "position": np.round(at, 3).tolist(),
+        "rotation": np.round(quat(rot), 6).tolist(),
+        "scale": None,
+        "matrix": None,
+    }
 
 
 def piece_transform(a: np.ndarray, b: np.ndarray, away: np.ndarray, template_len: float, height: float = 1.0) -> dict:
@@ -1094,7 +1155,7 @@ def build_objects(
                 run_line.append(en[0].tolist())
             lines.append({**r, "from_m": a, "to_m": b, "line": run_line})
             continue
-        if r["kind"] == TAPE_LINE:
+        if r["kind"] in (TAPE_LINE, BARBED_WIRE, SAFETY_NET):
             en = tape_points(cl, hw, s, r["side"], a, b, r.get("offset_m"))
             if len(en) > 1:
                 lines.append({**r, "from_m": a, "to_m": b, "line": en.tolist()})
@@ -1108,7 +1169,8 @@ def build_objects(
             z = feet_height(lambda q, z_edge=z_edge: on_built(q, np.tile(z_edge, 3)), en, away, lp.feet)
             p = ir(en, z - lp.sink)
             away3 = np.column_stack([away[:, 0], np.zeros(len(away)), -away[:, 1]])
-            for i, (ia, ib) in enumerate(pieces(en, lp.seg)):
+            cut = pieces(en, lp.seg)
+            for i, (ia, ib) in enumerate(cut):
                 instances.append(
                     {
                         "id": f"{r['kind']}_{r['side']}_{int(a)}_{i}",
@@ -1118,6 +1180,19 @@ def build_objects(
                         "transform": piece_transform(p[ia], p[ib], away3[ia : ib + 1].mean(axis=0), lp.seg),
                     }
                 )
+            if lp.post:  # a post where each two pieces meet and at both ends, upright, turned along the line
+                used.add(tpl + POST_TEMPLATE)
+                ends = [cut[0][0], *(ib for _, ib in cut)]
+                for i, k in enumerate(ends):
+                    instances.append(
+                        {
+                            "id": f"{r['kind']}_{r['side']}_{int(a)}_post_{i}",
+                            "template": tpl + POST_TEMPLATE,
+                            "kind": "basic",
+                            "tag": None,
+                            "transform": post_transform(p[k], en[max(k - 1, 0)], en[min(k + 1, len(en) - 1)]),
+                        }
+                    )
             lines.append({**r, "from_m": a, "to_m": b, "line": en.tolist()})
             continue
         guard = r["kind"] == "guardrail"
@@ -1188,6 +1263,9 @@ def build_objects(
         if LINE_TEMPLATE + k in used:
             mesh, mat = line_prop_mesh(k, lp.seg)
             meshes[LINE_TEMPLATE + k] = (*mesh, mat)
+        if LINE_TEMPLATE + k + POST_TEMPLATE in used:
+            mesh, mat = post_mesh(lp.post_height)
+            meshes[LINE_TEMPLATE + k + POST_TEMPLATE] = (*mesh, mat)
     for n in ROCKS:
         if ROCK_TEMPLATE + n in used:  # previews only: the builder draws the game's
             meshes[ROCK_TEMPLATE + n] = (*rock_mesh(n), "rockface_rock")
@@ -1276,7 +1354,7 @@ def _metres(stage, cl: np.ndarray, s: np.ndarray) -> list[tuple[float, float, fl
 
 
 def runs_in_metres(stage, cl: np.ndarray, s: np.ndarray) -> tuple[list[dict], list[str]]:
-    """The stage file's placed runs as {kind, side, from_m, to_m, depth_m, finish, offset_m, color} along cl, and a note for each one left out (an end
+    """The stage file's placed runs as {kind, side, from_m, to_m, depth_m, finish, offset_m, color, poles} along cl, and a note for each one left out (an end
     further than MAX_OFF_M from the road: the line moved a lot since they were placed)."""
     from ..core.placement import MAX_OFF_M
 
@@ -1287,7 +1365,7 @@ def runs_in_metres(stage, cl: np.ndarray, s: np.ndarray) -> tuple[list[dict], li
         else:
             out.append(
                 {"kind": r.kind, "side": r.side, "from_m": a, "to_m": b, "depth_m": r.depth_m, "finish": r.finish,
-                 "offset_m": r.offset_m, "color": r.color}
+                 "offset_m": r.offset_m, "color": r.color, "poles": r.poles}
             )  # fmt: skip
     return out, skipped
 
@@ -1300,13 +1378,15 @@ def _lonlat(stage, cl: np.ndarray, s: np.ndarray, m: np.ndarray) -> np.ndarray:
     return np.column_stack([lon, lat])
 
 
-def tape_points(cl: np.ndarray, hw, s: np.ndarray, side: str, a: float, b: float, offset: float | None) -> np.ndarray:
-    """Where a tape_line from a to b (m along cl) has its poles (n, 2: E, N): `offset` m beyond the road's edge on its
-    side (hw: the half widths, as plan_roadside's). Inside a tight bend the line would turn back on itself: the points
-    nearer to the road than that are left out."""
+def tape_points(
+    cl: np.ndarray, hw, s: np.ndarray, side: str, a: float, b: float, offset: float | None, step: float = TAPE_STEP
+) -> np.ndarray:
+    """Where a tape_line (or barbed_wire, safety_net) from a to b (m along cl) has its poles (n, 2: E, N): `offset` m beyond the
+    road's edge on its side (hw: the half widths, as plan_roadside's), `step` m along the road apart at most. Inside a
+    tight bend the line would turn back on itself: the points nearer to the road than that are left out."""
     off = TAPE_OFFSET if offset is None else float(offset)
     hws = _half_widths(hw)
-    t = np.linspace(a, b, max(2, int(np.ceil((b - a) / TAPE_STEP)) + 1))
+    t = np.linspace(a, b, max(2, int(np.ceil((b - a) / step)) + 1))
     left = left_normals(cl)
     n = np.column_stack([np.interp(t, s, left[:, 0]), np.interp(t, s, left[:, 1])])
     n /= np.linalg.norm(n, axis=1, keepdims=True)
@@ -1319,14 +1399,25 @@ def tape_points(cl: np.ndarray, hw, s: np.ndarray, side: str, a: float, b: float
 
 
 def tape_lines(stage, cl: np.ndarray, hw, s: np.ndarray, s0: float, s1: float) -> list[dict]:
-    """The stage's tape_line runs on the part s0..s1 of the road, as the rally day's tapes (rally_objects.build)."""
+    """The stage's tape_line runs on the part s0..s1 of the road, as the rally day's tapes, its barbed_wire runs, as the
+    game's barbed wire on their poles, and its safety_net runs, as the game's safety netting on its stakes
+    (rally_objects.build; run: the index among them)."""
     out = []
-    for r in runs_in_metres(stage, cl, s)[0] if stage.config.roadside.runs else []:
+    for i, r in enumerate(runs_in_metres(stage, cl, s)[0] if stage.config.roadside.runs else []):
         a, b = max(r["from_m"], s0), min(r["to_m"], s1)
         if r["kind"] == TAPE_LINE and b > a:
             line = tape_points(cl, hw, s, r["side"], a, b, r["offset_m"])
             if len(line) > 1:
                 out.append({"kind": "tape", "line": line, "color": r["color"]})
+        elif r["kind"] == BARBED_WIRE and b > a:
+            poles = r["poles"] or "branch"
+            line = tape_points(cl, hw, s, r["side"], a, b, r["offset_m"], BARBED_GAP[poles])
+            if len(line) > 1:
+                out.append({"kind": BARBED_WIRE, "line": line, "poles": poles, "run": i})
+        elif r["kind"] == SAFETY_NET and b > a:
+            line = tape_points(cl, hw, s, r["side"], a, b, r["offset_m"], NET_GAP)
+            if len(line) > 1:
+                out.append({"kind": SAFETY_NET, "line": line, "run": i})
     return out
 
 
@@ -1414,6 +1505,8 @@ def roadside_view(stage) -> dict:
             "rockface": WALL_FOOT,
             **{k: lp.offset for k, lp in LINE_PROPS.items()},
             TAPE_LINE: TAPE_OFFSET,
+            BARBED_WIRE: TAPE_OFFSET,
+            SAFETY_NET: TAPE_OFFSET,
         },
         "ditch": {
             "depth_m": rs.ditch_depth_m,

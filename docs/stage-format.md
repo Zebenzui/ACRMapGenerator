@@ -25,7 +25,7 @@ modelled on rally-maps.com stage pages (see [From the deprecated format](#from-t
 | `[timing] finish` | `RaceSectorN`: flying finish |
 | `[timing] stop` | `BC_EndSequenceTrigger`: stop zone, stop marshal, post-race camera |
 | `route.surface`, `[[route.surfaces]]` | physical materials `PM_SurfaceTarmacSmooth`, `PM_SurfaceGravelHard`, `PM_SurfaceGravelFine` |
-| (computed) | `Length`, `Elevation`, `ElevationAtStart`, `StartLocation` (the timing start), the surface mix and the `Sectors[]`; `AverageRoadWidness` stays the template's (#418) |
+| (computed) | `Length`, `Elevation`, `ElevationAtStart`, `StartLocation` (the timing start), the surface mix, the `Sectors[]` and the `DifficultyLevel` (estimated from the pacenotes, #415) and `AverageRoadWidness` (the median width of the timed gates, #418) |
 
 Values ACR shows in the menu are measured at build time from the LiDAR road, not typed in.
 
@@ -68,6 +68,8 @@ name = "La Fauge"
 country = "FR"                     # import: from the position
 weather = "Alsace"                 # optional, the app's Location panel: the game region whose weather the
                                    # stages draw from (Wales, Greece, Alsace, MonteCarlo, Sweden, Livigno); none: auto
+tile_zoom = 1.3                    # optional, 7 · Menu: where an own tile.png is cropped (docs/menu-images.md)
+tile_x = 0.6
 
 [author]                           # import, and the app's Save: the route file's author (KML atom:author)
 name = "Yi donghoon"
@@ -195,12 +197,19 @@ Its `[project]` table holds the location's `description` (the route file's) and 
 design: `CC BY-SA 4.0` (a new project's), `CC BY 4.0`, `CC0 1.0`, or none. Each stage's `CREDITS.md` names it
 ([licensing.md](licensing.md#the-stage-designs-licence)).
 
+The `[project]` description and the `[author]` are also the first words of the location's info box in the game's menu
+([licensing.md](licensing.md#crediting-the-tool)); changing them makes the installed stages out of date.
+
 ### `[stage]`
 
 | Key | |
 |---|---|
 | `name` | menu name: places only, no event trademarks |
 | `title` | internal name, may mention the event |
+
+The menu name goes into the Stage IR at Build, and the game takes it from there. A stage renamed since its last Build
+is built again before it is installed (only the Stage IR step reruns): 7 · Menu shows the new name with the one it was
+built with, and 8 · Install does not install it until then, so the game never lists a name the project no longer has.
 
 ### `[event]` (optional)
 
@@ -307,6 +316,50 @@ With a `start`, the whole road from the line start is kept. Without one, 80 m of
 at most 150 m of road are kept (the line may run on past it: the rest is not built); without a `stop`, 150 m after
 the finish.
 
+### `[[variants]]` (optional, written by the app)
+
+Other ways to drive the stage, at most 10, listed beside it in the game's menu under the same stage: a shorter one, the
+other direction, or both (1 · Route, under the stage in the Stages list). They share the stage's level: its ground, road and scenery are built once.
+Each has its own timing, calls, length, menu map and elevation.
+
+```toml
+[[variants]]
+name = "reverse"
+reverse = true
+
+[[variants]]
+name = "short"
+label = "Maurines - Pont"
+start = { lat = 44.8712345, lon = 2.9812345 }
+finish = { lat = 44.8812345, lon = 2.9912345 }
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | its folder in the Stage IR and its row in the game: lower case letters, digits and `_`; not `full` |
+| `label` | its name in the menu; without it, the stage's with `name`: "Maurines (Reverse)" |
+| `reverse` | true: driven from the route's end to its beginning |
+| `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3 |
+| `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish |
+| `rally` | its own rally day items (3 · Props, with it chosen): the control signs with the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes, as the entries of `[rally] objects` (`rally = [ { kind = "start", at = [lon, lat], heading = 328.5 }, ... ]`, one entry a line). None of the other kinds: those stand once, in `[rally] objects`, for every drive. Without it: none placed yet; `rally = []`: all taken away |
+
+A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
+finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.
+
+Each drive has its own rally day items of five groups: the control signs with the canopy tent, the radio and medical
+points, the vehicles, the course marking and the chicanes. They are seen only when that drive is driven. The full stage's are in
+`[rally] objects`, a variant's in its `rally`; 3 · Props places them with that drive chosen (By rules, along it and
+facing its drivers, or by hand), and the build uses each list as it is: it places none of them by the rules. A new
+variant has none until they are placed. Its items stay where they are when its points are moved or it is turned round:
+the build leaves out those not beside its road and says when its start or finish signs stand more than 30 m from its
+start or finish (By rules places them again). No rule places a chicane: Copy, on the Chicanes row with a variant chosen,
+puts the full stage's beside the variant's road in place of its own, a reversed one's turned round and pointing left for
+right (a bale or board pointing left becomes one pointing right), so that it still points the way through; they are the
+variant's then, changed or removed with it only. The rest stands once, in `[rally] objects`, for every drive, and is
+changed with the full stage chosen: the tape, the barriers and the no-public signs, the parked vehicles and the
+spectators; and the service park. The game's own marshals
+(`[rally] marshals`) stand at each drive's own start and finish: only the ones of the drive chosen in the menu are there.
+
 ### The road's edges: measured, or drawn in the route file (optional, written by the app)
 
 The road's width is measured on each side of the line on its own (Fetch, the centreline step): the edge in the aerial
@@ -369,8 +422,17 @@ the same file: `"name"` is the one in use, whose `"edits"` the build reads, `"ot
 "crests": true, "edits": [...]}`), `"at"` the place of the one in use in the app's list. The named versions an earlier
 app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not read, and Export this project
 leaves them out; to use one, copy its content into `<stage>.pacenotes.json`. A `"based_on"` key an earlier app wrote
-is ignored. Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
+is ignored. `"memo"` is the stage's note before the stage (4 · Pacenotes, at most 600 characters), the same for
+every version: the printed pacenotes show it under the header; the build does not read it. Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
 load and move to the JSON file the first time the app saves.
+
+A stage with [`[[variants]]`](#variants-optional-written-by-the-app) has each variant's calls changed by hand in the same
+file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), chosen in the Pacenotes step's "Calls of".
+They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
+edits too (those outside its start and finish left out), its own winning where both change a corner (but a corner the
+full stage deletes stays deleted); a reversed one has only its own. A variant removed in Route keeps its edits here
+under its name, which a new variant is not given. In the app, a reversed variant is seen on the map and in 3D, not
+driven.
 
 ### `[junctions]` (optional, written by `import-route` and the app)
 
@@ -393,8 +455,8 @@ of each road that leaves the route; paths and bridleways found but off).
 ### `[roadside]` (optional, off unless enabled; prototype)
 
 Ditches, guardrails, stone parapets, retaining walls and rockfaces along the road, and a gravel strip at its edge,
-placed by rules from the terrain model: plausible, not a survey of what is really there; wire and wooden fences and crowd barriers,
-placed by hand only (runs, no rule). Only the stage IR uses it.
+placed by rules from the terrain model: plausible, not a survey of what is really there; wire and wooden fences, barbed wire nets, crowd barriers,
+the rally day's tape, barbed wire fences and safety netting, placed by hand only (runs, no rule). Only the stage IR uses it.
 
 The app's Terrain step (2) sets it per stage: one tick box each for guardrails, ditches, walls, parapets and
 rockfaces (`enabled` is on while any is on or runs are placed; the other keys stay; a kind the file does not name
@@ -449,10 +511,13 @@ Sampled every 2 m on both sides, 0.5 to 8 m beyond the edge:
 | rockface | a steep cut that is bare rock (found by `[scenery]`'s ground cover in the point cloud) or steeper than `rockface_min_slope_deg` | the game's own boulders (six `ForestBoulder` meshes) side by side along the cut's foot, their front 1.5 m beyond the edge, each turned at random and scaled 1.5-4 times (5 m across at most) to about the height a wall would have, a quarter of it in the ground; a box collider 85 % of each one's bounds (`PM_WallRock`) |
 | wire_fence | placed by hand only (Props, Road lines): no rule places it | the game's wire fence, hexagonal netting on dark green posts (`AlsaceProps/FenceModularA`, 2 m modules, 1.7 m high) end to end 1.8 m beyond the edge, beyond the verge, each module standing on the ground under its ends; a box collider over each |
 | wooden_fence | placed by hand only (Props, Road lines): no rule places it | the game's wooden fence, two rough log rails on posts (`LivignoProps/ItaLivModualarFencingD`, 1.2 m high), a piece every 3 m, 1.8 m beyond the edge, on the ground; a box collider over each, wood (`sLogWood`) |
+| barbed_net | placed by hand only (Props, Road lines): no rule places it | the game's field fence from Saverne: square wire netting with one barbed strand on top (`Fences/SmallFencesA/SM_SmallFencesSquareNet`, 4 m panels, 1.2 m high) end to end 1.8 m beyond the edge, on the ground, and a squared wooden post (`SM_SM_SmallFencesWoodSqPole`, 0.98 m) at both ends of every panel, as the game's stage has them; a box collider over each panel (`sArmco`, as the wire fence) and over each post (0.12 m square, 0.98 m high, wood: `sLogWood`) |
 | crowd_barrier_line | placed by hand only (Props, Side props, Road lines): for the rally day. `crowd_barrier` in a file up to 0.8.0: read as this, and saved as this | the service park's metal crowd barrier (`ServicePark/CrowdBarrier1`, 2.1 m, 1.1 m high) every 2 m, 1.5 m beyond the edge, on the ground; a box collider over each |
 | tape_line | placed by hand only (Props, Side props, Road lines): for the rally day, with or without `[rally]` | the rally day's red and white tape, or all `color = "red"` / `"green"`, as `[rally]`'s `tape`: 1 m high, a pole every 4 m, 1.8 m beyond the edge; the car breaks it. Inside a bend with no room for it, it cuts across |
+| barbed_wire | placed by hand only (Props, Side props, Road lines), with or without `[rally]`; `poles = "branch"` (crooked branches, the default when not set) or `"post"` (wooden posts) | the game's barbed wire fence (`BC_LargeTapeActorBarbedWireFence`, three barbed wires 0.8 m high, its own material), 1.8 m beyond the edge, strung as the game's stages have it: on the game's crooked branches (Munster's, of three sizes, about 1.2 to 1.6 m) a pole every 6.2 m at most, or its wooden posts (Sisteron's, 1.13 m) every 4.3 m at most; each pole turned its own way and leaning a little (up to 8 degrees a branch, 5 a post), tied at its top. The car knocks the poles over and the wire with them. Placed as the tape: the builder ties the game's own wire when it places the game's meshes by reference; otherwise one grey wire, not breakable |
+| safety_net | placed by hand only (Props, Side props, Road lines), with or without `[rally]` | the game's orange safety netting (`BC_LargeTapeActor`, 0.8 m high, its own material) 1.8 m beyond the edge, strung as the game's stages have it: on the tape's wooden stake (`SM_WoodenNarrowBeamShort`) every 6 m at most, each stake turned its own way and leaning a little (up to 3 degrees), the netting tied 1 m above the ground and hanging to 0.2 m. The car knocks the stakes over and the netting with them. Placed as the tape: the builder ties the game's own netting when it places the game's meshes by reference; otherwise an orange band of netting, not breakable |
 
-A fence, crowd barrier or tape stands further out (or nearer) with its run's own `offset_m`, 0.5 to 10 m (a tape 0 to 3 m) from the road's edge
+A fence, crowd barrier, tape, barbed wire or safety netting stands further out (or nearer) with its run's own `offset_m`, 0.5 to 10 m (a tape 0 to 3 m) from the road's edge
 to its middle (the app: click it, From the road). The rally day's signs stand between the road and one more than 1.8 m
 out, behind a nearer one.
 
@@ -600,7 +665,8 @@ build).
 
 The rally day along the stage: signs, tape, vehicles, spectators, chicanes (the app's 3 · Props, Rally items;
 `core/rally.py`). Without the table, or without `objects`, nothing is placed: the app's By rules and its map tools write
-`objects`. (Up to 0.8.0 the build then placed it by the rules itself.)
+`objects`. (Up to 0.8.0 the build then placed it by the rules itself.) With `[[variants]]`, each variant's own signs,
+points, vehicles, course marking and chicanes are in its [`rally`](#variants-optional-written-by-the-app), not here.
 
 ```toml
 [rally]
@@ -635,13 +701,14 @@ each. The build takes no notice of it.
 | start, time_control, zone_end, finish_warning, finish, stop_3, stop_2, stop_1, stop | on both sides of the road, facing the drivers: the clock 25 m before the start, the end of the control 25 m after it; the flying finish with its warning 100 m before; the STOP at `[timing]`'s stop (else 130 m after the finish) with the boards of three, two and one stripe 150, 100 and 50 m before it, closer together when there is less room |
 | radio_point, radio_warning, medical_point, medical_warning | radio at the start, the finish and every radio_every_m; medical at the start and, from 15 km on, one per 15 km; those on the way warned 100 m before |
 | tape, plastic_barrier, no_public | each side road closed 3 m from the stage's edge, barriers behind the tape, a sign at its ends; the outside of bends under 45 m of radius, where there is ground to stand on; the front of each group of spectators. A tape stops 0.3 m short of a building's wall (a piece under 2 m is left out), and no barrier or sign stands in one |
-| ambulance, intervention_car, service_car | an ambulance and the intervention car by the start's medical point, an ambulance at each other one: level ground 6 to 14 m from the edge, clear of buildings, at a side road when there is one. service_car: by hand |
+| ambulance, intervention_car, service_car | an ambulance and the intervention car by the start's medical point, an ambulance at each other one: level ground 6 to 14 m from the edge, clear of buildings, at a side road when there is one. service_car: by hand only; By rules on the vehicles leaves it where it is |
 | parked_car, crew_van, recovery_tractor | by hand only: the game's parked vehicles, each with a `model` and a `color` (below) |
 | junction_arrow, distance_sign | course marking, by its own By rules only (Place all by rules leaves it out). As the game's own stages have it, each with a `model` (below), beside the road only. At each junction (a side road kept) an orange arrow the way the stage goes (30° or more is a turn), on the outside of the turn, and a yellow one the same way 100 m before, unless another junction is nearer. Boards 150, 100 and 50 m before a bend of 110° or more after 60 m of straight road, or of 80° or more after 120 m. A distance board stands on a stake in the ground, on a rubber foot on a road |
 | jump_measure, corner_cut | by hand only: course marking, the first with a `model` (below). The corner cut pole is a prop: no penalty goes with it |
+| canopy_tent | with the control signs (they are placed together): the white canopy tent of a control, the game's 3 m tent drawn 1.3 times as big (4.2 m square and 3.9 m high), upright: one over the STOP's desk (the builder stands the game's desk and marshals on the right edge just after the STOP), its legs 0.4 m before the STOP and 3.6 m after it, the desk and a marshal between them, square with the road, its legs on the road's side at the edge; none at the start, where the game has its own start and the service park beside it. Spectators keep 3 m from it; more by hand, anywhere. The car hits its four legs and goes under its roof |
 | spectator | 25 m from the edge at the road's level, 10 m when 1 m above it, 3 m when 2 m above; never below the road, outside a bend under 120 m of radius, within 100 m after a crest, in a side road, in a wood or a clearing in one (a group's place has at most one tree within 10 m, and none in the way to the road), on ground steeper than 1 in 2, or in a building `[scenery]` draws or within 1 m of its walls |
 | crowd_barrier | by hand only: along the line drawn (Props, Free props, Rally lines), anywhere, on the road too. The one that follows the road is `crowd_barrier_line` in [`[roadside]`](#roadside-optional-off-unless-enabled-prototype) |
-| bale_left, bale_right, chevron_left, chevron_right, cone, hay_bale | by hand only: chicanes and bales, anywhere, on the road too. The bales' arrows point left or right as a driver sees them |
+| bale_left, bale_right, chevron_left, chevron_right, cone, hay_bale, hay_bale_standing, straw_bale, straw_bale_standing | by hand only: chicanes and bales, anywhere, on the road too. The chicane bales' arrows point left or right as a driver sees them. `hay_bale` is the game's wrapped (silage) bale from Wales, dark grey; `straw_bale` its straw one, as in Alsace. Each lies on its side, or stands on end with `_standing` (the game has no standing wrapped bale: the lying one is stood up) |
 
 A `model` and `color` are ones the game has; without them the first listed. The app writes them when one is put on the
 map, a vehicle's picked by chance.
@@ -711,7 +778,7 @@ In the app, a change in 5 · Cameras is kept as the Terrain step's are: in the s
 says unsaved), in the stage file on Save, and Build asks to save first. Under the cameras the panel says where the
 changes are on their way to the game: not saved yet; saved but not in the last build (the Stage IR's
 `replay/cameras.json` was placed with another `[replay]`; Build the cameras runs the `replay_cameras` step now, as
-7 · Build does); or in the last build, so that 8 · Install puts them in the game.
+6 · Build does); or in the last build, so that 8 · Install puts them in the game.
 
 ### `[native_ground]` (optional, off unless enabled)
 
@@ -748,6 +815,16 @@ green and ripe fields, bare soil, meadow, forest floor, scrub, yards and wetland
 `native_terrain_texturing.py`). Banks, steep faces and the verge stay as they are. The textures go with the regional
 style, with Greece's own soil, meadow and needles and Monte Carlo's needles; for a mix of your own, with the style most of it is from.
 
+**In the 3D view** (6 · Build, 3D; the legend's "ground" buttons, "aerial" or "game": it starts in "game" for a stage with
+`enabled = true`, else in "aerial"): the terrain in
+plain colours, sorted as the builder sorts it: the road, the verge and the ditches by their surface code, then banks and
+steep faces by `dirt_slope_deg` and `rock_slope_deg`, then the land cover map (with `land_cover`), then `grass`. Each
+colour is the one the game draws that texture in (its mean colour, saturation and tint from the builder's
+`config/native-ground.toml`; `builds/ground_look.py`). It shows where each kind goes, not how it looks up close: no game
+texture, and not the builder's patches or smooth borders. Beside an asphalt look with a worn edge (the builder's
+`road_edge`), the verge, the edge strip and the unlined ditches are drawn as the ground around them, as the game draws
+them. It follows the Terrain step's settings as they are, before a new build; untick it for the aerial imagery.
+
 - The map is in the Stage IR (`render/land_cover/`, [stage-ir.md](stage-ir.md)) wherever a source serves the stage, whatever
   this says, so turning it on or off needs only an install. A stage built before needs Fetch and Build once.
 - The app writes `land_cover = true` when it turns the game's textures on in a stage for the first time. A stage whose
@@ -777,7 +854,7 @@ settings draws the patches with hard edges either way.
 | `[[links]]` | `title`, `url`: reference pages about the real stage, carried into the exports, never fetched |
 | `[export.package]` | optional, off unless present: the stage package for the Blender viewer. `id`, `road_width` (fallback) |
 | `[export.stage_ir]` | `id`, `surfaces` (mesh material → surface code overrides), `[[variants]]` (`full`, sections, `fit_host`) |
-| `[install]` | no longer written. An older file's `road_look` (one look per surface kind, `{ Tarmac = "alsace_dark", Gravel = "wales" }`, or one look `"greece"`, which meant gravel only) is moved into the stretches' `look` on load ([Road looks](#road-looks)): each stretch without one takes its kind's |
+| `[install]` | `art`: where the stage's own menu picture (`<stage>.art.png`) is cropped, `{ zoom, x, y }`, only the keys that are not the default (1, 0.5, 0.5) ([menu-images.md](menu-images.md#your-own-tile-and-stage-pictures)). `road_look` is no longer written: an older file's `road_look` (one look per surface kind, `{ Tarmac = "alsace_dark", Gravel = "wales" }`, or one look `"greece"`, which meant gravel only) is moved into the stretches' `look` on load ([Road looks](#road-looks)): each stretch without one takes its kind's |
 
 ## Placement and checks
 

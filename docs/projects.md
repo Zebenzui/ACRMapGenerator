@@ -23,8 +23,8 @@ everything the app fetches and builds from it, is in that folder.
  3 Props      move, add, remove props   ◄──────────────  guardrails, rally-day signs, tape, spectators placed by rules
  4 Pacenotes  change, add, remove calls ◄──────────────  calls computed from the centre line
  5 Cameras    move, lock, turn off      ◄──────────────  replay cameras placed where they see the car
- 6 Menu       images, descriptions, credits
- 7 Build                                     ─────────► Stage IR: ground, scenery, road, gates, calls, cameras, menu
+ 6 Build                                     ─────────► Stage IR: ground, scenery, road, gates, calls, cameras, menu
+ 7 Menu       logo, rally plates        ◄──────────────  what the game's menu will show, from the Stage IRs
  8 Install                                   ─────────► the builder makes the ACR mod from the Stage IR
 ```
 

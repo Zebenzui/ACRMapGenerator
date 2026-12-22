@@ -322,12 +322,12 @@ function drawOverview() {
 
 // edits waiting to be saved: a stage's, or the location's
 function anyEdits() {
-  // edits, a route file opened that is not the project yet (Save writes it into the project), pacenotes and Terrain
-  // choices not saved
+  // edits, a route file opened that is not the project yet (Save writes it into the project), pacenotes, Terrain
+  // choices and 7 · Menu's pictures not saved
   const f = state.file;
   return (
     state.outlines.some((x) => x.edited) ||
-    !!(f && (f.location_edited || !f.saved || (f.pacenotes_unsaved || []).length || (f.terrain_unsaved || []).length))
+    !!(f && (f.location_edited || !f.saved || (f.pacenotes_unsaved || []).length || (f.terrain_unsaved || []).length || f.menu_unsaved))
   );
 }
 
@@ -343,6 +343,7 @@ function showLocation() {
   $("author-url").value = a.url || "";
   renderLicence();
   renderWeather(); // weather.js
+  logo.render(); // logo.js
   locMeta();
   $("location-edit").hidden = false;
 }

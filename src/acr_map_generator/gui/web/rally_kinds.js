@@ -4,7 +4,8 @@
 "use strict";
 
 // kind -> name, plural, colour on the map, its size seen from above in metres (across, along where it looks);
-// top: what it is drawn as from above (RALLY_TOP; a plain box without); other: the same thing pointing the other way. The names here are the English the page has before its language is in;
+// top: what it is drawn as from above (RALLY_TOP; a plain box without); other: the same thing pointing the other way;
+// upright: the same bale lying on its side (the kind without _standing) or standing on end. The names here are the English the page has before its language is in;
 // name and plural are read in the language chosen (locales/<lang>/props.json: props.kind.<kind>, .plural)
 const RALLY = {
   start: { name: "Start sign", plural: "Start signs", color: "#e53935" },
@@ -27,8 +28,12 @@ const RALLY = {
   distance_sign: { name: "Distance board", plural: "Distance boards", color: "#f2f2f2", size: [0.48, 0.1] },
   jump_measure: { name: "Jump measure", plural: "Jump measures", color: "#f2f2f2", size: [0.35, 0.1] },
   corner_cut: { name: "Corner cut pole", plural: "Corner cut poles", color: "#d32f2f", size: [0.28, 0.28] },
+  canopy_tent: { name: "Canopy tent", plural: "Canopy tents", color: "#f2f2f2", size: [4.2, 4.2] },
   plastic_barrier: { name: "Plastic barrier", plural: "Plastic barriers", color: "#eceff1", size: [1.52, 0.54] },
-  hay_bale: { name: "Hay bale", plural: "Hay bales", color: "#d4a94a", size: [1.5, 1.75] },
+  hay_bale: { name: "Wrapped bale, lying", plural: "Wrapped bales, lying", color: "#4a4d50", size: [1.5, 1.75], upright: "hay_bale_standing" },
+  hay_bale_standing: { name: "Wrapped bale, standing", plural: "Wrapped bales, standing", color: "#4a4d50", size: [1.52, 1.52], upright: "hay_bale" },
+  straw_bale: { name: "Straw bale, lying", plural: "Straw bales, lying", color: "#d4a94a", size: [1.6, 1.32], upright: "straw_bale_standing" },
+  straw_bale_standing: { name: "Straw bale, standing", plural: "Straw bales, standing", color: "#d4a94a", size: [1.54, 1.54], upright: "straw_bale" },
   ambulance: { name: "Ambulance", plural: "Ambulances", color: "#ffffff", size: [2.5, 6], top: "ambulance" },
   intervention_car: { name: "Intervention car", plural: "Intervention cars", color: "#ef5350", size: [2.4, 5.1], top: "suv" },
   service_car: { name: "Security car", plural: "Security cars", color: "#c62828", size: [2.2, 5.1], top: "service" },
@@ -62,10 +67,10 @@ for (const [kind, d] of Object.entries(RALLY)) {
 // the colour it has on the map (a badge's, a dot's, a footprint's edge: rally.icon) and under its button. What a
 // kind is for shows by its colour, which one it is by its picture (view.js ICONS); ink: the picture's colour on it
 const RALLY_CATEGORIES = {
-  control: { color: "#e53935", kinds: ["start", "time_control", "zone_end", "finish_warning", "finish", "stop_3", "stop_2", "stop_1", "stop"] },
+  control: { color: "#e53935", kinds: ["start", "time_control", "zone_end", "finish_warning", "finish", "stop_3", "stop_2", "stop_1", "stop", "canopy_tent"] },
   safety: { color: "#1e88e5", kinds: ["radio_warning", "radio_point", "medical_warning", "medical_point"] },
   course: { color: "#8e24aa", kinds: ["junction_arrow", "distance_sign", "jump_measure", "corner_cut", "no_public", "plastic_barrier"] },
-  chicane: { color: "#fb8c00", kinds: ["bale_left", "bale_right", "chevron_left", "chevron_right", "cone", "hay_bale"] },
+  chicane: { color: "#fb8c00", kinds: ["bale_left", "bale_right", "chevron_left", "chevron_right", "cone", "hay_bale", "hay_bale_standing", "straw_bale", "straw_bale_standing"] },
   vehicles: { color: "#546e7a", kinds: ["ambulance", "intervention_car", "service_car", "parked_car", "crew_van", "recovery_tractor"] },
   spectators: { color: "#fbc02d", ink: "#212121", kinds: ["spectator_group", "spectator"] },
   lines: { color: "#c62828", kinds: ["tape", "crowd_barrier"] },
@@ -91,7 +96,7 @@ const TAPE_COLORS = { "": "#d50000", red: "#b71c1c", green: "#2e7d32" };
 // drawn as a line, point by point (core/rally.py LINES); the others are put at a place
 const RALLY_LINES = RALLY_CATEGORIES.lines.kinds;
 const RALLY_BY_HAND = ["chicane", "crowd_barriers", "parked"]; // the groups no rule places (core/rally.py BY_HAND)
-const RALLY_ROUND = ["bale_left", "bale_right", "cone", "spectator", "corner_cut"];
+const RALLY_ROUND = ["bale_left", "bale_right", "cone", "spectator", "corner_cut", "hay_bale_standing", "straw_bale_standing"];
 const RALLY_CARS = RALLY_CATEGORIES.vehicles.kinds;
 // the vehicles from above, in a box of 24 x 60 stretched to their size, the nose up: a car's body, its windows all
 // round (cabin) and the roof in them
@@ -235,10 +240,26 @@ const RALLY_PICTURE = {
     "A red pole on its block, 1.9 m high, on the inside of a corner so that nobody cuts it. A prop: no penalty goes with it. The car knocks it over",
     RP_GROUND + '<path d="M99.5 23.5h1v27h-1z" fill="#d32f2f"/><path d="M99.5 25.5h1v2h-1z" fill="#fff"/><path d="M97.2 50h5.6v12h-5.6z" fill="#b71c1c" stroke="#222" stroke-width=".6"/>',
   ],
+  canopy_tent: [
+    "The white canopy tent of a control, 3.2 m square and 3 m high. The car hits its legs and goes under its roof",
+    RP_GROUND + '<path d="M70 62V29M130 62V29" stroke="#b0b7bb" stroke-width="1.6"/><path d="M68 29h64v-5L100 3 68 24z" fill="#f5f5f5" stroke="#555"/><path d="M68 24h64" stroke="#555"/>',
+  ],
   plastic_barrier: ["A white plastic barrier, 1.5 m wide: the car knocks it over", RP_GROUND + '<path d="M85 62l3-16h24l3 16z" fill="#f5f5f5" stroke="#555"/>'],
   hay_bale: [
-    "A round bale of hay, 1.5 m. Solid",
+    "A round bale wrapped in dark plastic (silage), 1.5 m, as in Wales, lying on its side. Solid",
+    RP_GROUND + '<circle cx="100" cy="47" r="15" fill="#4a4d50" stroke="#222"/><path d="M89.5 36.5q10.5 4 21 0M89.5 57.5q10.5-4 21 0" fill="none" stroke="#6b7074"/>',
+  ],
+  straw_bale: [
+    "A round bale of straw, 1.5 m, as in Alsace's fields, lying on its side. Solid",
     RP_GROUND + '<circle cx="100" cy="47" r="15" fill="#d4a94a" stroke="#7a5a1c"/><circle cx="100" cy="47" r="9" fill="none" stroke="#7a5a1c"/><circle cx="100" cy="47" r="4" fill="none" stroke="#7a5a1c"/>',
+  ],
+  hay_bale_standing: [
+    "A round bale wrapped in dark plastic (silage), as in Wales, standing on end: 1.8 m high. Solid",
+    RP_GROUND + '<path d="M85 62V28q0-4 15-4t15 4v34z" fill="#4a4d50" stroke="#222"/><path d="M85 28q15 5 30 0M85 40h30M85 52h30" fill="none" stroke="#6b7074"/>',
+  ],
+  straw_bale_standing: [
+    "A round bale of straw, as in Alsace's fields, standing on end: 1.2 m high, 1.5 m across. Solid",
+    RP_GROUND + '<path d="M84.5 62V38q0-4 15.5-4t15.5 4v24z" fill="#d4a94a" stroke="#7a5a1c"/><path d="M84.5 38q15.5 5 31 0M84.5 46h31M84.5 54h31" fill="none" stroke="#b98d35"/>',
   ],
   ambulance: ["The ambulance, in the livery of the stage's country, or another chosen on its card. Solid", rpVan("#fafafa", '<path d="M3.2-27H76V-23H3.2Z" fill="#e53935"/><path d="M48-46.5h24v15H48z" fill="#455a64"/><path d="M21-46h5v5h5v5h-5v5h-5v-5h-5v-5h5z" fill="#d32f2f"/><path d="M64-54.4q1-4 4-4h8q3 0 4 4.4z" fill="#1e66ff"/>')],
   intervention_car: ["The intervention car: an SUV. Solid", rpSuv("#e53935")],

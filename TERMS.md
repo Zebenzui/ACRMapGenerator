@@ -10,7 +10,7 @@ build, you accept them.
 
 ## Free to use
 
-You may use an official build for free, and make stages with it for yourself and for others.
+You may use an official build for free under these terms, and make stages with it for yourself and for others.
 
 ## Credit is always required when you distribute a stage
 
@@ -20,8 +20,8 @@ loads; the Stage IR it is built from; a stage package; or any file made from the
 makes", names them), without exception, you must:
 
 1. **keep the tool's credit** that the build puts in the stage: "Made with ACR Map Generator" and
-   <https://github.com/icq4ever/ACRMapGenerator> (shown in the game's location info box and written in the export
-   files), and
+   <https://github.com/icq4ever/ACRMapGenerator> (both written in the export files; the first is also shown in the
+   game's location info box), and
 
 2. **name the tool where you publish the stage**: write "Made with ACR Map Generator" with a link to
    <https://github.com/icq4ever/ACRMapGenerator> on its download page, release notes or description, and
@@ -32,11 +32,24 @@ makes", names them), without exception, you must:
 
 Changing a stage by hand afterwards, or any permission to sell it, does not remove these conditions.
 
+## Credit in videos, streams and pictures
+
+When you publish a video, a stream or pictures of a stage made with an official build (on YouTube, Twitch, social
+media or anywhere else, whether it earns money or not), write in its description, or in the video itself where it
+has no description:
+
+1. "Made with ACR Map Generator" with a link to <https://github.com/icq4ever/ACRMapGenerator>, and
+
+2. the open data's attribution, as the stage's CREDITS.md lists it.
+
+An unlisted or private video needs it once it is made public.
+
 ## Sharing a stage's design
 
 A stage's design (the project: its project file and its stages' files, as Settings, Export this project zips them)
 may be shared for others to build or change. It must keep its original authors (the `author` in the project file
-and in the stage files); you may add your own information beside theirs where needed.
+and in the stage files) and its licence, as the project names it (`[project] licence`, CC BY-SA 4.0 for a new
+project); you may add your own information beside theirs where needed.
 
 ## Selling a stage
 
@@ -46,8 +59,8 @@ are not set yet. A stage sold with permission must carry the credit above all th
 
 ## If you do not follow these terms
 
-If you distribute a stage without the credit, or otherwise break these terms, your right to use the official builds
-ends. Putting the credit back restores it.
+If you distribute a stage, or publish a video, stream or pictures of it, without the credit, or otherwise break
+these terms, your right to use the official builds ends. Putting the credit back restores it.
 
 ## Changes to these terms
 
@@ -68,17 +81,18 @@ the build you installed apply to it and to the stages made with it.
 
 - **The software and data it uses** keep their own licences (THIRD_PARTY_NOTICES.md).
 
-- **The source data's attribution** (LiDAR, aerial imagery, OpenStreetMap) is required by the data's own licences,
-  separately from these terms; the stage's manifest.json lists it (docs/licensing.md).
+- **The source data's attribution** (terrain, aerial imagery, land cover, OpenStreetMap) is required by the data's
+  own licences, separately from these terms; the stage's CREDITS.md lists it (docs/licensing.md).
 
-- **Assetto Corsa Rally's own terms** govern whether and how game mods may be distributed.
+- **Assetto Corsa Rally's own terms** govern whether and how game mods may be distributed: its end user licence
+  agreement (EULA), <https://store.steampowered.com/eula/3917090_eula_0>.
 
 ## Respect for open data
 
 Stages made with ACR Map Generator are built from data that public bodies (the European Union's Copernicus
 programme and national and regional mapping agencies) and the OpenStreetMap community open to everyone. Respect
-their work: their licences require their attribution, so a stage distributed without it breaks those licences,
-whatever these terms say. Do not present a stage as made or endorsed by them.
+their work: their licences require their attribution, so a stage distributed, or shown in a video, without it breaks
+those licences, whatever these terms say. Do not present a stage as made or endorsed by them.
 
 ## Your responsibility
 

@@ -19,12 +19,13 @@ internal sealed class OnRoad
 
     public bool Has(string template) => _templates.Contains(template);
 
-    public OnRoad(JsonNode? objects, StageBuild.Placement pl)
+    /// more: instances besides objects.instances (with variants: each drive's own, Variants.cs).
+    public OnRoad(JsonNode? objects, StageBuild.Placement pl, IEnumerable<JsonNode?>? more = null)
     {
         foreach (var (name, tpl) in objects?["templates"] as JsonObject ?? [])
             if (Template(tpl)) _templates.Add(name);
         if (_templates.Count == 0) return;
-        foreach (var inst in objects!["instances"]!.AsArray())
+        foreach (var inst in objects!["instances"]!.AsArray().Concat(more ?? []))
         {
             if (!_templates.Contains(inst!["template"]!.GetValue<string>())) continue;
             var o = ObjectColliders.Trs(inst["transform"]).Translation;

@@ -59,10 +59,29 @@ comes from `stage.json` and can be overridden:
 | `-Country` | from `location.country` (ISO code or English name) -> a vanilla `DT_Countries` row |
 | `-Surface` | longest `surface_segments[].surface` -> Gravel / Tarmac / Snow |
 | `-Template` | the vanilla location of that surface: Wales / Alsace / Livigno (its tile and info-box data) |
-| `-Description` | "<location.name>. Built from <sources.attribution>." |
-| `-Tile`, `-Logo` | a vanilla tile / logo row; default: the template's tile and a generated "RALLY <location>" plate |
-| `-LogoColors` | plate colours, `"<plate>,<stripe>,..."` |
-| (start location) | always from `coordinates.start_geo`: spec `Variants[0].Start` {`Latitude`, `Longitude`} in degrees, the menu's `StartLocation` (fork extension, `MenuInfo.cs`); none in the IR: the template's |
+| `-Description` | "<location.name>. Built from <sources.attribution>." (ACRMapGenerator passes its own: the project's description, its author, its credit and the data's). Specs of one location that differ in it, its name or country: a warning, and the first spec's is used (fork extension) |
+| `-Tile`, `-Logo` | a vanilla tile / logo row; default: the IR's own tile (below), else the template's, and a generated "RALLY <location>" plate |
+| `-TilePng` | the location's own tile, any size (default `<IR>/menu/tile.png` when it exists; `none`: the template's, as ACRMG passes when the project has none), spec `Location.TilePng`: cropped to 406x737 around `-TileX` / `-TileY` (the crop's centre, shares of the image's width and height, default 0.5) and made smaller by `-TileZoom` (1 to 8) (`MenuArt.Placed`). Not with `-Tile` |
+| `-ArtPng` | the stage's own art, any size (default `<IR>/menu/art.png` when it exists; `none`: the template's), spec `Menu.ArtPng`: its backdrop (1325x922), banner (1720x448) and lobby picture (170x100), each the largest crop of its shape around `-ArtX` / `-ArtY`, made smaller by `-ArtZoom`, as the tile. Without it the template's pictures stay |
+| `-LogoColors` | no longer used (the generated plate's look is `-LogoStyle`); kept so old calls still work |
+| `-LogoStyle` | the generated plate's style, spec `Location.LogoStyle`: `assets/rally-plate/banner-round-<style>.png` (charcoal-gold, green-gold, navy-white, petrol-white, burgundy-gold, maroon-white, charcoal-orange, purple-gold, brown-gold, slate-white, orange-white); default charcoal-gold. With `-LogoFrame` also the frame's |
+| `-LogoFrame` | an own logo (`-LogoPng` or `<IR>/menu/logo.png`) is put in the rally plate of `-LogoStyle`, spec `Location.LogoFrame` (`scripts/location-logo-frame.ps1`): it covers the plate's inside, centred, under the style's frame. Without it the image is fitted as it is (`scripts/location-logo-png.ps1`) |
+| `-LogoNoTag` | with `-LogoFrame`: the plate without its ACRMG band, spec `Location.LogoTag` false |
+| `-NoOwnLogo` | the generated plate even when the IR has an own logo (`<IR>/menu/logo.png`): a style picked over it in the app |
+| `-NoPlates` | no rally plate banners on the cars. By default the spec has `Location.Plates`: the location's round sticker and the door's wide banner, in `-LogoStyle` (`scripts/rally-plates.ps1`, `DT_StickersTrackLogos`) |
+| `-PlatePng` | an own image on the door's wide banner (default `<IR>/menu/plate.png` when it exists), spec `Location.Plate`; with `-PlateOptions` "tag=true;style=<style>;zoom=1;x=0;y=0;rotate=0;background=#rrggbb;text=false;text_colour=white;text_y=0" (any of them) (`scripts/plate-wide.ps1`). The round sticker is the location's menu logo |
+| `-PlateNoBorder` | the door's wide banner without its border in the style's rim colour, spec `Location.PlateBorder` false |
+| `-LogoZoom` | with `-LogoFrame`: the image's size, 1 (the default) covering the plate's inside, 0.1 to 8; smaller shows the background around it. Spec `Location.LogoZoom` |
+| `-LogoText` | with `-LogoFrame`: "RALLY" and the location name written over the image as the generated logo has them (`scripts/rally-plate-text.ps1`), spec `Location.LogoText` |
+| `-LogoTextOffsetY` | with `-LogoText`: the text moved down by pixels of the 800x352 plate, up when negative (default 0), spec `Location.LogoTextOffsetY` |
+| `-LogoTextColour` | with `-LogoText`: `white` (the default, with a soft shadow) or `black`, spec `Location.LogoTextColour` |
+| `-LogoRotate` | with `-LogoFrame`: the image turned clockwise about its centre, in degrees (default 0), spec `Location.LogoRotate` |
+| `-LogoBackground` | with `-LogoFrame`: the colour (#rrggbb) behind the image's transparent parts, spec `Location.LogoBackground`; default the style's plate colour (`assets/rally-plate/styles.json`) |
+| `-LogoOffsetX`, `-LogoOffsetY` | with `-LogoFrame`: the image's centre moved right / down by a share of the inside's width / height (default 0), spec `Location.LogoOffsetX` / `LogoOffsetY`; held (by the turned image's bounding box) so that a larger image still covers the inside and a smaller one stays inside it |
+| (difficulty) | from `difficulty.level` (1-10, the app's estimate from the pacenotes): spec `Variants[].DifficultyLevel` (a variant's from its own file), the menu's `DifficultyLevel`; a new location's `DifficultyLevelData` is the mean of its stages' (fork extension, `MenuDifficulty.cs`); none in the IR: the template's |
+| (road width) | from `difficulty.width_m` (the median width of the timed gates), to 0.1 m: spec `Variants[].RoadWidth` (a variant's from its own file), the menu's `AverageRoadWidness` ("Road Width"; fork extension, `MenuRoadWidth.cs`); none in the IR: the template's 4.5 m |
+| (data layers) | always: two data layers of its own for the stage and for each variant (fork extension, acr-ref `DataLayers.cs`): spec `OwnLayers` (`DL_<Id>[_<name>]GameplayActors` with its `Drive`, whose gameplay cell and marshals' cells stage-build puts in it; `DL_<Id>[_<name>]RallyProps`), `DataLayers` (their `DT_DataLayers` rows `<Id>[_<name>]GameplayActors`, `<Id>[_<name>]RallyProps`) and each variant's `DataLayers` (its two rows). See [additive-plan.md](additive-plan.md) (a) and Variants below |
+| (start location) | always from `coordinates.start_geo`: spec `Variants[].Start` {`Latitude`, `Longitude`} in degrees, a variant's from its own file, the menu's `StartLocation` (fork extension, `MenuInfo.cs`); none in the IR: the template's |
 | `-SkySection` | a `config/sky.toml` section; default: the sun of the stage's own place, from `coordinates.start_geo` (spec `Sky`: a local summer afternoon; none in the IR: the host sky as shipped) |
 | `-SkyTimeZone` | that sun's UTC offset in force there on its date (ACRMG passes the legal one); default: the longitude's hour |
 | `-VisualStyle` | a `[textured.<style>]` of `config/visuals.toml` for the road look; default: `gravel_fine` (Loutraki's gravel road) for a gravel stage that is mostly `GravelFine`, the Greek stages' gravel, else by the surface (Tarmac: Monte Carlo's asphalt, Gravel: Hafren's gravel) |
@@ -83,7 +102,7 @@ pwsh -File mods\additive\build.ps1 -Stages work\acr\specs-ir -Verify
 
 For each spec with `IrDir`, `stage-build` runs with `--ir-producer 1` (fork extension: the rules for IRs from other
 producers only, e.g. the road's codes taken under the centreline itself) and without the DR2-only options (no DR2
-render ground, canopies or default sky), and adds what the IR carries: the vista ring when `render/vista.glb` exists, pace notes when
+render ground, canopies or default sky), and adds what the IR carries: the vista ring when `render/vista.glb` exists, pacenotes when
 `pacenotes.tokens` is non-empty, object collision when `objects` is set (drawn from the IR's object render meshes;
 with a ground bake, each wall class with an `object_<class>_texture` in `[textured]` of `config/visuals.toml` gets
 that game texture as a new MIC, box-mapped every `object_<class>_tile_m`; a template with `acr_render` {`mesh`,
@@ -213,6 +232,55 @@ Then the usual overlay, relocate, menu images and registry. `-Verify` re-reads e
 
 Output: `work\acr\additive\dist\<prefix>_s_<id>_P.*` per stage and `<prefix>_registry_P.*`.
 `-Prefix` overrides `$env:ACRXS_PREFIX` (default `zz_acrxs`).
+
+### Variants
+
+Fork extension. A Stage IR can list other ways to drive the stage (`variants` in `stage.json`, a `variants/<name>/stage.json` each).
+`gen-ir-spec.ps1` writes a spec variant for each after the full stage's (`Ir` is its name, `<Id>_<name>` its row), and they all end up
+in one level under one track:
+
+- **What is driven** is each variant's own. Each drive (the full stage and each variant) has two data layers of its own, as each of
+  the game's variants has: spec `OwnLayers` `DL_<Id>[_<name>]GameplayActors` (with its `Drive`: `full` or the variant's name) and
+  `DL_<Id>[_<name>]RallyProps` (empty for now), and its row in `DT_TracksVariants` names those two (`DataLayers`). Its gameplay cell, for its splines,
+  sectors, triggers, respawn walls and gantries, is one of Hafren's cells under that cell's name, in its GameplayActors layer
+  alone: first Hafren's four that are not spatially loaded, then cells of Hafren's grid, taken off it as the marshals' are
+  (`tools/acr-ref/Variants.cs`). stage-build's report has each one's cell and layer (`variant_layout`). With `ReplayCameras`, its replay cameras are there too,
+  from its own `variants/<name>/replay/cameras.json` (without the file: placed by the ground alone, along its road). Its pacenotes are a table of its own, `DT_Pacenote_<name>`.
+- **What is seen** is shared, in a level that is always loaded (`StageVisuals`, held by the actor `AcrMgStage`): the road, the ground and the
+  objects. Without variants it all stays in the gameplay cell, as before.
+- **Its own objects** (`drive_objects` in each drive's `stage.json`, the full stage's in the main one: its own rally day items from
+  ACRMapGenerator, the signs, points, vehicles, course items and chicanes placed for that drive) go into its gameplay cell beside its gantries, so they are
+  seen only when it is driven. A `knock_over` one is the game's loose prop the car knocks over, with the ground under it, placed as the
+  shared ones are (`docs/stage-ir.md`, `objects.templates.*.knock_over`). Any other (solid: a canopy tent, a parked ambulance) is placed
+  by reference as the shared ones and the gantries are, and its collider shapes (the shared objects' rules, `config/object-collision.toml`)
+  go into the BakedData, which every drive shares, under that drive's own GameplayActors layer in its stride map
+  (`DataLayerToSimpleCollisionDataIndices`): a layer's colliders are there only while that layer is loaded, as the game's own rally
+  props' are, so the tent is solid in its own drive and nowhere else (`tools/acr-ref/Variants.Colliders.cs`). Only one that was placed
+  gets its colliders; a cone shape is left out with a note. Checked in game: a drive's own ambulance is solid in that drive, and
+  another drive's ambulance at the roadside is not there at all (no invisible wall). `[drive_objects] colliders = false` in
+  `config/object-collision.toml` places them drawn only (decor, no collider); stage-check then notes it.
+  One that cannot be placed is left out, never drawn in the shared level, and the cell's `drive_objects.not_placed` in the report says
+  why. The shared objects' refusals hold for them too: a mirroring
+  `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at LOD0, which
+  the game draws) or is over `max_game_mesh_triangles` is left out. Where a shared one would then be copied into the shared mesh or
+  drawn as its collider shapes, a drive's is not drawn at all. The cell's `drive_objects` has how many were listed and placed (`solid`:
+  of them by reference, `by_reference`: their components); the report's `baked.drive_objects` each drive's colliders and stride.
+  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none, and
+  that each drive's colliders are under its layer's key alone and under no other key (`None` is every drive's); a drive
+  that lists some and has none placed fails (knock-over and solid counted together), one with some left out has a note for each.
+  Built without objects (no `--objects`, or
+  `[objects] enabled = 0`), the cell's `drive_objects.off` says so and `stage-check` notes it instead of failing.
+- **Hafren's other cells** go to one of Hafren's own layers (reverse RallyProps), which no row loads.
+- **The menu** has a route map, an elevation profile, sectors and surfaces per variant.
+
+- **Marshals** (`-Marshals`) stand at each drive's own start and finish. Hafren's two groups are moved to each drive's road, and each
+  group is saved as one of Hafren's cells, none of which the stage loads. Hafren's cells are loaded by distance to their square of its
+  grid, which a longer stage lies mostly outside of, so the cell is taken off it: it goes to the grid's top level, not spatially
+  loaded, with the drive's GameplayActors layer alone, as the gameplay cells are. The report has each group's cell (`marshals.drives`).
+
+The service park stays at the full stage's start. stage-build checks every variant as it checks the
+full stage; `-Verify` follows each menu row to its data layer, its cell and its pacenotes, and its marshals' cells, which no other drive loads. Write the spec again
+when the IR's variants change: the registry refuses one that does not match.
 
 ## 3. Install
 

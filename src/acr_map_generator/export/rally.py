@@ -85,6 +85,19 @@ STRAIGHT = 1 / 57.0  # 1/m: the mean curvature over 20 m of a stretch that count
 
 CAR_OFF = (6.0, 14.0)  # m beyond the edge where an ambulance may stand (its middle)
 CAR_LEVEL = 0.5  # m its footprint may rise or fall
+CAR_FOOT = (3.0, 1.3, 4.6, 4.5)  # m: half its length and width, its footprint clear of the edge and of a tree trunk
+# the canopy tent of a control over the STOP's desk: the builder stands the game's desk and its marshals on the right
+# edge of the road from the STOP to 6 m after it (builder Marshals.cs, as Hafren's); the tent's middle TENT_AT m after
+# the STOP and TENT_EDGE m beyond the right edge, its legs on the road's side at the edge, square with the road, the
+# desk under its roof. None at the start: the game has its own start there, and the service park beside it with its
+# tents
+TENT_SCALE = 1.3  # the game's 3 m tent drawn this much bigger: 4.2 m square, 3.9 m high, its eave at 3 m
+TENT_HALF = round(1.6 * TENT_SCALE, 3)  # m: half its side
+TENT_LEG = round(1.535 * TENT_SCALE, 3)  # m from its middle to a leg's, along and across
+# its legs 0.4 m before the STOP and 3.6 m after it, the road's side ones at the edge: the desk (0.5 m after the STOP)
+# and a marshal (1.9 m) between them, the next marshal (4.2 m) clear
+TENT_AT, TENT_EDGE = 1.6, TENT_LEG
+TENT_CLEAR = 3.0  # m a spectator stands from its middle at least
 # m clear of a building's walls, as [scenery] draws it (#275): a spectator, a vehicle's footprint, a sign beside the road
 PERSON_CLEAR, CAR_CLEAR, SIGN_CLEAR = 1.0, 0.5, 0.5
 TAPE_CLEAR, TAPE_MIN = 0.3, 2.0  # m: a tape stops this far from a wall; a piece of it shorter than this is dropped
@@ -214,6 +227,7 @@ class _Placer:
         self.out: list[dict] = []
         self.notes: list[str] = []
         self.signs: list[np.ndarray] = []  # where the control, radio and medical signs stand
+        self.taken: list[tuple[np.ndarray, float]] = []  # (middle, radius) of the tents and vehicles placed
         t, s = track, track.s
         bridge = np.zeros(len(s), bool)
         for st in where.structures:
@@ -340,6 +354,19 @@ class _Placer:
         if stop - w.finish < 100:
             self.notes.append(f"the STOP is only {stop - w.finish:.0f} m after the finish")
 
+    def tents(self) -> None:
+        """A canopy tent over the STOP's desk, on the right edge of the road."""
+        stop = self.stop_at()
+        if stop is None:
+            return
+        m = min(stop + TENT_AT, self.w.s1)
+        xy = self.t.point(m, "right", TENT_EDGE)[0]
+        if self.in_building(xy[None], TENT_HALF).any():
+            self.notes.append(f"no room for the canopy tent at the STOP ({stop:.0f} m): a building")
+            return
+        self.put("canopy_tent", xy, self.t.heading(m))
+        self.taken.append((xy, TENT_HALF * np.sqrt(2)))
+
     def stop_at(self) -> float | None:
         w = self.w
         stop = w.stop if w.stop is not None else min(w.finish + DEFAULT_STOP, w.s1 - 15)
@@ -373,22 +400,29 @@ class _Placer:
             return
         pm, side, xy = at
         self.put("ambulance", xy, self.t.heading(pm))
+        self.taken.append((xy, np.hypot(*CAR_FOOT[:2])))
         if self.sign("medical_point", pm - 12, POINT_OFF, (side,)) is not None and warn:
             self.sign("medical_warning", pm - 12 - WARNING, POINT_OFF, (side,))
         if car:
             b = self.parking(pm + 8, pm + 60, away_from=xy)
             if b is not None:
                 self.put("intervention_car", b[2], self.t.heading(b[0]))
+                self.taken.append((b[2], np.hypot(*CAR_FOOT[:2])))
 
-    def parking(self, a: float, b: float, away_from=None) -> tuple[float, str, np.ndarray] | None:
-        """The best place for a vehicle between a and b m along: level, off the road, clear of trees; near a, and at a
-        side road's mouth when there is one."""
+    def parking(
+        self, a: float, b: float, away_from=None, offs=CAR_OFF, foot=CAR_FOOT, aim: float = 10.0
+    ) -> tuple[float, str, np.ndarray] | None:
+        """The best place for a vehicle between a and b m along: level, off the road, clear of trees and of the tents
+        and vehicles already placed; near a, and at a side road's mouth when there is one. offs: the range of its
+        middle beyond the edge, aim the best of them; foot: half its length and width, how far its footprint stays
+        off the road and from a tree."""
         t = self.t
         b = min(b, self.w.s1 - 10)
         if b <= a:
             return None
         ms = np.arange(a, b, 4.0)
-        offs = np.arange(CAR_OFF[0], CAR_OFF[1] + 0.1, 1.0)
+        half_l, half_w, clear, trunk = foot
+        offs = np.arange(offs[0], offs[1] + 0.1, 1.0)
         mm, oo = (x.ravel() for x in np.meshgrid(ms, offs, indexing="ij"))
         f = np.radians(t.heading(mm))
         fwd, out = np.column_stack([np.sin(f), np.cos(f)]), np.column_stack([np.cos(f), -np.sin(f)])
@@ -397,20 +431,24 @@ class _Placer:
         best = None
         for side in SIDES:
             p = t.point(mm, side, oo)
-            foot = np.stack([p + fwd * u + out * v for u in (-3, 0, 3) for v in (-1.3, 1.3)])  # (6, n, 2)
+            foot = np.stack(
+                [p + fwd * u + out * v for u in (-half_l, 0, half_l) for v in (-half_w, half_w)]
+            )  # (6, n, 2)
             z = np.asarray(t.ground.sample(foot[..., 0].ravel(), foot[..., 1].ravel()), float).reshape(6, -1)
             rise = z.max(0) - z.min(0)  # nan: no terrain
             edge = t.locate(foot.reshape(-1, 2))[2].reshape(6, -1).min(0)
-            ok = (rise <= CAR_LEVEL) & (edge >= 4.6) & (np.abs(z.mean(0) - deck) < 1.5) & ~self.bridge[j]
+            ok = (rise <= CAR_LEVEL) & (edge >= clear) & (np.abs(z.mean(0) - deck) < 1.5) & ~self.bridge[j]
             ok &= ~self.solid[side][j] & ~self.rail[side][j] & ~self.far[side][j]
             if self.tree is not None:
-                ok &= self.tree.query(p)[0] > 4.5
+                ok &= self.tree.query(p)[0] > trunk
             ok &= ~self.in_building(foot.reshape(-1, 2), CAR_CLEAR).reshape(6, -1).any(0)
             if away_from is not None:
                 ok &= np.hypot(*(p - away_from).T) > 7.0
+            for xy, r in self.taken:
+                ok &= np.hypot(*(p - xy).T) > r + np.hypot(half_l, half_w)
             if not ok.any():
                 continue
-            cost = 6 * rise + 0.15 * np.abs(oo - 10) + 0.02 * (mm - a) - 2.0 * self.mouth[side][j]
+            cost = 6 * rise + 0.15 * np.abs(oo - aim) + 0.02 * (mm - a) - 2.0 * self.mouth[side][j]
             cost = np.where(ok, cost, np.inf)
             i = int(np.argmin(cost))
             if best is None or cost[i] < best[0]:
@@ -653,6 +691,8 @@ class _Placer:
         left = most
         cars = [x["xy"] for x in self.out if x["kind"] in ("ambulance", "intervention_car")]
         cars = cKDTree(cars) if cars else None
+        tents = [x["xy"] for x in self.out if x["kind"] == "canopy_tent"]
+        tents = cKDTree(tents) if tents else None
         group = 0  # the same number on a group's people and tape: one on the app's map
         for i in chosen:
             n = min(int(rng.integers(*GROUP)), left)
@@ -667,6 +707,8 @@ class _Placer:
             fine = self.may_stand(q, np.full(n, k[i]), at)
             if cars is not None:
                 fine &= cars.query(q)[0] > 6
+            if tents is not None:
+                fine &= tents.query(q)[0] > TENT_CLEAR
             if fine.sum() < min(3, n):
                 continue
             group += 1
@@ -703,6 +745,7 @@ def place(track: Track, where: Where, cfg, course: bool = False) -> tuple[list[d
     """Everything the rules place (see the module), and notes on what had no room. course: the course marking too."""
     p = _Placer(track, where, cfg)
     p.controls()
+    p.tents()
     p.points()
     p.side_roads()
     p.bends()
@@ -711,3 +754,22 @@ def place(track: Track, where: Where, cfg, course: bool = False) -> tuple[list[d
     p.spectators(cfg.max_spectators)
     p.out_of_buildings()
     return p.out, p.notes
+
+
+def drive_place(track: Track, where: Where, cfg, kinds, taken=(), course: bool = False) -> tuple[list[dict], list[str]]:
+    """What place() puts of these kinds (some of core.rally.DRIVE_KINDS) along one drive of a stage with variants
+    (track, where: as it is driven; rally_objects.generate_drive), and the notes on what had no room. taken (E, N): where
+    the rally day's objects every drive shares stand (the tape's poles, the no-public signs, the barriers, ...): a sign
+    keeps SIGN_GAP from them, as from one placed before it, and a vehicle stays clear of them. course: the course
+    marking too, at the junctions closed and before the sharp bends as they come along this drive."""
+    p = _Placer(track, where, cfg)
+    near = [np.asarray(q, float)[:2] for q in taken]
+    p.signs += near
+    p.taken += [(q, 1.0) for q in near]
+    p.controls()
+    p.tents()
+    p.points()
+    if course:
+        p.side_roads()  # for the junctions it closes only: its tape, barriers and signs are every drive's
+        p.course()
+    return [o for o in p.out if o["kind"] in kinds], p.notes

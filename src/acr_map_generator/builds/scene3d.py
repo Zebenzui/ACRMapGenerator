@@ -9,7 +9,7 @@ import numpy as np
 
 from ..core import manifest
 from ..core.planting import planted
-from ..core.stage import load_stage
+from ..core.stage import load_stage, terrain_text
 from . import view_cache
 
 GROUND_PX = 8192  # the 3D view's ground texture, longer side
@@ -71,17 +71,20 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     return {"trees": out_t, "buildings": out_b}
 
 
-def ir_roadside(ir: dict) -> dict | None:
+def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
     """What stands beside the road in a Stage IR (guardrails, walls, rockfaces, fences, the rally day's), for the 3D
     view: the preview meshes' file (render/objects.glb, a node per template) and per template its pieces as
-    [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none."""
+    [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none. With variants, the own rally day
+    items of the drive shown are there too (`drive_objects`, #512): the full stage's, from the main stage.json, or
+    those of the variant whose stage.json is `drive`."""
     from ..export import roadside as rs
     from ..export.rally_objects import PREFIX as RALLY
 
     kinds = (RALLY, rs.GUARD_TEMPLATE, rs.WALL_TEMPLATE, rs.PARAPET_TEMPLATE, rs.ROCK_TEMPLATE, rs.LINE_TEMPLATE)
     obj = ir.get("objects") or {}
+    own = ((ir if drive is None else drive).get("drive_objects") or {}).get("instances", [])
     pieces: dict[str, list] = {}
-    for i in obj.get("instances", []):
+    for i in [*obj.get("instances", []), *own]:
         if not i["template"].startswith(kinds):
             continue
         tr = i["transform"]
@@ -137,7 +140,26 @@ def ir_scene(stage_id: str, variant: str | None = None) -> dict:
         "name": j.get("name"),
         "scenery": ir_scenery(j, st.area.data_dir / "scenery", planted(st)),
         "roadside": ir_roadside(j),
+        "native_ground": _native_ground(stage_id, st, j, ir_dir),
     }
+
+
+def _native_ground(stage_id: str, st, ir: dict, ir_dir: Path) -> dict | None:
+    """The stage's Ground look for the 3D view (builds/ground_look.py), `enabled` when the stage has it on (the view
+    starts in it then, else in the aerial imagery, and switches between the two). Read from
+    the stage file with its Terrain draft (as the Terrain step shows it): Install takes it from the stage file, and the
+    Stage IR needs no new build for it. `cover`: the land cover map's picture (path, bounds_xz), with land_cover and a
+    map in the Stage IR, else None."""
+    from ..native_terrain_texturing import read
+    from . import ground_look
+
+    cfg = read(terrain_text(stage_id))
+    from ..install.stage_spec import road_style
+
+    out = {"enabled": cfg["enabled"]} | ground_look.look(cfg) | ground_look.worn_edges(ir, road_style(ir_dir))
+    colours = out.pop("cover")
+    out["cover"] = ground_look.cover_image(ir_dir, colours, st.area.data_dir / "viewer") if cfg["land_cover"] else None
+    return out
 
 
 def _ground_texture(st, area: list[float], out: Path, ir_json: Path) -> Path | None:

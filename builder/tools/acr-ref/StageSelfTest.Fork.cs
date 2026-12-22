@@ -20,6 +20,17 @@ internal static partial class StageSelfTest
         check(problem is null, "ground under what the car knocks over: on the road its prop stands on, over or under a bridge" + (problem is null ? "" : $": {problem}"));
     }
 
+    /// A tape's ties on scaled poles, in the pole mesh's frame not scaled, as the game's are; with --barbed-cell <a legacy
+    /// cell of Munster's>, its barbed wire written again is its bytes (GameMeshInstances.Tape.cs).
+    static void TapeTest(Options o, Action<bool, string> check)
+    {
+        var local = GameMeshInstances.SelfTestLocal();
+        check(local is null, "tape ties: a scaled, turned pole's tie back in its mesh's frame, not scaled" + (local is null ? "" : $": {local}"));
+        if (o.Named.GetValueOrDefault("barbed-cell") is not { } cell) return;
+        var barbed = GameMeshInstances.SelfTestBarbed(cell, o.Usmap);
+        check(barbed is null, "barbed wire: the game's tapes written again from their values are their bytes" + (barbed is null ? "" : $": {barbed}"));
+    }
+
     /// The ground levelled for the service park (ServicePark.FlattenGround): where two of its sections meet, on the slope
     /// round the pad too, both have the same normal, so the light does not break between their textures.
     static void PadLightTest(Action<bool, string> check)

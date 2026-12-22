@@ -26,9 +26,26 @@ def test_spec_options_from_the_location():
         "location_row": "AcrMgPerafort",
         "country": "ES",
         "weather": "Greece",  # auto: by the Mediterranean
+        "logo_style": "charcoal-gold",  # the generated logo's, by default
+        "logo_own": True,  # an own logo.png used when there is one
+        "logo_frame": True,  # an own logo.png in the plate, by default
+        "logo_tag": True,  # with its ACRMG band
+        "logo_zoom": 1.0,  # covering the plate
+        "logo_x": 0.0,
+        "logo_y": 0.0,
+        "logo_rotate": 0.0,
+        "logo_background": None,  # the style's plate colour
+        "logo_text": False,
+        "logo_text_colour": "white",
+        "logo_text_y": 0.0,
+        "plate_border": True,  # the door's rally plate banner with its border
+        "plate_options": "style=charcoal-gold",  # how an own plate.png is drawn: in the logo's style
         "edge_posts": False,  # the builder's check of the road's width: off unless the project file asks
+        "tile": {"zoom": 1.0, "x": 0.5, "y": 0.5},  # an own tile.png's crop: the largest, centred
+        "tile_png": None,  # no project folder for it: the template's tile
     }
     assert install.spec_options({"id": "x", "name": "X", "edge_posts": True})["edge_posts"] is True
+    assert install.spec_options({"id": "x", "name": "X", "plate_border": False})["plate_border"] is False
     assert install.spec_options({"id": "x", "name": "X", "country": "ES", "weather": "Sweden"})["weather"] == "Sweden"
     assert install.spec_options({"id": "x", "name": "Côte d'Or"})["location_row"] == "AcrMgCoteDOr"
     assert install.spec_options({"id": "x", "name": "?"})["location_row"] == ""  # no name: gen-ir-spec refuses it
@@ -75,6 +92,32 @@ def test_spec_arguments(tmp_path, monkeypatch):
     assert "-EdgePosts" not in args  # off by default
     assert "-ReplayCameras" in args  # always (#2)
     assert "-EdgePosts" in install.spec_args(Path("ir"), "X", {"edge_posts": True})
+    assert not any(a.startswith("-Description") for a in args)  # no text: gen-ir-spec's own
+    # the info box as one argument: a text starting with "-" is not read as a parameter name
+    assert "-Description:-a text. Made with ACR Map Generator." in install.spec_args(
+        Path("ir"), "X", {"description": "-a text. Made with ACR Map Generator."}
+    )
+
+
+def test_spec_options_with_the_stages_carry_the_info_box(tmp_path, monkeypatch):
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.install import stage_spec
+
+    project = tmp_path / "perafort"
+    project.mkdir()
+    stage_mod.location_file(project).write_text(
+        '[location]\nname = "Perafort"\n[author]\nname = "A. Maker"\n[project]\ndescription = "Two roads."\n',
+        encoding="utf-8",
+    )
+    ir = tmp_path / "ir"
+    ir.mkdir()
+    (ir / "stage.json").write_text(json.dumps({"sources": {"attribution": ["© ICGC, CC BY 4.0"]}}), encoding="utf-8")
+    monkeypatch.setattr(stage_mod, "project_dir", lambda _id: project)
+    monkeypatch.setattr(stage_spec, "ir_folder", lambda sid: ir if sid == "perafort_ss1" else None)
+    loc = {"id": "perafort", "name": "Perafort", "country": "ES"}
+    assert "description" not in install.spec_options(loc)  # without the stages: gen-ir-spec's own
+    got = install.spec_options(loc, ["perafort_ss1", "perafort_ss2"])["description"]
+    assert got == "Two roads. Made by A. Maker. Made with ACR Map Generator. Data: © ICGC, CC BY 4.0."
 
 
 def test_the_work_folder_is_chosen_in_the_settings(tmp_path, monkeypatch):
@@ -138,13 +181,14 @@ def _installed(
     park: bool = True,
     posts: bool | None = False,
     record: bool = True,
+    location: dict | None = None,
 ) -> None:
     """sky: a sky.toml section, as installed before the sky followed the stage; None: the stage's own (spec Sky).
     park: False as installed before the service park. posts: the spec's EdgePosts (None: none, as before it).
     record: what it was built from, without the Stage IR's content (as of another folder: its dates count)."""
     work, mods = root / "work", install.mods_dir(root / "game")
     spec = {"Id": acr, "IrDir": str(ir), "Level": f"/Game/AcrMg/Stages/{acr}/{acr}"}
-    spec["Location"] = {"Row": "AcrMgPerafort", "Template": "Alsace"}
+    spec["Location"] = {"Row": "AcrMgPerafort", "Template": "Alsace", "Plates": True, **(location or {})}
     if posts is not None:
         spec["EdgePosts"] = posts
     if park:
@@ -201,6 +245,9 @@ def test_what_is_installed(builder):
     assert got["SS6"]["why"] == ["built again, not installed yet"]
     assert got["SS7"]["state"] == "outdated"
     assert got["SS7"]["why"] == ["a service park now stands at the start"]
+    # a new info box: every stage of the location is out of date (the menu takes one stage's text)
+    boxed = install.stage_states([("SS1", "perafort_ss1")], "perafort", {**opts, "description": "New text."})
+    assert boxed["SS1"]["state"] == "outdated" and boxed["SS1"]["why"] == ["the menu's info box changed"]
     install.container("AcrMgPerafortSS1", install.mods_dir(builder / "game")).unlink()  # taken out of ~mods by hand
     assert install.stage_states(stages[:1], "perafort", opts)["SS1"]["state"] == "none"
 
@@ -499,12 +546,43 @@ def test_cancel_stops_the_running_step(tmp_path):
 def test_the_mappings_are_read_on_any_game_build_then_checked(builder, monkeypatch):
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
     monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0.100")
+    monkeypatch.setattr(install.needs, "requirements", lambda: [])  # acr-mappings is there
     job = install.fix_job("mappings", log=lambda line: None)
     assert [name for _, name, _ in job.plan] == ["check tool", "mappings", "validate"]
     tool, dump, validate = (command for _, _, command in job.plan)
     assert dump[1] == "dump" and "--allow-build-mismatch" in dump and "--force" in dump
     assert validate[1] == "validate"
     assert Path(validate[validate.index("--tool") + 1]).parent == Path(tool[tool.index("-o") + 1])
+
+
+@pytest.mark.parametrize(
+    ("fix", "missing"), [("mappings", "mappings_tool"), ("extract", "usmap"), ("extract", "retoc")]
+)
+def test_a_fix_waits_for_the_rows_it_needs_first(builder, monkeypatch, fix, missing):
+    """Extract before the mappings stopped in acr-ref on C:\\Dumper-7\\... (#484): the job is refused, naming the row,
+    and the row says what it waits for, for the page to grey its button."""
+    reqs = [
+        {"key": k, "ok": k != missing, "title": k.upper(), "detail": f"{k} detail"}
+        for k in ("pwsh", "dotnet", "retoc", "mappings_tool", "usmap")
+    ]
+    monkeypatch.setattr(install.needs, "requirements", lambda: reqs)
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0.100")
+    assert install.needs.blocked(reqs, fix)["key"] == missing
+    with pytest.raises(RuntimeError, match=f"{missing.upper()} is needed first: {missing} detail"):
+        install.fix_job(fix, log=lambda line: None)
+    for r in reqs:
+        r["ok"] = True
+    assert install.needs.blocked(reqs, fix) is None
+
+
+def test_the_rows_with_a_fix_name_what_they_wait_for(builder, monkeypatch):
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: None)
+    reqs = {r["key"]: r for r in install.requirements()}
+    assert reqs["usmap"]["after"] == ["dotnet", "mappings_tool"]
+    assert "usmap" in reqs["legacy"]["after"]
+    assert all(r.get("after") is None for r in reqs.values() if not r.get("fix"))
 
 
 def test_the_mappings_need_the_dotnet_sdk(builder, monkeypatch):
@@ -648,6 +726,7 @@ def test_what_the_menu_shows(builder):
         "country": "ES",
         "surfaces": ["Tarmac"],
         "weather": "Greece",
+        "logo_style": "charcoal-gold",
     }
     assert rows["SS1"]["weather"] == "Greece"
 
@@ -663,6 +742,19 @@ def test_a_start_narrower_than_the_rule_is_marked(builder, width, narrow):
     assert ("start_narrow_m" in row) is narrow
     if narrow:
         assert row["start_narrow_m"] == width
+
+
+def test_a_variants_narrow_start_is_marked_with_its_name(builder):
+    ir = builder / "ir" / "perafort_ss1"
+    (ir / "variants" / "short").mkdir(parents=True)
+    start = {"validation": {"start_line": {"grade": 0.01, "width_m": 5.1}}}
+    variants = [{"name": "short", "label": "Short", "file": "variants/short/stage.json"}]
+    (ir / "stage.json").write_text(json.dumps({"name": "SS1", **start, "variants": variants}), encoding="utf-8")
+    narrow = {"validation": {"start_line": {"grade": 0.01, "width_m": 3.9}}}
+    (ir / "variants" / "short" / "stage.json").write_text(json.dumps(narrow), encoding="utf-8")
+    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]
+    assert row["start_narrow_m"] == 3.9
+    assert row["start_narrow_of"] == "Short"
 
 
 def _ir_of(folder: Path, surface: str, segments: list[tuple[str, float]]) -> Path:
@@ -853,6 +945,27 @@ def test_a_stage_installed_with_other_edge_posts_is_out_of_date(builder):
     got = install.stage_states(stages, "perafort", opts)
     assert got["SS1"]["why"] == ["the edge posts are now off unless asked for"]
     assert install.stage_states(stages, "perafort", {**opts, "edge_posts": True})["SS1"]["state"] == "installed"
+
+
+def test_a_stage_installed_without_or_with_other_rally_plates_is_out_of_date(builder):
+    now = time.time()
+    ir = _ir(builder, "perafort_ss1", now - 100)
+    stages, opts = [("SS1", "perafort_ss1")], {"location_row": "AcrMgPerafort", "logo_style": "charcoal-gold"}
+    _installed(builder, "AcrMgPerafortSS1", ir, now - 50, location={"Plates": False})  # installed before them
+    assert install.stage_states(stages, "perafort", opts)["SS1"]["why"] == [
+        "the cars now carry the location's rally plates"
+    ]
+    _installed(builder, "AcrMgPerafortSS1", ir, now - 50, location={"PlateBorder": False})
+    assert install.stage_states(stages, "perafort", {**opts, "plate_border": False})["SS1"]["state"] == "installed"
+    assert install.stage_states(stages, "perafort", opts)["SS1"]["why"] == ["the door plate's border changed"]
+    _installed(builder, "AcrMgPerafortSS1", ir, now - 50, location={"LogoPng": "x.png", "LogoStyle": "navy-white"})
+    got = install.stage_states(stages, "perafort", opts)["SS1"]["why"]
+    assert "the rally plates' style changed" in got  # an own logo fitted as it is: the plates still follow the style
+    args = install.spec_args(builder / "ir", "AcrMgX", {"plate_border": False})
+    assert "-PlateNoBorder" in args and "-PlateNoBorder" not in install.spec_args(builder / "ir", "AcrMgX", {})
+    args = install.spec_args(builder / "ir", "AcrMgX", {"plate_options": "style=navy-white;zoom=1.5"})
+    assert args[args.index("-PlateOptions") + 1] == "style=navy-white;zoom=1.5"
+    assert "-NoOwnLogo" in install.spec_args(builder / "ir", "AcrMgX", {"logo_own": False})  # a style over the image
 
 
 def test_the_edge_posts_are_kept_in_the_project_file(tmp_path):

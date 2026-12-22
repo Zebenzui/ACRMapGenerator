@@ -72,7 +72,10 @@ foreach ($st in $data.Stages) {
             if ($tileArt) { $locBlock.TileArt = $tileArt } else { Write-Warning "${locKey}: no DR2 loading art for the location tile; keeping the template's" }
         }
         if ($loc.logo) { $locBlock.Logo = $loc.logo }
-        elseif ($loc.logo_colors) { $locBlock.GenLogo = $true; $locBlock.LogoColors = $loc.logo_colors }
+        elseif ($loc.logo_colors) {
+            $locBlock.GenLogo = $true; $locBlock.LogoColors = $loc.logo_colors
+            if ($loc.logo_style) { $locBlock.LogoStyle = $loc.logo_style }
+        }
         if ($loc.country) { $locBlock.Country = $loc.country }
     }
     if ($loc.surface) { $locBlock.Surface = $loc.surface }

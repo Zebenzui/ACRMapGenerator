@@ -8,7 +8,7 @@
 // helpers.js (api, el, the log, the side panel: early, as the files after it use them as they load), map_tools.js
 // (tape measure, place search), view.js (the map's toggles, tools, keys; stage colours and names), project.js (the
 // tree and overview), fetch.js, stage.js (one stage), sideroads.js, marks.js (placemarks), points.js (the route's points, to
-// drag), line.js (the drawn line, drawing a new stage), steps.js (the steps, projects), wiring.js; then edges.js, build.js and each step's own file.
+// drag), variants.js (the stage's other ways to drive it), line.js (the drawn line, drawing a new stage), steps.js (the steps, projects), wiring.js; then edges.js, build.js and each step's own file.
 // A function declared in a later file does not exist yet while an earlier one loads: call it from code that runs
 // later (a handler, a method), not at the top of a file.
 "use strict";
@@ -16,7 +16,8 @@
 const $ = (id) => document.getElementById(id);
 function reportError(msg) {
   try {
-    window.pywebview && window.pywebview.api.page_error(String(msg));
+    // kept for the Log too (Copy, for a bug report), and shown there now
+    window.pywebview && window.pywebview.api.page_error(String(msg)).then(pullLog, () => {});
   } catch (_) {}
   const s = document.getElementById("status");
   // in the language chosen once its text is in (an error can come before)
@@ -49,7 +50,7 @@ const state = {
   stepNo: 1, // the app opens on Route (STEP.route)
 };
 // the steps, in their order: the number is the step's place (its button, Ctrl+1 to Ctrl+8)
-const STEP = { route: 1, terrain: 2, props: 3, notes: 4, replay: 5, menu: 6, build: 7, install: 8 };
+const STEP = { route: 1, terrain: 2, props: 3, notes: 4, replay: 5, build: 6, menu: 7, install: 8 };
 // Terrain and Props are one editor (terrain.js): the same stage, map and Terrain draft, each with its part of the panel
 const onTerrainStep = (n = state.stepNo) => n === STEP.terrain || n === STEP.props;
 
@@ -231,6 +232,7 @@ const layers = {
   route: L.layerGroup().addTo(map), // the selected stage's route by surface
   marks: L.layerGroup().addTo(map), // the selected stage's placemarks
   drawn: L.layerGroup(), // the selected stage's line as drawn (off by default)
+  variant: L.layerGroup().addTo(map), // the variant picked in Route's list, with its start and finish (variants.js)
   side: L.layerGroup().addTo(map), // the selected stage's side roads (its sideRoads folder, or filled in from OSM)
 };
 const highlight = L.layerGroup().addTo(map); // the stretch a clicked warning is about (not a toggle)

@@ -52,3 +52,36 @@ def test_the_sky_date_is_the_builders():
     year, south, north, day = (int(v) for v in m.groups())
     assert sky_date(45.0) == (year, north, day)
     assert sky_date(-33.0) == (year, south, day)
+
+
+def test_the_difficulty_bands_and_the_location_rule_are_the_builders():
+    """The menu's difficulty bands (DT_TracksDifficultiesRanges) and the location's value (the mean of its stages'
+    rounded half up) in the app's preview are MenuDifficulty.cs's."""
+    from acr_map_generator.export import difficulty
+
+    text = (BUILDER / "tools" / "acr-additive" / "MenuDifficulty.cs").read_text(encoding="utf-8")
+    m = _one(r'Bands = \[\("Easy", (\d+), (\d+)\), \("Medium", (\d+), (\d+)\), \("Hard", (\d+), (\d+)\)\];', text)
+    lo = [int(v) for v in m.groups()]
+    assert difficulty.BANDS == (("Easy", lo[0], lo[1]), ("Medium", lo[2], lo[3]), ("Hard", lo[4], lo[5]))
+    _one(r"\(int\)Math\.Floor\(levels\.Average\(\) \+ 0\.5\)", text)
+    assert difficulty.location_level([8, 6, 9, 6]) == 7 and difficulty.location_level([5, 6]) == 6
+
+
+def test_gen_ir_spec_reads_the_difficulty_the_app_writes():
+    """gen-ir-spec.ps1 passes each row's Stage IR difficulty.level (export/difficulty.py; a variant's from its own file)
+    as its DifficultyLevel."""
+    text = (BUILDER / "scripts" / "gen-ir-spec.ps1").read_text(encoding="utf-8")
+    _one(r"\$d = \$irOf\[.*\]\.difficulty", text)
+    _one(r"\$level = \[int\]\$d\.level", text)
+    _one(r"\$row\.DifficultyLevel = \$level", text)
+
+
+def test_gen_ir_spec_reads_the_road_width_the_app_writes():
+    """gen-ir-spec.ps1 passes the Stage IR's difficulty.width_m (export/difficulty.py) as the variant's RoadWidth, the
+    menu's AverageRoadWidness (MenuRoadWidth.cs)."""
+    text = (BUILDER / "scripts" / "gen-ir-spec.ps1").read_text(encoding="utf-8")
+    _one(r"\$width = \[math\]::Round\(\[double\]\$d\.width_m, 1\)", text)
+    _one(r"\$row\.RoadWidth = \$width", text)
+    additive = BUILDER / "tools" / "acr-additive"
+    _one(r'"AverageRoadWidness"\);', (additive / "MenuRoadWidth.cs").read_text(encoding="utf-8"))
+    _one(r"MenuRoadWidth\.Apply\(", (additive / "Registry.cs").read_text(encoding="utf-8"))

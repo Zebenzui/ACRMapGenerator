@@ -1092,10 +1092,11 @@ class Session:
     def save_all(self, overwrite: bool = False, move: bool = False) -> dict:
         """Everything not saved yet: the edits into the project (save), the pacenote edits (over the named version in
         use, builds.save_pacenote_drafts) and the Terrain edits (each stage's draft into its stage file,
-        core.stage.save_terrain). A renamed location or stage moves first; without `move`, {"confirm_move": plan} and
+        core.stage.save_terrain), and 7 · Menu's picture changes (menu_pictures.save_draft). A renamed location or stage moves first; without `move`, {"confirm_move": plan} and
         nothing changes. A route file opened from elsewhere onto a project's stages: without `overwrite`,
         {"confirm_overwrite": path}. Else {"path": the project file written or None, "from": the route file it was
         opened from, "pacenotes", "terrain": the stages saved}."""
+        from . import menu_pictures
         from .builds import save_pacenote_drafts
         from .core.route_store import stage_folders
 
@@ -1113,7 +1114,15 @@ class Session:
         terrain = [
             st.stage_id for st in self.stages if stage_exists(st.stage_id) and stage_mod.save_terrain(st.stage_id)
         ]
-        return {"path": path, "from": str(self.trace_file) if first else None, "pacenotes": notes, "terrain": terrain}
+        project = stage_mod.project_dir(self.location["id"])
+        menu = menu_pictures.save_draft(project) if stage_mod.is_project(project) else []  # 7 · Menu's pictures
+        return {
+            "path": path,
+            "from": str(self.trace_file) if first else None,
+            "pacenotes": notes,
+            "terrain": terrain,
+            "menu": menu,
+        }
 
     def stage_text(self, key: str, **opts) -> str:
         """The stage file as it would be written (no check views; raises on the analysis' errors)."""
@@ -1265,46 +1274,85 @@ class Session:
 
     def set_roadside_runs(self, key: str, runs: list[dict] | None) -> dict:
         """The stage's placed runs as edited on the map ({kind, side, start: [lon, lat], end: [lon, lat]}, a ditch's
-        depth_m and finish, a fence's or barrier's offset_m, a tape's color when set; None: back to the rules at build), into the stage's Terrain draft (the stage file on
+        depth_m and finish, a fence's or barrier's offset_m, a tape's color, a barbed wire's poles when set; None: back to the rules at build), into the stage's Terrain draft (the stage file on
         Save); the view after."""
         st = self._roadside_stage(key)
-        keys = ("kind", "side", "start", "end", "depth_m", "finish", "offset_m", "color")
+        keys = ("kind", "side", "start", "end", "depth_m", "finish", "offset_m", "color", "poles")
         clean = None if runs is None else [{k: r[k] for k in keys if r.get(k) is not None} for r in runs]
         self._edit_stage_file(st.name, lambda text: stage_mod.set_roadside_runs(text, clean))
         return self.roadside_view(key)
 
     # --- the rally day (GUI Props step): [rally], placed by the rules, then edited on the map ---
-    def rally_view(self, key: str) -> dict:
-        """The stage's rally day (export.rally_view.view): signs, tape, vehicles, chicanes, spectators."""
+    def rally_view(self, key: str, drive: str | None = None) -> dict:
+        """The stage's rally day (export.rally_view.view): signs, tape, vehicles, chicanes, spectators; drive: a
+        variant's, its own items to edit and those every drive shares to be seen."""
         from .export.rally_view import view
 
-        return view(self._roadside_stage(key))
+        return view(self._roadside_stage(key), drive or None)
 
-    def set_rally(self, key: str, change: dict) -> dict:
+    def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """Set some of the stage's [rally] keys (core.rally.SETTINGS, and objects: the whole list as edited on the map,
-        None: nothing placed) into its Terrain draft; the view after."""
+        None: nothing placed) into its Terrain draft; the view after. drive: a variant's own items (objects only: the
+        settings are the stage's), into its [[variants]] rally."""
         from .core.rally import set_text
+        from .core.variants import set_rally
         from .export.rally_view import clean
 
         st = self._roadside_stage(key)
         if "objects" in change:
             change = {**change, "objects": clean(change["objects"])}
-        self._edit_stage_file(st.name, lambda text: set_text(text, change))
-        return self.rally_view(key)
+        if drive:
+            if set(change) != {"objects"}:
+                raise StageError("a variant has its own rally day items only: the settings are the full stage's")
+            self._edit_stage_file(st.name, lambda text: set_rally(text, drive, change["objects"]))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, change))
+        return self.rally_view(key, drive)
 
-    def place_rally(self, key: str, kinds: list[str], change: dict | None = None) -> dict:
+    def place_rally(self, key: str, kinds: list[str], change: dict | None = None, drive: str | None = None) -> dict:
         """Place these kinds by the rules now (after setting some keys: the spectators' number, the seed), the others
-        as they are on the map; into the Terrain draft. The view after, with the rules' notes."""
+        as they are on the map; into the Terrain draft. The view after, with the rules' notes. drive: in a variant's
+        own items, along it as it is driven (kinds of core.rally.DRIVE_KINDS only)."""
         from .core.rally import set_text
+        from .core.variants import set_rally
         from .export.rally_view import replaced
 
         st = self._roadside_stage(key)
         if change:
             self._edit_stage_file(st.name, lambda text: set_text(text, change))
             st = self._roadside_stage(key)
-        objects, notes = replaced(st, kinds)
-        self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
-        return self.rally_view(key) | {"notes": notes}
+        objects, notes = replaced(st, kinds, drive or None)
+        if drive:
+            self._edit_stage_file(st.name, lambda text: set_rally(text, drive, objects))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
+        return self.rally_view(key, drive) | {"notes": notes}
+
+    # --- other ways to drive the stage (GUI Route step): [[variants]] ---
+    def variants(self, key: str) -> dict:
+        """The stage's variants on its line as it is now (core.variants.view): {"variants": [...], "full_m":
+        the full stage's length, "most": how many it may have, "file": it has a stage file to keep them in}."""
+        from .core.crs import stage_crs
+        from .core.variants import view
+
+        st = self.stage(key)
+        if not stage_exists(st.stage_id):
+            return {"variants": [], "most": stage_mod.MAX_VARIANTS, "file": False}
+        cfg = stage_mod.parse_stage_file(stage_mod.terrain_text(st.stage_id), stage_file_for(st.stage_id))
+        o = self.outline(key)
+        crs = cfg.terrain.crs or stage_crs(*o["trace"][0], cfg.location.country)
+        return view(cfg.variants, o["trace"], o["marks"], crs) | {"most": stage_mod.MAX_VARIANTS, "file": True}
+
+    def set_variants(self, key: str, variants: list[dict]) -> dict:
+        """The stage's variants, the whole list as edited in the app (core.variants.set_text), into its draft with the
+        Terrain step's edits (the stage file on Save); as variants()."""
+        from .builds.pacenotes import variant_edit_names
+        from .core.variants import set_text
+
+        st = self._roadside_stage(key)
+        reserved = variant_edit_names(self.stage(key).stage_id)  # not given to a new variant
+        self._edit_stage_file(st.name, lambda text: set_text(text, variants, reserved))
+        return self.variants(key)
 
     # --- trees planted by hand (GUI Props step): [planting] ---
     def planting(self, key: str) -> dict:

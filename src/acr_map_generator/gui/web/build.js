@@ -40,7 +40,7 @@ build.enter = function () {
   $("route-views").hidden = true;
   layersControl.getContainer().classList.add("step2");
   state.routeStale = true;
-  const step1 = [layers.route, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer, measure.layer];
+  const step1 = [layers.route, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight, lineLayer, measure.layer];
   build.saved = step1.filter((g) => map.hasLayer(g));
   build.saved.forEach((g) => map.removeLayer(g));
   build.layer.addTo(map);
@@ -961,7 +961,8 @@ function renderIr(ir) {
   box.replaceChildren(...rows);
 }
 
-// the Stage IR's CREDITS.md (who made it, the tool, the design's licence, the open data): opened, or its folder shown
+// the Stage IR's CREDITS.md (who made it, the tool, the design's licence, the open data): opened, or its folder shown;
+// or copied as plain text for a video's description
 function irCredits(ir) {
   if (!ir.credits) return row(t("build.ir.credits"), t("build.ir.credits.none"));
   const open = (folder) => async () => {
@@ -972,7 +973,8 @@ function irCredits(ir) {
   file.onclick = open(false);
   const folder = el("button", { textContent: "📁", title: t("build.ir.credits.folder.title") });
   folder.onclick = open(true);
-  return el("div", { className: "meta-row wide ir-credits" }, el("span", { className: "k", textContent: t("build.ir.credits") }), el("span", {}, file, folder));
+  const copy = videoCreditsButton(ir.stage_id, shown(state.outlines.find((o) => o.stage_id === ir.stage_id)) || ir.variant);
+  return el("div", { className: "meta-row wide ir-credits" }, el("span", { className: "k", textContent: t("build.ir.credits") }), el("span", {}, file, folder, copy));
 }
 
 function drawIr(ir, g = build.layer) {

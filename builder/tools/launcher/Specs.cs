@@ -55,7 +55,11 @@ internal static class Specs
                     else log.WriteLine($"WARN {e.LocationKey}: no DR2 loading art for the location tile; keeping the template's");
                 }
                 if (StagesConfig.Str(loc, "logo") is { } logo) lb["Logo"] = logo;
-                else if (StagesConfig.Str(loc, "logo_colors") is { } lc) { lb["GenLogo"] = true; lb["LogoColors"] = lc; }
+                else if (StagesConfig.Str(loc, "logo_colors") is { } lc)
+                {
+                    lb["GenLogo"] = true; lb["LogoColors"] = lc;
+                    if (StagesConfig.Str(loc, "logo_style") is { } ls) lb["LogoStyle"] = ls;
+                }
                 if (StagesConfig.Str(loc, "country") is { } country) lb["Country"] = country;
             }
             if (StagesConfig.Str(loc, "surface") is { } surface) lb["Surface"] = surface;

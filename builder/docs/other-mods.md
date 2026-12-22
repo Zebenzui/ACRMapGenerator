@@ -7,7 +7,8 @@ all use Unreal's pak patching, and that decides how they can coexist.
 
 - The stage menu is built from a handful of **menu tables**, each one file: `DT_Levels`, `DT_Tracks`,
   `DT_TracksVariants`, `DT_TracksLocations` (the stage list) and `DT_TracksTextures`, `DT_TracksLocationsLogos`,
-  `DT_TracksLocationsBackgrounds` (the images those rows point at, by row name).
+  `DT_TracksLocationsBackgrounds` (the images those rows point at, by row name), and `DT_DataLayers` (the data layers a
+  variant loads; our stages add their own layers' rows, fork extension).
 - A pak cannot add a row to a table; it can only ship a **whole replacement file**.
 - When several paks ship the same file, the game uses the one with the **highest pak order** and ignores the others.
   For files under `Content\Paks` (including `~mods`): a name ending `_<n>_P` has order `(n+1)*100`, a plain `_P`

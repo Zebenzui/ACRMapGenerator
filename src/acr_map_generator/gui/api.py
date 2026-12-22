@@ -3,18 +3,24 @@ come back as {"error": message} so the page can show them."""
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import time
 import traceback
 from pathlib import Path
 
-from .. import weather
+from .. import logo_style, weather
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
 ROUTE_FILES = ("Route files (*.kml;*.kmz;*.gpx;*.geojson)",)  # imported as a new project
+IMAGE_FILES = ("Images (*.png;*.jpg;*.jpeg;*.svg;*.bmp;*.gif;*.tif;*.tiff)",)  # the location's own logo
+PICTURE_FILES = (
+    "Images (*.png;*.jpg;*.jpeg;*.webp;*.svg;*.bmp;*.gif;*.tif;*.tiff)",
+)  # a menu picture (Pillow reads them)
 # national servers (imagery, land use) that failed a stage's Fetch: provider id -> (when asked, whether it answered);
 # asked again after ANSWERS_S, and after a Fetch (Api._kept_answers)
 _answers: dict[str, tuple[float, bool]] = {}
@@ -55,14 +61,23 @@ def _safe(fn):
     def call(self, *args):
         try:
             return fn(self, *args)
-        except Exception as e:  # shown in the page; the traceback goes to the console
+        except Exception as e:  # shown in the page; the traceback to the console and, short, to the app's Log
             traceback.print_exc()
             msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
+            self._errors.extend(error_lines(fn.__name__, e))
             return {"error": msg or type(e).__name__}
 
     call.__name__ = fn.__name__
     call.__doc__ = fn.__doc__
     return call
+
+
+def error_lines(call: str, e: BaseException, frames: int = 4) -> list[str]:
+    """An error of a call from the page, for the app's Log (what a bug report pastes): the call, the last frames as
+    file name, line and function (no folders: the user's name stays out of a report), the error's type and message."""
+    tb = traceback.extract_tb(e.__traceback__)[-frames:]
+    where = [f"  at {Path(f.filename).name}:{f.lineno} {f.name}" for f in tb]
+    return [f"error in {call}: {type(e).__name__}: {e}", *where]
 
 
 def _app_info() -> dict:
@@ -124,6 +139,7 @@ def _language() -> str:
     return code if code in languages() else "en"
 
 
+WELCOME_SETTING = "welcome_seen"  # settings.json: the app's version whose welcome card was shown (Api.welcome)
 THEME_SETTING = "theme"  # settings.json: the app's colours, one of THEMES (the system's when not set)
 THEMES = ("system", "light", "dark")
 
@@ -144,6 +160,7 @@ class Api:
         self._job = None  # the running or last BuildJob
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
+        self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
 
     def _opts(self, opts: dict | None) -> dict:
         opts = opts or {}
@@ -268,6 +285,27 @@ class Api:
         from ..core.stage import new_project
 
         return self.open_file(str(new_project(name, country)))
+
+    def welcome(self) -> dict | None:
+        """The welcome card, once after the app is installed or updated: {version}; None once its version's card was
+        shown (welcome_seen), or in a source tree that is not installed (no version)."""
+        from ..core import paths
+
+        version = paths.app_version()
+        s = paths.load_settings()
+        if not version or s.get(WELCOME_SETTING) == version:
+            return None
+        return {"version": version}
+
+    @_safe
+    def welcome_seen(self) -> dict:
+        """The welcome card closed: not shown again until the next version (welcome)."""
+        from ..core import paths
+
+        s = paths.load_settings()
+        s[WELCOME_SETTING] = paths.app_version()
+        paths.save_settings(s)
+        return {}
 
     def check_update(self) -> dict | None:
         """A newer release than the app, as the app starts (core/update.py): {current, latest, url, name}, or None."""
@@ -497,6 +535,7 @@ class Api:
         ]
 
     def _file_info(self) -> dict:
+        from .. import menu_pictures
         from ..core import stage as stage_mod
 
         s = self._session
@@ -513,6 +552,8 @@ class Api:
             "saved": s.trace_file.resolve() == s.save_path.resolve(),  # the project itself, not a route file
             "pacenotes_unsaved": self._unsaved_notes(),
             "terrain_unsaved": self._unsaved_terrain(),
+            # 7 · Menu's picture changes not saved yet (menu_pictures.py, its draft in the project)
+            "menu_unsaved": stage_mod.is_project(project) and menu_pictures.has_draft(project),
             "location": s.location,
             "location_edited": s.location_edited,
             "description": s.location_description,
@@ -520,6 +561,7 @@ class Api:
             "licence": stage_mod.read_project_licence(project) if stage_mod.is_project(project) else "",
             "licences": list(stage_mod.LICENCES),
             "weather": weather.info(self._weather_location()),
+            "logo": logo_style.info(project if stage_mod.is_project(project) else None),
             "stages": [
                 {
                     "label": st.label,
@@ -633,19 +675,32 @@ class Api:
         return self._session.set_roadside_runs(key, runs)
 
     @_safe
-    def rally_view(self, key: str) -> dict:
-        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view)."""
-        return self._session.rally_view(key)
+    def rally_view(self, key: str, drive: str | None = None) -> dict:
+        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view);
+        drive: a variant's own, with what every drive shares."""
+        return self._session.rally_view(key, drive)
 
     @_safe
-    def set_rally(self, key: str, change: dict) -> dict:
-        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft."""
-        return self._session.set_rally(key, change)
+    def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
+        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft; drive: a
+        variant's own items."""
+        return self._session.set_rally(key, change, drive)
 
     @_safe
-    def place_rally(self, key: str, kinds: list, change: dict | None = None) -> dict:
-        """Some kinds of the rally day placed by the rules again, the others as they are on the map."""
-        return self._session.place_rally(key, kinds, change)
+    def place_rally(self, key: str, kinds: list, change: dict | None = None, drive: str | None = None) -> dict:
+        """Some kinds of the rally day placed by the rules again, the others as they are on the map; drive: in a
+        variant's own items, along it."""
+        return self._session.place_rally(key, kinds, change, drive)
+
+    @_safe
+    def variants(self, key: str) -> dict:
+        """The Route step's other ways to drive the stage: shorter, the other direction (Session.variants)."""
+        return self._session.variants(key)
+
+    @_safe
+    def set_variants(self, key: str, variants: list) -> dict:
+        """The stage's variants as edited in the app, into its draft (the stage file on Save)."""
+        return self._session.set_variants(key, variants)
 
     @_safe
     def planting(self, key: str) -> dict:
@@ -782,7 +837,12 @@ class Api:
 
         loc = self._session.location
         project = stage_mod.project_dir(loc["id"])
-        return {**loc, "weather": weather.read(project), "edge_posts": stage_mod.read_edge_posts(project)}
+        return {
+            **loc,
+            "weather": weather.read(project),
+            **logo_style.location_keys(project),  # the logo's and the rally plates' keys, as written
+            "edge_posts": stage_mod.read_edge_posts(project),
+        }
 
     @_safe
     def set_weather(self, choice: str) -> dict:
@@ -800,6 +860,295 @@ class Api:
             raise RuntimeError("save the project first (Ctrl+S): the weather is kept in its project file")
         weather.write(project, choice)
         return {"file": self._file_info()}
+
+    @_safe
+    def set_logo_style(self, choice: str) -> dict:
+        """The style of the location's generated menu logo (logo_style.py), into 7 · Menu's draft: kept in the project
+        file by the project's Save; installed stages are then out of date until installed again."""
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        if self._install and self._install.running:
+            raise RuntimeError("an install is running: change it once it is done")
+        project = stage_mod.project_dir(self._session.location["id"])
+        if not stage_mod.is_project(project):
+            raise RuntimeError("save the project first (Ctrl+S): the logo's style is kept in its project file")
+        logo_style.write(project, choice)
+        if logo_style.own_logo(project, draft=True) is not None:
+            logo_style.write_own_used(project, False)  # a style picked over the own image, which is kept
+        return {"file": self._file_info()}
+
+    @_safe
+    def use_own_logo(self) -> dict:
+        """The own logo.png used again, over the style picked."""
+        logo_style.write_own_used(self._logo_project(), True)
+        return {"file": self._file_info()}
+
+    @_safe
+    def set_frame_style(self, choice: str) -> dict:
+        """The frame the own logo is put in (logo_style.write_frame_style), apart from the style tiles."""
+        logo_style.write_frame_style(self._logo_project(), choice)
+        return {"file": self._file_info()}
+
+    @_safe
+    def set_logo_frame(
+        self,
+        frame: bool,
+        tag: bool,
+        zoom: float = 1.0,
+        x: float = 0.0,
+        y: float = 0.0,
+        background: str | None = None,
+        rotate: float = 0.0,
+        text: bool = False,
+        text_colour: str = "white",
+        text_y: float = 0.0,
+    ) -> dict:
+        """How the location's own logo is shown (logo_style.write_frame): put in the plate or fitted as it is, with or
+        without the plate's ACRMG band, zoomed and moved in it, over a colour (None: the style's plate colour);
+        installed stages are out of date until installed again."""
+        logo_style.write_frame(
+            self._logo_project(),
+            bool(frame),
+            bool(tag),
+            float(zoom),
+            float(x),
+            float(y),
+            background or None,
+            float(rotate),
+            bool(text),
+            text_colour,
+            float(text_y),
+        )
+        return {"file": self._file_info()}
+
+    def _logo_project(self) -> Path:
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        if self._install and self._install.running:
+            raise RuntimeError("an install is running: change it once it is done")
+        project = stage_mod.project_dir(self._session.location["id"])
+        if not stage_mod.is_project(project):
+            raise RuntimeError("save the project first (Ctrl+S): the logo is kept in its folder")
+        return project
+
+    @_safe
+    def choose_own_logo(self) -> dict | None:
+        """An image chosen as the location's own logo, into 7 · Menu's draft (saved: <project>/logo.png): the game
+        shows it instead of the styles (Install again). None when the dialog is closed."""
+        import webview
+
+        project = self._logo_project()
+        paths = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=IMAGE_FILES)
+        if not paths:
+            return None
+        src = Path(paths[0])
+        if src.suffix.lower() == ".svg":  # the builder reads no SVG: the app draws it, then save_own_logo_png
+            return {"svg": "data:image/svg+xml;base64," + base64.b64encode(src.read_bytes()).decode("ascii")}
+        logo_style.save_own(project, src)
+        logo_style.write_own_used(project, True)  # a new image is used
+        return {"file": self._file_info()}
+
+    @_safe
+    def save_own_logo_png(self, data_url: str) -> dict:
+        """A PNG the app drew of a chosen SVG (a data URL), into the draft as the project's logo.png."""
+        logo_style.save_own_png(self._logo_project(), data_url)
+        logo_style.write_own_used(self._logo_project(), True)
+        return {"file": self._file_info()}
+
+    @_safe
+    def remove_own_logo(self) -> dict:
+        """Take the project's own logo.png away: the chosen style is used again (Install again)."""
+        logo_style.remove_own(self._logo_project())
+        return {"file": self._file_info()}
+
+    @_safe
+    def save_logo_template(self, name: str, preview: str | None = None) -> dict:
+        """The location's own logo and how it is shown kept as one of "my templates", for other locations
+        (logo_style.save_template); every template."""
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        tid = logo_style.save_template(project, name, preview)
+        return {"id": tid, "templates": logo_style.list_templates()}
+
+    @_safe
+    def logo_templates(self) -> list[dict]:
+        """The logo templates kept (logo_style.list_templates)."""
+        return logo_style.list_templates()
+
+    @_safe
+    def apply_logo_template(self, tid: str) -> dict:
+        """A logo template used for this location: its image becomes the project's logo.png, its style and options the
+        project file's (Install again)."""
+        logo_style.apply_template(self._logo_project(), tid)
+        return {"file": self._file_info()}
+
+    @_safe
+    def delete_logo_template(self, tid: str) -> list[dict]:
+        """A logo template taken away; every template left."""
+        logo_style.delete_template(tid)
+        return logo_style.list_templates()
+
+    @_safe
+    def own_logo_preview(self) -> dict:
+        """The location's own logo as the builder makes the menu's logo of it, with the project's style and frame options
+        (logo_style.own_preview)."""
+        from ..core import stage as stage_mod
+        from ..install import folders
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        own = logo_style.own_logo(project, draft=True)
+        if own is None:
+            return {"path": None, "preview": None}
+        choice = logo_style.info(project)["frame_style"]  # the frame it is put in
+        opts = logo_style.read_frame(project)
+        from ..install import stage_spec
+
+        name = stage_spec.menu_name(self._session.location)
+        preview = logo_style.own_preview(folders.BUILDER, own, choice, **opts, name=name)
+        return {"path": str(own), "key": logo_style.own_key(own, choice, opts), "preview": preview}
+
+    @_safe
+    def own_logo_layers(self) -> dict:
+        """The own logo's image and the style's frame, band and mask, for moving and zooming it in the plate
+        (logo_style.frame_layers)."""
+        from ..core import stage as stage_mod
+        from ..install import folders
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        own = logo_style.own_logo(project, draft=True)
+        if own is None:
+            return {"image": None}
+        choice = logo_style.info(project)["frame_style"]
+        from ..install import stage_spec
+
+        layers = logo_style.frame_layers(folders.BUILDER, own, choice)
+        name = stage_spec.menu_name(self._session.location).upper()
+        colours = json.loads((folders.BUILDER / "assets" / "rally-plate" / "styles.json").read_text(encoding="utf-8"))
+        return {"key": f"{own.stat().st_mtime}|{choice}|{name}", "name": name, "colours": colours, **layers}
+
+    @_safe
+    def set_plate_border(self, border: bool) -> dict:
+        """The door's rally plate banner with or without its border (logo_style.write_plate_border); installed stages
+        are out of date until installed again."""
+        logo_style.write_plate_border(self._logo_project(), bool(border))
+        return {"file": self._file_info()}
+
+    @_safe
+    def plate_previews(self) -> dict:
+        """The car's rally plate banners with the location's menu name, its style, border and own images, drawn by the
+        builder (logo_style.plate_previews): {key, round, wide}; key: the name and logo_style.plates_key. Kept until one
+        of them changes."""
+        from ..core import stage as stage_mod
+        from ..install import folders, stage_spec
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        project = project if stage_mod.is_project(project) else None
+        loc = logo_style.location_keys(project, draft=True) if project is not None else {}
+        name = stage_spec.menu_name(self._session.location).upper()
+        key = f"{name}|{logo_style.plates_key(project)}"
+        cached = getattr(self, "_plate_previews", None)
+        if not cached or cached[0] != key:
+            style, border = logo_style.install_style(loc), logo_style.plate_border(loc)
+            self._plate_previews = (key, logo_style.plate_previews(folders.BUILDER, name, style, border, project))
+        return {"key": key, **self._plate_previews[1]}
+
+    @_safe
+    def choose_part_image(self, part: str) -> dict | None:
+        """An image chosen as the door's wide banner on the car ("plate", logo_style.PARTS), into the
+        draft as <project>/<part>.png (logo_style.save_part). An SVG comes back as a data URL to draw (save_part_png)."""
+        import webview
+
+        project = self._logo_project()
+        paths = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=IMAGE_FILES)
+        if not paths:
+            return None
+        src = Path(paths[0])
+        if src.suffix.lower() == ".svg":
+            return {"svg": "data:image/svg+xml;base64," + base64.b64encode(src.read_bytes()).decode("ascii")}
+        logo_style.save_part(project, part, src=src)
+        return {"file": self._file_info()}
+
+    @_safe
+    def save_part_png(self, part: str, data_url: str) -> dict:
+        """A PNG the app drew of a chosen SVG, into the draft as the project's <part>.png."""
+        logo_style.save_part(self._logo_project(), part, data_url=data_url)
+        return {"file": self._file_info()}
+
+    @_safe
+    def remove_part_image(self, part: str) -> dict:
+        """Take a plate's own image away: the style's banner is used again (Install again)."""
+        logo_style.remove_part(self._logo_project(), part)
+        return {"file": self._file_info()}
+
+    @_safe
+    def set_part(  # noqa: PLR0913 - every way the image is shown
+        self,
+        part: str,
+        frame: bool = True,
+        tag: bool = True,
+        zoom: float = 1.0,
+        x: float = 0.0,
+        y: float = 0.0,
+        background: str | None = None,
+        rotate: float = 0.0,
+        text: bool = False,
+        text_colour: str = "white",
+        text_y: float = 0.0,
+        style: str | None = None,
+    ) -> dict:
+        """How a plate's own image is shown (logo_style.write_part), as set_logo_frame, and the style of its frame."""
+        logo_style.write_part(
+            self._logo_project(), part, style or None, frame=bool(frame), tag=bool(tag), zoom=float(zoom), x=float(x),
+            y=float(y), background=background or None, rotate=float(rotate), text=bool(text), text_colour=text_colour,
+            text_y=float(text_y),
+        )  # fmt: skip
+        return {"file": self._file_info()}
+
+    @_safe
+    def part_layers(self, part: str) -> dict:
+        """What a plate's own image is moved and zoomed in (logo_style.part_layers), with the location's menu name; as
+        7 · Menu shows it, its draft over what is saved."""
+        from ..core import stage as stage_mod
+        from ..install import folders, stage_spec
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        f = logo_style.part_file(project, part, draft=True) if stage_mod.is_project(project) else None
+        if f is None:
+            return {"image": None}
+        style = logo_style.part_options(logo_style.location_keys(project, draft=True), part)["style"]
+        name = stage_spec.menu_name(self._session.location).upper()
+        colours = json.loads((folders.BUILDER / "assets" / "rally-plate" / "styles.json").read_text(encoding="utf-8"))
+        layers = logo_style.part_layers(folders.BUILDER, part, f, style)
+        return {"key": f"{f.stat().st_mtime}|{style}|{name}", "name": name, "colours": colours, **layers}
+
+    @_safe
+    def logo_previews(self) -> dict:
+        """Each logo style with the location's menu name, drawn by the builder as Install would (logo_style.previews):
+        {name, previews: style -> PNG data URL}. Kept for the name until it changes."""
+        from ..install import folders, stage_spec
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        name = stage_spec.menu_name(self._session.location).upper()
+        cached = getattr(self, "_logo_previews", None)
+        if not cached or cached[0] != name:
+            self._logo_previews = (name, logo_style.previews(folders.BUILDER, name))
+        return {"name": name, "previews": self._logo_previews[1]}
 
     @_safe
     def set_licence(self, licence: str) -> dict:
@@ -1100,7 +1449,7 @@ class Api:
         }
         if self._session:
             loc = self._weather_location()
-            options = install.spec_options(loc)
+            options = install.spec_options(loc, [st.stage_id for st in self._session.stages])
             out["stages"] = install.stage_states(
                 [(st.label, st.stage_id) for st in self._session.stages], loc["id"], options
             )
@@ -1110,6 +1459,113 @@ class Api:
 
         out["road_looks"], out["road_auto"] = ROAD_LOOKS, ROAD_AUTO  # Road look's choices per surface
         return out
+
+    @_safe
+    def menu_preview(self) -> dict:
+        """What the game's menu will carry for the open project (7 · Menu, read only): the location, each stage and
+        the pictures, each value its stage's own or the template's (install.menu_preview)."""
+        from .. import install
+        from ..install import menu_preview
+
+        if not self._session:
+            return {}
+        loc = self._weather_location()
+        options = install.spec_options(loc, [st.stage_id for st in self._session.stages])  # with the info box
+        return menu_preview.preview([(st.label, st.stage_id) for st in self._session.stages], loc, options)
+
+    # --- 7 · Menu: the location's tile and each stage's art (menu_pictures.py, #457), into the menu's draft until Save ---
+
+    def _picture_target(self, kind: str, key: str | None) -> tuple[Path, str | None]:
+        """The project (saved, no install running) and, for a stage's art, the stage's id."""
+        from ..core.stage import stage_path
+
+        project = self._logo_project()
+        if kind == "tile":
+            return project, None
+        if kind != "art" or not key:
+            raise ValueError(f"{kind!r}: tile, or art with its stage")
+        sid = self._session.stage(key).stage_id
+        if stage_path(sid) is None:
+            raise RuntimeError("save the project first (Ctrl+S): the picture is kept beside the stage's file")
+        return project, sid
+
+    @_safe
+    def menu_picture(self, kind: str, key: str | None = None) -> dict:
+        """A menu picture as 7 · Menu shows it, the draft over what is saved (menu_pictures.shown): {image: {url, w, h,
+        key} or None, origin ("local": put in local/ by hand, wins; "project"; "draft": chosen, not saved), placement,
+        unsaved, slots}."""
+        from .. import menu_pictures
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        project = stage_mod.project_dir(self._session.location["id"])
+        sid = self._session.stage(key).stage_id if kind == "art" else None
+        if stage_mod.is_project(project):
+            s = menu_pictures.shown(kind, project, sid)
+        else:
+            s = {"path": None, "origin": None, "placement": dict(menu_pictures.DEFAULT), "unsaved": False}
+        return {
+            "image": menu_pictures.preview(s["path"]) if s["path"] else None,
+            "origin": s["origin"],
+            "placement": s["placement"],
+            "unsaved": s["unsaved"],
+            "slots": menu_pictures.SLOTS[kind],
+        }
+
+    @_safe
+    def choose_menu_picture(self, kind: str, key: str | None = None) -> dict | None:
+        """An image chosen as the location's tile or a stage's art, into the menu's draft (menu_pictures.draft_choose),
+        its placement the default; the project's Save keeps it. An SVG comes back as a data URL for the app to draw
+        (save_menu_picture_png)."""
+        import webview
+
+        from .. import menu_pictures
+
+        project, sid = self._picture_target(kind, key)
+        paths = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=PICTURE_FILES)
+        if not paths:
+            return None
+        src = Path(paths[0])
+        if src.suffix.lower() == ".svg":
+            return {"svg": "data:image/svg+xml;base64," + base64.b64encode(src.read_bytes()).decode("ascii")}
+        p = menu_pictures.draft_choose(project, kind, sid, src=src)
+        return {"placement": p, "file": self._file_info()}
+
+    @_safe
+    def save_menu_picture_png(self, kind: str, key: str | None, data_url: str) -> dict:
+        """A PNG the app drew of a chosen SVG, into the menu's draft."""
+        from .. import menu_pictures
+
+        project, sid = self._picture_target(kind, key)
+        p = menu_pictures.draft_choose(project, kind, sid, data_url=data_url)
+        return {"placement": p, "file": self._file_info()}
+
+    @_safe
+    def set_menu_picture(self, kind: str, key: str | None, zoom: float, x: float, y: float) -> dict:
+        """Where a menu picture is cropped, its zoom and centre (menu_pictures.placement), into the menu's draft."""
+        from .. import menu_pictures
+
+        project, sid = self._picture_target(kind, key)
+        p = menu_pictures.draft_place(project, kind, sid, {"zoom": zoom, "x": x, "y": y})
+        return {"placement": p, "file": self._file_info()}
+
+    @_safe
+    def remove_menu_picture(self, kind: str, key: str | None = None) -> dict:
+        """Take a menu picture away, into the menu's draft: once saved, the template's is used again."""
+        from .. import menu_pictures
+
+        project, sid = self._picture_target(kind, key)
+        menu_pictures.draft_remove(project, kind, sid)
+        return {"file": self._file_info()}
+
+    @_safe
+    def discard_menu_pictures(self) -> dict:
+        """Drop 7 · Menu's picture changes not saved yet (menu_pictures.discard_draft)."""
+        from .. import menu_pictures
+
+        menu_pictures.discard_draft(self._logo_project())
+        return {"file": self._file_info()}
 
     @_safe
     def open_credits(self, acr: str, folder: bool = False) -> dict:
@@ -1133,8 +1589,15 @@ class Api:
             (p for p in paths if p.is_file()), None
         )
         if path is None:
-            return {"error": "no CREDITS.md in this stage's Stage IR: Build writes it (7 · Build, Update)"}
+            return {"error": "no CREDITS.md in this stage's Stage IR: Build writes it (6 · Build, Update)"}
         return _open_path(path, folder)
+
+    @_safe
+    def video_credits(self, stage_id: str) -> dict:
+        """The stage's credits as plain text for a video's description (core.credits.video_text), to copy: {text}."""
+        from ..core import credits
+
+        return {"text": credits.video_text(load_stage(stage_id))}
 
     @_safe
     def set_road_look(self, key: str, kind: str, look: str) -> dict:
@@ -1180,9 +1643,13 @@ class Api:
             st = s.stage(k)
             ir = install.ir_folder(st.stage_id)
             if ir is None:
-                raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (7 · Build)")
+                raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (6 · Build)")
+            head = install.ir_head(ir)
+            if head and (old := install.renamed(st.stage_id, head["name"])):
+                raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
             todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
-        self._install = install.install_job(todo, install.spec_options(loc), log=s.log.append).start()
+        options = install.spec_options(loc, [st.stage_id for st in s.stages])  # the info box: all the project's stages
+        self._install = install.install_job(todo, options, log=s.log.append).start()
         return self._install.snapshot()
 
     @_safe
@@ -1306,30 +1773,45 @@ class Api:
         return ir_view(st.stage_id, variant)
 
     @_safe
-    def pacenote_view(self, key: str) -> dict:
-        """The co-driver's calls of a built stage, with the stage file's edits (Pacenotes)."""
+    def pacenote_view(self, key: str, variant: str | None = None) -> dict:
+        """The co-driver's calls of a built stage, with the stage file's edits (Pacenotes); variant: one of its
+        [[variants]] instead of the full stage."""
         from ..builds import pacenote_view
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "built": False}
-        return pacenote_view(st.stage_id)
+        return pacenote_view(st.stage_id, variant or None)
 
     @_safe
-    def pacenote_guess(self, key: str, lonlat: list) -> dict:
-        """A new call's direction and grade from the bend of the road at a point."""
+    def pacenote_guess(self, key: str, lonlat: list, variant: str | None = None) -> dict:
+        """A new call's direction and grade from the bend of the road at a point (variant: as that variant drives it)."""
         from ..builds import pacenote_guess
 
-        return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat))
+        return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat), variant or None)
 
     @_safe
-    def set_pacenote_edits(self, key: str, edits: list, versions: dict | None = None, crests: bool = True) -> dict:
+    def set_pacenote_edits(
+        self,
+        key: str,
+        edits: list,
+        versions: dict | None = None,
+        crests: bool = True,
+        memo: str | None = None,
+        variant: str | None = None,
+    ) -> dict:
         """The stage's pacenote edits, into its draft until Save (builds.change_pacenote_edits), with the
-        list of versions (builds.pacenotes.pacenote_versions) and whether the automatic ones have crests; returns the calls again."""
+        list of versions (builds.pacenotes.pacenote_versions) and whether the automatic ones have crests; memo: the
+        note before the stage (None: as it is). Returns the calls again. variant: these are that [[variants]] one's
+        edits (versions and crests are the full stage's, and stay; the memo is the stage's, whichever is shown)."""
         from ..builds import change_pacenote_edits, pacenote_view
+        from ..builds.pacenotes import KEEP, change_variant_pacenote_edits
 
         st = self._session.stage(key)
-        change_pacenote_edits(st.stage_id, edits, versions, crests)
+        if variant:
+            change_variant_pacenote_edits(st.stage_id, variant, edits, KEEP if memo is None else memo)
+            return pacenote_view(st.stage_id, variant)
+        change_pacenote_edits(st.stage_id, edits, versions, crests, KEEP if memo is None else memo)
         return pacenote_view(st.stage_id)
 
     @_safe
@@ -1473,6 +1955,9 @@ class Api:
             sc["roadside"]["file"] = base + sc["roadside"]["file"]
         if sc["ground"]:
             sc["ground"]["url"] = self._file_server().file_url(sc["ground"].pop("path"))
+        if (sc.get("native_ground") or {}).get("cover"):
+            cover = sc["native_ground"]["cover"]
+            cover["url"] = self._file_server().file_url(cover.pop("path"))
         return sc
 
     @_safe
@@ -1516,14 +2001,17 @@ class Api:
         stop()
 
     def page_error(self, message: str) -> None:
-        """A script error in the page, printed to the console (where the GUI was started)."""
+        """An error the page shows (a script's, or a call's it reports), printed to the console (where the GUI was
+        started) and kept for the app's Log."""
         print(f"[page] {message}", flush=True)
+        self._errors.append(f"[page] {message}")
 
     @_safe
     def log(self) -> dict:
-        """Log lines since the last call (OSM download, matching), and the OSM roads being downloaded now (the app
-        says it waits for them, #220)."""
+        """Log lines since the last call (OSM download, matching, and the errors of calls and of the page, error_lines),
+        and the OSM roads being downloaded now (the app says it waits for them, #220)."""
+        errors, self._errors[:] = list(self._errors), []
         if not self._session:
-            return {"lines": [], "downloads": []}
+            return {"lines": errors, "downloads": []}
         lines, self._session.log[:] = list(self._session.log), []
-        return {"lines": lines, "downloads": self._session.downloads()}
+        return {"lines": lines + errors, "downloads": self._session.downloads()}

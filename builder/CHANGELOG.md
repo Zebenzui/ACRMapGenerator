@@ -9,14 +9,133 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build
+  copy Hafren's forward gameplay `DataLayerAsset` below the level under each name, add a `DataLayerInstanceWithAsset`
+  for it to `WorldDataLayers` after Hafren's four, and move the listed cells to it; spec `DataLayers` [{`Row`, `Asset`}]
+  makes the registry add those `DT_DataLayers` rows (a copy of a vanilla row with the path changed), and a variant's
+  `DataLayers` lists them. `gen-ir-spec.ps1` gives every IR stage two (`DL_<Id>GameplayActors` with the forward
+  gameplay cell, `DL_<Id>RallyProps`), and each variant a pair of its own (see the variants entry).
+  `verify` checks the rows, that the assets are only in the stage's container, and each variant's list; `dt-selftest`
+  covers `DT_DataLayers`; `install-ir-stages.ps1` stacks on other mods' `DT_DataLayers`. Checked in game: a stage with
+  six instances loads, times and records a finish.
+- Tapes (fork extension, `GameMeshInstances.Tape.cs`): `acr_tape`'s `class` may be
+  `/Game/Data/Environments/Common/BC_LargeTapeActor`, the game's safety netting (`AcrMgSafetyNet_<n>`): written as the
+  barbed wire, with its `InitialParticlesPositions` too (three rows of 11 points, 40 cm apart), as the game's stages
+  have them. `stage-check` reads them back as the other tapes.
+- Menu (fork extension, `MenuDifficulty.cs`): an IR stage's own difficulty. `gen-ir-spec.ps1` passes the Stage IR's
+  `difficulty.level` (1-10) as the variant's `DifficultyLevel`, instead of Hafren South's 7; a new location's
+  `DifficultyLevelData` is the mean of its stages' rounded half up, in its Easy / Medium / Hard band, instead of the
+  surface template's. Round-trip self-checks against the templates' own values; `verify` checks the levels, the
+  location's value and band, and the bands against the game's `DT_TracksDifficultiesRanges`.
+- Menu (fork extension, `MenuRoadWidth.cs`): an IR stage's own road width. `gen-ir-spec.ps1` passes the Stage IR's
+  `difficulty.width_m` (the median width of the timed gates, to 0.1 m) as the variant's `RoadWidth`, written to
+  `AverageRoadWidness` (the stage selection's "Road Width") instead of Hafren South's 4.5. A round-trip self-check
+  against the template's own value; `verify` checks it.
+
+### Changed
+
+- Menu (fork extension): the generated location logo is a new rally-plate banner: a charcoal plate with a gold rim, a
+  map with a faint tulip arrow and a gold ACRMG band (`assets/rally-plate/banner-round.png`). "RALLY" and the location
+  name are drawn over it in white Barlow Bold with a soft shadow, and it is scaled into the 485x218 logo
+  (`scripts/menu-location-logos.ps1`, `tools/launcher/Logos.cs`). It replaces the coloured plate with stripes.
+  - A name wider than its slot is squeezed horizontally and keeps its size. Below 80% of its width the build warns and
+    suggests an own `logo.png`.
+  - `logo_colors` / `-LogoColors` only turn the generated logo on: the colours are no longer used.
+  - Barlow (SIL OFL 1.1) is in `assets/rally-plate/` with `OFL.txt`. The launcher embeds it, and the release zip carries
+    `OFL-Barlow.txt` (#424).
+
+### Added
+
+- Menu (fork extension): a stage's own art and a location's own tile. `gen-ir-spec.ps1` passes `<IR>/menu/art.png` and
+  `<IR>/menu/tile.png` (or `-ArtPng` / `-TilePng`) into the spec's `Menu.ArtPng` and `Location.TilePng`, with where to
+  crop them (`-ArtZoom`, `-ArtX`, `-ArtY`, `-TileZoom`, `-TileX`, `-TileY`). `menu-assets --art-png` crops the backdrop,
+  banner and lobby picture from it, `menu-locations` the tile, each the largest crop of its shape around one centre,
+  made smaller by the zoom (`MenuArt.Placed`). Without them the template's pictures stay (#457).
+- Registry (fork extension): a warning when the specs of one new location differ in its name, description or country,
+  naming the stages; the first spec's is used, as before (#413).
+- `verify` (fork extension): a new location's info box (`HistoryAndTrivia`) is the text of one of its specs (#413).
+- Menu (fork extension): the generated location logo comes in eleven styles, picked by the spec's `Location.LogoStyle`
+  (`gen-ir-spec.ps1 -LogoStyle`, `logo_style` in `stages.toml`): charcoal-gold (the default), green-gold, navy-white,
+  petrol-white, burgundy-gold, maroon-white, charcoal-orange, purple-gold, brown-gold, slate-white and orange-white,
+  one background each in `assets/rally-plate/banner-round-<style>.png`. An unknown style is warned about and gets the
+  default; `gen-ir-spec.ps1` refuses one.
+- Menu (fork extension): an own logo image can be put in the rally plate instead of fitted as it is
+  (`gen-ir-spec.ps1 -LogoFrame`, spec `Location.LogoFrame`; `scripts/location-logo-frame.ps1`, called by
+  `mods/additive/build.ps1`). The image covers the inside of the plate, centred, under the frame of the `LogoStyle`; the
+  ACRMG band is left out with `-LogoNoTag` (`Location.LogoTag` false). `-LogoZoom` (0.1 to 8), `-LogoOffsetX`, `-LogoOffsetY`
+  and `-LogoRotate` (`Location.LogoZoom`, `LogoOffsetX`, `LogoOffsetY`, `LogoRotate`) size, move and turn the image,
+  held so that a larger one still covers the plate and a smaller one stays inside it. Its transparent parts show the style's plate colour (`assets/rally-plate/styles.json`) or
+  `-LogoBackground` (`Location.LogoBackground`, #rrggbb). `-LogoText` (`Location.LogoText`) writes "RALLY" and the
+  location name over it as the generated logo has them, in white with its shadow or in black (`-LogoTextColour`,
+  `Location.LogoTextColour`), moved up or down by `-LogoTextOffsetY` (`Location.LogoTextOffsetY`, pixels of the plate); both logos draw the text with `scripts/rally-plate-text.ps1`. The frames are
+  `assets/rally-plate/frame-<style>.png`, `band-<style>.png` and `frame-mask.png`.
+- Menu (fork extension): `gen-ir-spec.ps1 -NoOwnLogo` writes the generated plate even when the IR has an own logo
+  (`<IR>/menu/logo.png`), for a style picked over it.
+- Cars (fork extension): a new location's rally plates. With the spec's `Location.Plates` (written by `gen-ir-spec.ps1`
+  unless `-NoPlates`) the registry adds a `DT_StickersTrackLogos` row for the location, so the cars carry its banners
+  instead of an empty plate: the wide banner beside the race number on the door (800x240) and the round sticker
+  (800x352). `scripts/rally-plates.ps1` draws them in the location's `LogoStyle`: the round sticker is the location's
+  menu logo at full size (the generated one, or an own `LogoPng` put in the plate with its `Logo*` options or fitted as
+  it is), and the wide one from `assets/rally-plate/banner-wide-<style>.png` (the map and an ACRMG tab in
+  the rim's colour) with "RALLY" and the name left-aligned in white and a border in the rim's colour
+  (`assets/rally-plate/styles.json` `rim`; left out with `-PlateNoBorder`, `Location.PlateBorder` false). `menu-locations`
+  writes them over vanilla Greece's textures into the registry container. The row is keyed by the location's row, which
+  the game looks the plates up by (checked in the game), and `verify` checks it. The wide banner can have an own image
+  instead, apart from the logo (`-PlatePng` with `-PlateOptions`, spec `Location.Plate`): it covers the banner, with
+  the border, tab and text over it (`scripts/plate-wide.ps1`, `assets/rally-plate/wide-tab-<style>.png`) (#424).
+- IR stages (fork extension): `acr_tape`'s optional `class` names the game's tape to stretch between the poles; besides
+  the narrow tape (no `class`, as before), `/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence` is Munster's
+  barbed wire, written as Munster's 695 are: its two ties, its end pole and its length (0.96 times the distance), the rest
+  the blueprint's, so it needs no `material`. An unknown class is an error. Poles may be scaled now (Munster's branches:
+  1 to 1.5): the ties are written in the pole mesh's frame not scaled, as the game's. A `knock_over` template's optional
+  `mass_kg` is its mass in place of the mesh's (`BodyInstance` `bOverrideMass`, `MassInKgOverride`, as Munster's branch
+  poles).
+  `stage-check` reads both back (the tapes' class and length, the props' mass); `stage-selftest --barbed-cell <Munster
+  cell>` writes the game's barbed wire again and expects its bytes (`GameMeshInstances.Tape.cs`,
+  `GameMeshInstances.KnockOver.cs`) (#441).
+- IR stages (fork extension): a stage's variants (the Stage IR's `variants`: shorter, the other direction), beside the full
+  stage in one level and under one track (`docs/ir-stages.md`, Variants). Each has two data layers of its own, as the full
+  stage has (spec `OwnLayers` with its `Drive`, `DataLayers`, its row's `DataLayers`), and its gameplay cell in one of Hafren's
+  cells: the four not spatially loaded, then cells taken off Hafren's grid. stage-build's report has each one's cell and layer
+  (`variant_layout`). `gen-ir-spec.ps1` gives each row the difficulty and road width of its own file; a new location's
+  difficulty counts each stage once (its first row).
+  With `-Marshals`, each drive has its own at its start and finish, in one of Hafren's cells (not the marshals' own host cells) loaded by that drive's
+  layer alone, wherever on the stage it is (`Marshals.BuildDrives`, `Variants.Unspatial`); stage-build and `-Verify` check it. With `-ReplayCameras`, each has its
+  own along its road, and each row its own start location. With `--keep-pacenotes 1` (by hand), the full stage keeps
+  Hafren's table and each variant gets a copy of it under its own name; `stage-check` expects that.
+  Each drive's own objects (`drive_objects` in its `stage.json`: its own rally day items from ACRMapGenerator, the signs,
+  points, vehicles, course items and chicanes placed for that drive) go into its gameplay cell, so they are seen only when it is
+  driven (`Visuals.DriveObjects.cs`): a `knock_over` one as a knock-over prop with the ground under it, a solid one (a
+  canopy tent, a parked ambulance) by reference as the shared ones are, its colliders (the shared objects' rules) in
+  the BakedData under that drive's GameplayActors layer alone, so they are there only while it is loaded
+  (`Variants.Colliders.cs`; the game keys its own rally props' so). `[drive_objects] colliders = false` in
+  `config/object-collision.toml` places the solid ones without colliders (drawn only). Checked in game: solid
+  in their own drive, no invisible wall in another. One that cannot be placed is left out and reported, never drawn in the shared level, and gets no
+  collider. The shared objects' refusals hold for them: a mirroring
+  `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at
+  LOD0) is left out. The cell's `drive_objects` in the report has how many were listed and placed, and the BakedData's
+  `drive_objects` each drive's colliders and stride; `stage-check` reads them back, checks that no cell holds another
+  drive's and `StageVisuals` none, that each drive's colliders are keyed by its layer alone and by no other key, and
+  fails a drive that has some and none placed, knock-over and solid counted together (some left out: a note each).
+  Built without objects, the report says so and `stage-check` notes it.
+  Stages without variants, and IRs without `drive_objects`, build as before.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
   else the template's stays, with a message; so does a start that is not a place (not finite, or past ±90 / ±180). `verify`
   checks it. DR2-ported stages (`gen-stage-specs.ps1`) have no `Start` and keep the template's (#412).
 
+### Changed
+
+- Registry: the specs are read in ordinal order of their paths, the whole list, not each folder's in the culture's
+  order, so which spec of a location comes first does not depend on the machine (#413).
+
 ### Fixed
 
+- A variant's `DataLayers` in the spec is written in the game's layout (a set of `DT_DataLayers` refs and an empty
+  `RaceEventTypes` map, checked first on the template's own value); it was an array, a guess no spec used.
+- Registry (fork extension): a new location's `Discipline` is Rally whatever it is cloned from. A Snow location, cloned
+  from Livigno (the game's one circuit), was listed as a circuit. `verify` checks it (ACRMG #419).
 - Menu (fork extension): a stage of one surface kind kept the clone template's Gravel in each sector's `SurfaceType`, so a
   Tarmac or Snow stage's sectors showed gravel in the menu. Every stage with a `Location.Surface` (IR stages, and DR2 France,
   Germany, Spain and Sweden) gets its kind now (`MenuSurfaces.cs`), checked first by a round trip of the game's own sector
@@ -36,6 +155,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `replay/cameras.json` has them (docs/stage-ir.md), or without that file one about every 150 m, placed as the game's own are, by the
   ground alone. They follow the car and zoom with it. `stage-selftest` and `stage-check` cover it; one from the file can
   stand up to 60 m from the road's edge (set by hand in the app).
+- IR stages (fork extension): stage-build's check of the native ground's box UVs no longer fails over a sliver of ground far from the
+  stage's origin, where the rounding of its corners alone (1/32 cm at 3.5 km) is more than the check allows. Such
+  triangles are counted in its line.
 - IR stages (fork extension): a tree whose branches reach over the road was drawn as a bare orange post, its trunk's
   collider (#327). It is now drawn as the tree it is; its trunk still has to stand beside the road. Counted in the
   report's `trees_game_mesh_over_road`.

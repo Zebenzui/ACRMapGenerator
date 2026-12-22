@@ -96,6 +96,22 @@ Forward set in cell `22VG0QIP9ATUQI633K86KWPFP`; reverse set in `7FF9A0XR2HIRJVF
 
 - 87 `TrackTile` actors (StaticMeshComponents `Terrain_0` + `Road_0`, tag `PCG_Ground`).
 - 160 `StaticMeshActor`s, PCG partition actors, foliage, crowd, tapes and HLODs.
+- Tapes [V]: each length is an actor of its own between two `TapePoleActor`s (a `StaticMeshComponent0` and a
+  `PhysicsActorComponent`). Its `TapeComponent` (`Tape`) is attached to the first pole's mesh (`AttachParent`,
+  `RelativeLocation`) and to the second by `AttachEndToActor`, `AttachEndToPathToComponent` "StaticMeshComponent0"
+  and `EndLocation`. Both ties are in the pole mesh's own frame, not scaled: world = the mesh's place + its turn x
+  its scale x the tie. Hafren South's 636 are `BC_NarrowTapeActor_C`, with `InitialParticlesPositions`, `TapeTension`,
+  `AutoTileMaterialSize`, `bAutoTileMaterial` and `OverrideMaterials` too. Munster's 695 barbed wire lengths are
+  `BC_LargeTapeActorBarbedWireFence_C` (a child of `BC_LargeTapeActor_C`; neither is in the usmap, so the actor's slots
+  are `TapeActor`'s): only the five properties above and `TapeLength`, the rest the blueprint's (TapeHeight 80, 3 rows,
+  6 segments, tension 0.6, `MI_BarbedWireFence`). `TapeLength` is 0.96 times the distance between the two ties in the
+  world in all of them: 1.2 - 0.4 x tension. Munster's poles are branches (`SM_OldTreeBranchWgquchfs_Rotated`, scaled
+  1 to 1.5, tied at the top, 53.24 cm up in the mesh) with `BodyInstance` `bOverrideMass` and `MassInKgOverride` 150;
+  Sisteron's are `SM_SmallFencesPole4` (tied at 112.85 cm), no mass of their own. The safety netting is
+  `BC_LargeTapeActor_C` itself: 2820 lengths in the ten stages, the same properties as the barbed wire's and
+  `InitialParticlesPositions` (33 points: three rows of 11, 40 cm apart), a few `OverrideMaterials` (blue 384, rolled
+  nets 278, green 50; 2201 the blueprint's orange) or `TapeTension`. Most hang about 6 m between `SM_WoodenNarrowBeamShort`
+  stakes (1774, tied 50 cm above the mesh's middle) or `SM_WoodenNarrowBeam` (744, at 70 cm).
 - Render meshes are Nanite static meshes cooked into the cell packages.
 
 ## 3. Physics: `UBakedDataContainer` (`DA_<Stage>BakedData`) [V]

@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
@@ -364,6 +365,7 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
             styles=stage_spec.road_styles(ir, looks),
             native=ntt.stage_value(sid),
             marshals=stage_spec.marshals(sid),
+            art=menu_pictures.for_stage(sid),
         )
         steps.append((sid, "spec", pwsh("scripts/gen-ir-spec.ps1", *args)))
         build = ["-Stages", str(spec), "-Prefix", folders.PREFIX, "-SkipRegistry"]
@@ -422,8 +424,12 @@ def check_job(log: Callable[[str], None]) -> InstallJob:
 def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
     """A missing piece the app can make: "mappings" (acr-mappings dump: starts the game, reads its types, closes it;
     then validate, which reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the
-    host level and texture templates from the game's paks)."""
+    host level and texture templates from the game's paks). Refused while a row it needs first is missing
+    (needs.FIX_AFTER)."""
     game, work, found = _setup()
+    first = needs.blocked(needs.requirements(), what)
+    if first is not None:
+        raise RuntimeError(f"{first['title']} is needed first: {first['detail']}")
     if what == "mappings":
         tool = work / "bin" / "bin" / "acr-mappings.exe"
         if needs.game_running():
