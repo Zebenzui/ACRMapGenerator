@@ -59,7 +59,7 @@ internal static partial class VisualObjects
     public static (Dictionary<string, ProcMesh.Section> sections, JsonObject report) Build(
         StageBuild.Ir ir, StageBuild.Placement pl, Toml cfg, ObjectColliders.Result objs, Func<V3, bool> inPhysicsBounds, string vegetation, string? canopies = null,
         Func<string, bool>? dr2Materials = null, Func<string, int, GameMesh.Data>? gameMesh = null, GameMeshInstances? byRef = null,
-        long decorRoom = long.MaxValue)   // fork extension: byRef, decorRoom
+        long decorRoom = long.MaxValue, Action<RoadRefusal>? roadRefusal = null)   // fork extension: byRef, decorRoom, roadRefusal
     {
         int maxMeshTris = (int)cfg.Num("objects", "max_mesh_triangles");
         int maxGameTris = MaxGameTriangles(cfg, maxMeshTris);   // fork extension
@@ -129,8 +129,18 @@ internal static partial class VisualObjects
 
         V3 Ue(Vector3 dr2) => pl.ToUe([dr2.X, dr2.Y, dr2.Z]);
         // fork extension: game meshes placed by reference instead of copied, if clear of the road at the LOD the game draws
-        var byRefs = new ByReference(byRef, Ue, (mesh, m) => mesh.OnRoad || mesh.Lod0 is not { } l0
-            || MeshDepth(new Mesh(l0.Pos, l0.Idx, l0.Min, l0.Max, [], []) { OnSurface = mesh.OnSurface }, m, Ue, objs.Probe, overhang) <= meshPenLimit);
+        bool Lod0Clear(Mesh mesh, Matrix4x4 m) => mesh.OnRoad || mesh.Lod0 is not { } l0
+            || MeshDepth(new Mesh(l0.Pos, l0.Idx, l0.Min, l0.Max, [], []) { OnSurface = mesh.OnSurface }, m, Ue, objs.Probe, overhang) <= meshPenLimit;
+        var byRefs = new ByReference(byRef, Ue, Lod0Clear);
+        // fork extension: the same refusals for an instance placed elsewhere by reference (a drive's own objects,
+        // Visuals.DriveObjects.cs): its game mesh as read, within max_game_mesh_triangles, clear of the road corridor at
+        // the LOD read and at LOD0 (gameOk and Lod0Clear below)
+        roadRefusal?.Invoke((tname, m) =>
+            !meshes.TryGetValue(tname, out var mesh) || !mesh.Game ? "its game mesh was not read (acr_render)"
+            : mesh.Idx.Length / 3 > maxGameTris ? $"its game mesh has {mesh.Idx.Length / 3} triangles > {maxGameTris} (max_game_mesh_triangles)"
+            : MeshDepth(mesh, m, Ue, objs.Probe, overhang) is var d && d > meshPenLimit ? $"reaches {d / 100:0.00} m into the road corridor"
+            : !Lod0Clear(mesh, m) ? "its LOD0, which the game draws, reaches into the road corridor"
+            : "");
 
         foreach (var inst in stage["instances"]!.AsArray())
         {
@@ -614,6 +624,10 @@ internal static partial class VisualObjects
     /// fork extension: whether a template is a tree by its shapes ([objects] tree_shape_classes), for GameMeshInstances.Check too.
     internal static bool TreeTemplate(JsonNode? tpl, HashSet<string> treeClasses) => tpl?["bodies"]?.AsArray()
         .SelectMany(b => b!["shapes"]!.AsArray()).Any(s => treeClasses.Contains(s!["shape_class"]?.GetValue<string>() ?? "")) == true;
+
+    /// fork extension: why a game mesh instance of template tname placed at m (IR frame, after its own settling) may not
+    /// be placed by reference outside Build's own instances ("" if it may), by the checks Build gives its own.
+    public delegate string RoadRefusal(string tname, Matrix4x4 m);
 
     /// Deepest reach of a placed render mesh into the road corridor (over road surface, car_height_min_m .. overhang).
     static double MeshDepth(Mesh mesh, Matrix4x4 m, Func<Vector3, V3> ue, RoadProbe probe, double overhang)

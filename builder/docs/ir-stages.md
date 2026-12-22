@@ -102,7 +102,7 @@ pwsh -File mods\additive\build.ps1 -Stages work\acr\specs-ir -Verify
 
 For each spec with `IrDir`, `stage-build` runs with `--ir-producer 1` (fork extension: the rules for IRs from other
 producers only, e.g. the road's codes taken under the centreline itself) and without the DR2-only options (no DR2
-render ground, canopies or default sky), and adds what the IR carries: the vista ring when `render/vista.glb` exists, pace notes when
+render ground, canopies or default sky), and adds what the IR carries: the vista ring when `render/vista.glb` exists, pacenotes when
 `pacenotes.tokens` is non-empty, object collision when `objects` is set (drawn from the IR's object render meshes;
 with a ground bake, each wall class with an `object_<class>_texture` in `[textured]` of `config/visuals.toml` gets
 that game texture as a new MIC, box-mapped every `object_<class>_tile_m`; a template with `acr_render` {`mesh`,
@@ -245,9 +245,20 @@ in one level under one track:
   sectors, triggers, respawn walls and gantries, is one of Hafren's cells under that cell's name, in its GameplayActors layer
   alone: first Hafren's four that are not spatially loaded, then cells of Hafren's grid, taken off it as the marshals' are
   (`tools/acr-ref/Variants.cs`). stage-build's report has each one's cell and layer (`variant_layout`). With `ReplayCameras`, its replay cameras are there too,
-  from its own `variants/<name>/replay/cameras.json` (without the file: placed by the ground alone, along its road). Its pace notes are a table of its own, `DT_Pacenote_<name>`.
+  from its own `variants/<name>/replay/cameras.json` (without the file: placed by the ground alone, along its road). Its pacenotes are a table of its own, `DT_Pacenote_<name>`.
 - **What is seen** is shared, in a level that is always loaded (`StageVisuals`, held by the actor `AcrMgStage`): the road, the ground and the
   objects. Without variants it all stays in the gameplay cell, as before.
+- **Its own objects** (`drive_objects` in each drive's `stage.json`, the full stage's in the main one: ACRMapGenerator's rally control
+  and radio signs, facing that drive's drivers at its start and finish) go into its gameplay cell beside its gantries, so they are
+  seen only when it is driven. They are the game's loose props the car knocks over, with the ground under them, placed as the shared
+  objects are (`docs/stage-ir.md`, `objects.templates.*.knock_over`); one that cannot be is left out, never drawn in the shared level,
+  and the cell's `drive_objects.not_placed` in the report says why. The shared objects' refusals hold for them too: a mirroring
+  `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at LOD0, which
+  the game draws) or is over `max_game_mesh_triangles` is left out. Where a shared one would then be copied into the shared mesh or
+  drawn as its collider shapes, a drive's is not drawn at all. The cell's `drive_objects` has how many were listed and placed.
+  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none; a drive
+  that lists some and has none placed fails, one with some left out has a note for each. Built without objects (no `--objects`, or
+  `[objects] enabled = 0`), the cell's `drive_objects.off` says so and `stage-check` notes it instead of failing.
 - **Hafren's other cells** go to one of Hafren's own layers (reverse RallyProps), which no row loads.
 - **The menu** has a route map, an elevation profile, sectors and surfaces per variant.
 
@@ -257,7 +268,7 @@ in one level under one track:
   loaded, with the drive's GameplayActors layer alone, as the gameplay cells are. The report has each group's cell (`marshals.drives`).
 
 The service park stays at the full stage's start. stage-build checks every variant as it checks the
-full stage; `-Verify` follows each menu row to its data layer, its cell and its pace notes, and its marshals' cells, which no other drive loads. Write the spec again
+full stage; `-Verify` follows each menu row to its data layer, its cell and its pacenotes, and its marshals' cells, which no other drive loads. Write the spec again
 when the IR's variants change: the registry refuses one that does not match.
 
 ## 3. Install
