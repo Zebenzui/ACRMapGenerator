@@ -256,9 +256,9 @@ in one level under one track:
   go into the BakedData, which every drive shares, under that drive's own GameplayActors layer in its stride map
   (`DataLayerToSimpleCollisionDataIndices`): a layer's colliders are there only while that layer is loaded, as the game's own rally
   props' are, so the tent is solid in its own drive and nowhere else (`tools/acr-ref/Variants.Colliders.cs`). Only one that was placed
-  gets its colliders; a cone shape is left out with a note. **Not yet checked in game:** that a collider keyed by a drive's layer is
-  missing in the others. Should it not be, `[drive_objects] colliders = false` in `config/object-collision.toml` places them drawn only
-  (decor, no collider) until it is solved; stage-check then notes it.
+  gets its colliders; a cone shape is left out with a note. Checked in game: a drive's own ambulance is solid in that drive, and
+  another drive's ambulance at the roadside is not there at all (no invisible wall). `[drive_objects] colliders = false` in
+  `config/object-collision.toml` places them drawn only (decor, no collider); stage-check then notes it.
   One that cannot be placed is left out, never drawn in the shared level, and the cell's `drive_objects.not_placed` in the report says
   why. The shared objects' refusals hold for them too: a mirroring
   `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at LOD0, which

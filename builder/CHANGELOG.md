@@ -109,8 +109,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   canopy tent, a parked ambulance) by reference as the shared ones are, its colliders (the shared objects' rules) in
   the BakedData under that drive's GameplayActors layer alone, so they are there only while it is loaded
   (`Variants.Colliders.cs`; the game keys its own rally props' so). `[drive_objects] colliders = false` in
-  `config/object-collision.toml` places the solid ones without colliders (drawn only), should that turn out not to
-  hold in game. One that cannot be placed is left out and reported, never drawn in the shared level, and gets no
+  `config/object-collision.toml` places the solid ones without colliders (drawn only). Checked in game: solid
+  in their own drive, no invisible wall in another. One that cannot be placed is left out and reported, never drawn in the shared level, and gets no
   collider. The shared objects' refusals hold for them: a mirroring
   `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at
   LOD0) is left out. The cell's `drive_objects` in the report has how many were listed and placed, and the BakedData's
