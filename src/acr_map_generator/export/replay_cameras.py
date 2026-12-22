@@ -241,19 +241,20 @@ class Sight:
 
 
 def _scene(folder: Path, ir: dict, road: _Road) -> Sight:
-    """The Stage IR's ground and objects near the road."""
+    """The Stage IR's ground and objects near the road: the shared ones and, with variants, the full stage's own
+    (drive_objects), which its variants' cameras see by as they did when those were shared."""
     gltf, blob = _glb(folder / ir["collision"]["file"])
     prims = gltf["meshes"][0]["primitives"]
     pos = _read(gltf, blob, prims[0]["attributes"]["POSITION"])
     sight = Sight(road, pos, {str(i): _read(gltf, blob, p["indices"]) for i, p in enumerate(prims)})
     objects = ir.get("objects")
-    if not objects or not objects["instances"]:
+    if not objects or not (objects["instances"] or (ir.get("drive_objects") or {}).get("instances")):
         return sight
     gltf, blob = _glb(folder / objects["render"]["file"])
     shapes = {m["name"]: np.vstack([_read(gltf, blob, p["attributes"]["POSITION"]) for p in m["primitives"]])
               for m in gltf["meshes"]}  # fmt: skip
     by: dict[str, list[dict]] = {}
-    for x in objects["instances"]:
+    for x in [*objects["instances"], *(ir.get("drive_objects") or {}).get("instances", [])]:
         by.setdefault(x["template"], []).append(x["transform"])
     for name, placed in by.items():
         shape = shapes.get(name)

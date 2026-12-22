@@ -385,3 +385,16 @@ def test_the_builder_reads_this_format():
     text = (folders.BUILDER / "tools/acr-ref/ReplayCameras.cs").read_text(encoding="utf-8")
     assert f'Schema = "{rc.SCHEMA}"' in text
     assert "Path.Combine(ir.DriveDir, " + ", ".join(f'"{p}"' for p in rc.FILE.split("/")) + ")" in text
+
+
+def test_the_full_stages_own_objects_hide_too(tmp_path):
+    # with variants, the full stage's own rally day items (a tent, an ambulance) are in drive_objects, not objects
+    folder = _ir(tmp_path, _straight(200), [("box", 100, 20, [20, 5, 1], np.pi / 2)])
+    path = folder / "stage.json"
+    ir = json.loads(path.read_text(encoding="utf-8"))
+    ir["drive_objects"] = {"instances": ir["objects"]["instances"]}
+    ir["objects"]["instances"] = []
+    path.write_text(json.dumps(ir), encoding="utf-8")
+    sight = rc._scene(folder, ir, rc._Road(ir))
+    a, b = np.array([[90.0, 102, 15], [92, 102, 5]]), np.array([[110.0, 102, 15], [108, 102, 5]])
+    assert sight.sees(a, b).tolist() == [False, True]
