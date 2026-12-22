@@ -95,9 +95,8 @@ internal static class Variants
             foreach (var (id, g) in GatesReport?["by_reference"]?["gates"] as JsonObject ?? [])
                 Console.WriteLine($"  {id}: {g?["placed"]}");
             // its own objects: the actors the car knocks over, and the ground tiles under them laid while the visuals were built
-            // none taken: the visuals were not built, so neither were its objects (Visuals.DriveObjectsOff for objects off)
-            if (ObjectsReport is null && Ir.DriveObjects is { } listed)
-                ObjectsReport = new JsonObject { ["listed"] = listed.Count, ["placed"] = 0, ["not_placed"] = new JsonObject(), ["off"] = "no visuals in this build" };
+            // none taken while its IR lists some: no report, which stage-check fails (a stage with variants is always built
+            // with its visuals; objects off writes its own report, Visuals.DriveObjectsOff)
             if (ObjectsReport is not null)
             {
                 var rep = ObjectsReport.DeepClone().AsObject();
