@@ -250,14 +250,25 @@ in one level under one track:
   objects. Without variants it all stays in the gameplay cell, as before.
 - **Its own objects** (`drive_objects` in each drive's `stage.json`, the full stage's in the main one: its own rally day items from
   ACRMapGenerator, the signs, points, vehicles and course items placed for that drive) go into its gameplay cell beside its gantries, so they are
-  seen only when it is driven. They are the game's loose props the car knocks over, with the ground under them, placed as the shared
-  objects are (`docs/stage-ir.md`, `objects.templates.*.knock_over`); one that cannot be is left out, never drawn in the shared level,
-  and the cell's `drive_objects.not_placed` in the report says why. The shared objects' refusals hold for them too: a mirroring
+  seen only when it is driven. A `knock_over` one is the game's loose prop the car knocks over, with the ground under it, placed as the
+  shared ones are (`docs/stage-ir.md`, `objects.templates.*.knock_over`). Any other (solid: a canopy tent, a parked ambulance) is placed
+  by reference as the shared ones and the gantries are, and its collider shapes (the shared objects' rules, `config/object-collision.toml`)
+  go into the BakedData, which every drive shares, under that drive's own GameplayActors layer in its stride map
+  (`DataLayerToSimpleCollisionDataIndices`): a layer's colliders are there only while that layer is loaded, as the game's own rally
+  props' are, so the tent is solid in its own drive and nowhere else (`tools/acr-ref/Variants.Colliders.cs`). Only one that was placed
+  gets its colliders; a cone shape is left out with a note. **Not yet checked in game:** that a collider keyed by a drive's layer is
+  missing in the others. Should it not be, `[drive_objects] colliders = false` in `config/object-collision.toml` places them drawn only
+  (decor, no collider) until it is solved; stage-check then notes it.
+  One that cannot be placed is left out, never drawn in the shared level, and the cell's `drive_objects.not_placed` in the report says
+  why. The shared objects' refusals hold for them too: a mirroring
   `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at LOD0, which
   the game draws) or is over `max_game_mesh_triangles` is left out. Where a shared one would then be copied into the shared mesh or
-  drawn as its collider shapes, a drive's is not drawn at all. The cell's `drive_objects` has how many were listed and placed.
-  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none; a drive
-  that lists some and has none placed fails, one with some left out has a note for each. Built without objects (no `--objects`, or
+  drawn as its collider shapes, a drive's is not drawn at all. The cell's `drive_objects` has how many were listed and placed (`solid`:
+  of them by reference, `by_reference`: their components); the report's `baked.drive_objects` each drive's colliders and stride.
+  `stage-check` reads them back from each drive's cell, and checks that no cell holds another drive's and `StageVisuals` none, and
+  that each drive's colliders are under its layer's key alone and under no other key (`None` is every drive's); a drive
+  that lists some and has none placed fails (knock-over and solid counted together), one with some left out has a note for each.
+  Built without objects (no `--objects`, or
   `[objects] enabled = 0`), the cell's `drive_objects.off` says so and `stage-check` notes it instead of failing.
 - **Hafren's other cells** go to one of Hafren's own layers (reverse RallyProps), which no row loads.
 - **The menu** has a route map, an elevation profile, sectors and surfaces per variant.

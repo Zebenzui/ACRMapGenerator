@@ -9,11 +9,14 @@ namespace AcrRef;
 /// course items). They go into that drive's gameplay cell, as its gantries do, so they are seen only when it is driven.
 internal static partial class Visuals
 {
-    /// Each drive's own objects as the game's loose props the car knocks over (GameMeshInstances.KnockOver.cs), kept in
-    /// its Drive with the ground under them laid until its gameplay cell is written (Variants.Drive.Finish). Placed as a
-    /// shared instance would be: the template's acr_render game mesh (the main's templates), its transform, then the
-    /// instance's, settled on the service park's ground. Never drawn into the shared visuals, which every drive sees: one
-    /// that cannot be a knock-over actor is left out, and its drive's ObjectsReport says why (not_placed). The shared
+    /// Each drive's own objects, kept in its Drive until its gameplay cell is written (Variants.Drive.Finish): those of a
+    /// knock_over template as the game's loose props the car knocks over (GameMeshInstances.KnockOver.cs), with the
+    /// ground under them laid; the others (solid: a canopy tent, a parked ambulance) placed by reference as the shared
+    /// ones and the drive's gantries are (GameMeshInstances), their colliders keyed by the drive's own layer in the
+    /// BakedData (Variants.Colliders.cs; d.Solid lists them). Placed as a shared instance would be: the template's
+    /// acr_render game mesh (the main's templates), its transform, then the instance's, settled on the service park's
+    /// ground. Never drawn into the shared visuals, which every drive sees: one that the placer refuses is left out, and
+    /// its drive's ObjectsReport says why (not_placed). The shared
     /// objects' refusals hold for them too: a mirroring acr_render.transform stops the build, and one whose game mesh
     /// reaches into the road corridor (at the LOD read or at LOD0) or is over max_game_mesh_triangles is left out (road:
     /// VisualObjects.Build's checks); where a shared one would then be copied or drawn as its shapes, a drive's is not
@@ -28,22 +31,25 @@ internal static partial class Visuals
             var templates = d.Ir.Objects["templates"]!.AsObject();
             var objs = make?.Invoke();
             objs?.KnockOver(d.Ir.Objects);
+            var knock = GameMeshInstances.KnockOverTemplates(d.Ir.Objects);
             var notPlaced = new JsonObject();
             int placed = 0;
+            d.Solid.Clear();
             foreach (var inst in listed)
             {
                 string id = inst!["id"]!.GetValue<string>(), tname = inst["template"]!.GetValue<string>();
-                string why = Place(objs, templates[tname]?["acr_render"] as JsonObject, tname, id, ObjectColliders.Trs(inst["transform"]));
-                if (why.Length == 0) placed++;
-                else notPlaced[id] = why;
+                string why = Place(objs, templates[tname]?["acr_render"] as JsonObject, tname, id, ObjectColliders.Trs(inst["transform"]), knock.Contains(tname));
+                if (why.Length > 0) { notPlaced[id] = why; continue; }
+                placed++;
+                if (!knock.Contains(tname)) d.Solid.Add(id);
             }
-            if (placed > 0) objs!.LayGround(ground);
+            if (placed > d.Solid.Count) objs!.LayGround(ground);   // under the knock-over ones only
             d.Objects = placed > 0 ? objs : null;
-            d.ObjectsReport = new JsonObject { ["listed"] = listed.Count, ["placed"] = placed, ["not_placed"] = notPlaced };
+            d.ObjectsReport = new JsonObject { ["listed"] = listed.Count, ["placed"] = placed, ["solid"] = d.Solid.Count, ["not_placed"] = notPlaced };
             if (ServiceParkObjects.Pad is { } pad) d.ObjectsReport["service_park_pad"] = ServiceParkObjects.ToJson(pad);
         }
 
-        string Place(GameMeshInstances? objs, JsonObject? ar, string tname, string id, Matrix4x4 m)
+        string Place(GameMeshInstances? objs, JsonObject? ar, string tname, string id, Matrix4x4 m, bool knockOver)
         {
             if (objs is null) return off;
             if (ar?["mesh"] is not JsonValue mesh) return "its template has no acr_render game mesh";
@@ -55,7 +61,9 @@ internal static partial class Visuals
             if (road(tname, m) is { Length: > 0 } onRoad) return onRoad;
             string? material = ar["material"] is JsonValue mv ? mv.GetValue<string>() : GameMeshInstances.SlotKey(ar);
             var M = GameMeshInstances.UeMatrix(ObjectColliders.Trs(ar["transform"]) * m, Ue);
-            return objs.TryKnockOver(mesh.GetValue<string>(), material, tname, id, M, out var why) ? "" : why;
+            string why;
+            return (knockOver ? objs.TryKnockOver(mesh.GetValue<string>(), material, tname, id, M, out why)
+                              : objs.TryAdd(mesh.GetValue<string>(), material, tname, id, M, out why)) ? "" : why;
         }
     }
 

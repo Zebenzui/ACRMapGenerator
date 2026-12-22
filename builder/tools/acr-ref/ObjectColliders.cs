@@ -216,7 +216,8 @@ internal static class ObjectColliders
 
     public static Result Build(JsonNode objects, StageBuild.Placement pl, Toml cfg, RoadCorridor road,
                                Func<V3, bool> inPhysicsBounds, SurfaceGrid surfaces, IReadOnlyList<V3> centreUe, bool underLine = false,   // fork extension: underLine
-                               IReadOnlyCollection<string>? declared = null)   // fork extension: declared
+                               IReadOnlyCollection<string>? declared = null,   // fork extension: declared
+                               IEnumerable<JsonNode?>? instances = null)   // fork extension: in place of objects.instances (a drive's own, Variants.Colliders.cs)
     {
         var res = new Result();
         // which DR2 surfaces the road is made of, measured across the centreline (evidence for [road] surfaces)
@@ -251,13 +252,13 @@ internal static class ObjectColliders
         var skipped = new SortedDictionary<string, int>();
         var keptPer = new SortedDictionary<string, int>();
         var dropped = new SortedDictionary<string, (int n, double pen)>();
-        int instances = 0, shapesSeen = 0, outside = 0;
+        int count = 0, shapesSeen = 0, outside = 0;
         double worstKeptPen = 0;
         void Skip(string why) => skipped[why] = skipped.GetValueOrDefault(why) + 1;
 
-        foreach (var inst in j["instances"]!.AsArray())
+        foreach (var inst in instances ?? j["instances"]!.AsArray())
         {
-            instances++;
+            count++;
             var tname = inst!["template"]!.GetValue<string>();
             var mi = Trs(inst["transform"]);
             if (!ServiceParkObjects.Settle(ServiceParkObjects.Pad, ref mi, v => pl.ToUe([v.X, v.Y, v.Z]))) { Skip("on the service park's pad"); continue; }   // fork extension: ServiceParkObjects.cs
@@ -376,7 +377,7 @@ internal static class ObjectColliders
         }
 
         var rep = res.Report;
-        rep["instances"] = instances;
+        rep["instances"] = count;
         rep["shapes_seen"] = shapesSeen;
         rep["outside_physics_bounds"] = outside;
         rep["skipped"] = new JsonObject(skipped.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value)));
