@@ -35,6 +35,8 @@
   "steps.build.title": "El Stage IR de cada tramo, con sus notas y su menú: aquello a partir de lo que el builder crea el mod (Ctrl+6)",
   "steps.install": "Install",
   "steps.install.title": "Build e Install del mod de ACR (Ctrl+8)",
+  "steps.play": "Play",
+  "steps.play.title": "Una partida del juego: tramo, coche, clima y hora, directo al parque de asistencia (Ctrl+9)",
   "settings.heading": "Ajustes",
   "settings.app": "La aplicación",
   "settings.workFolder": "Carpeta de trabajo",

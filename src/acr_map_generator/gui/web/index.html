@@ -48,6 +48,8 @@
     <button data-step="7" class="step" title="The location's logo, the rally plates and what the game's menu will show (Ctrl+7)" data-i18n-title="steps.menu.title"><span class="n">7</span><span data-i18n="steps.menu">Menu</span></button>
     <span class="link"></span>
     <button data-step="8" class="step" title="Build the ACR mod and install it (Ctrl+8)" data-i18n-title="steps.install.title"><span class="n">8</span><span data-i18n="steps.install">Install</span></button>
+    <span class="link"></span>
+    <button data-step="9" class="step" title="A session of the game: stage, car, weather and time, straight to the service park (Ctrl+9)" data-i18n-title="steps.play.title"><span class="n">9</span><span data-i18n="steps.play">Play</span></button>
   </nav>
   <div class="toolbar step-tools" data-step="1 2 3"><!-- Route, Terrain and Props: the line (L) and the edges (W) are edited in all three -->
     <button id="fetch-stage" data-i18n-title="route.fetch.stage.title" title="Fetch the selected stage's data around its line (terrain, OSM roads, canopy, point cloud, aerial imagery) and measure the line on it (width, heights, the LiDAR suggestion and the stretches to check): when there is none yet, or the line changed (edits are saved first)" disabled>Fetch</button>
@@ -395,6 +397,42 @@
         <span data-i18n-html="install.reqs.builder">The builder: <code>builder/</code> (ACR Extra Stages by cherrymcgerry, MIT OR Apache-2.0); by hand: README, "Building into ACR".</span></p>
         </details>
       </div>
+      <div class="step-card wide play" data-step="9" hidden>
+        <h2 data-i18n="play.heading">9 · Play</h2>
+        <p data-i18n="play.intro">Choose the session and go straight to the service park, without the game's logos and menus.</p>
+        <div id="play-no-file" class="muted" hidden data-i18n="play.noFile">Open a project to play its stages.</div>
+        <div id="play-body" class="play-body" hidden>
+          <div class="play-pick">
+            <h3 data-i18n="play.stage">Stage</h3>
+            <div id="play-stages" class="play-stages"></div>
+            <div class="play-head"><h3 data-i18n="play.car">Car</h3><div id="play-groups" class="play-groups"></div></div>
+            <div id="play-cars" class="play-cars"></div>
+            <div class="play-head"><h3 data-i18n="play.weatherTime">Weather and time</h3><span id="play-weather-note" class="muted small"></span></div>
+            <div id="play-weather" class="play-weather"></div>
+            <div class="play-sliders">
+              <label><span class="play-label"><span data-i18n="play.hour">Start time</span><b id="play-hour-v"></b></span>
+                <input type="range" id="play-hour" class="hour" min="0" max="24" step="0.25">
+                <span class="play-ticks"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></span></label>
+              <label><span class="play-label"><span id="play-wet-name"></span><b id="play-wet-v"></b></span>
+                <input type="range" id="play-wet" class="wet" min="0" max="1" step="0.05">
+                <span id="play-wet-ticks" class="play-ticks"></span></label>
+            </div>
+          </div>
+          <div class="play-side">
+            <div id="play-view" class="play-view"></div>
+            <dl id="play-sum"></dl>
+            <div class="play-act">
+              <div id="play-state"></div>
+              <button id="play-go" class="primary"></button>
+              <button id="play-update" hidden data-i18n="play.update">Update and play</button>
+              <button id="play-cancel" hidden data-i18n="play.cancel">Cancel</button>
+              <p id="play-note" class="muted small"></p>
+              <p class="small"><a href="#" id="play-menus" data-i18n="play.menus">Open the game with its menus</a></p>
+            </div>
+            <p class="muted small play-kept" data-i18n="play.kept">The session chosen is kept for this project.</p>
+          </div>
+        </div>
+      </div>
     </div>
     <div id="legend" hidden></div>
     <div id="route-views" class="view-switch" title="The stage's LiDAR pictures under the route, once fetched (also in the layers menu)" data-i18n-title="map.routeViews.title">
@@ -668,6 +706,7 @@
 <script src="build.js"></script>
 <script src="install.js"></script>
 <script src="weather.js"></script>
+<script src="play.js"></script>
 <script src="logo.js"></script>
 <script src="menu.js"></script>
 <script src="pictures.js"></script>

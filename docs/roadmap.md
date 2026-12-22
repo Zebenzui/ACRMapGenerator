@@ -1,10 +1,10 @@
 # Roadmap
 
 ACR Map Generator turns open geodata (LiDAR, OpenStreetMap, aerial imagery) into Assetto Corsa Rally stages. The
-plan is one desktop app that takes a stage from a route drawn on a map to the game, in eight steps:
+plan is one desktop app that takes a stage from a route drawn on a map to the game, in nine steps:
 
 ```
-(1) Route ── (2) Terrain ── (3) Props ── (4) Pacenotes ── (5) Cameras ── (6) Build ── (7) Menu ── (8) Install
+(1) Route ── (2) Terrain ── (3) Props ── (4) Pacenotes ── (5) Cameras ── (6) Build ── (7) Menu ── (8) Install ── (9) Play
 ```
 
 Each step also has a command-line form, so stages can be made and rebuilt without the app.
@@ -43,6 +43,7 @@ Each step also has a command-line form, so stages can be made and rebuilt withou
 | **6. Build** | The Stage IR per stage with progress; surface and Stage IR on the map, a 3D view. | done |
 | **7. Menu** | ([menu-images.md](menu-images.md)) The location's logo and the cars' rally plates, and what the game's menu will show for each stage, read from its Stage IR (so after Build); the location tile and each stage's picture, chosen and placed. | done (0.11.0) |
 | **8. Install** | Build the mod with the builder and install it (per stage or all, uninstall, check: on each stage's row); what the builder needs, with the mappings and the host level made from the app; per stage installed / out of date; listed in the menu under the project's name, with the sun of the stage's own place. | done |
+| **9. Play** | The game opened straight at a stage's service park, with the car, weather, start time and road condition chosen, without the logos and menus (`builder/docs/play-session.md`). | done |
 
 Around the steps (0.7.0): a project bar with one Save for every step (each step's changes wait in a draft until
 then), the elevation under the map in every step, and the log in a panel at the bottom.

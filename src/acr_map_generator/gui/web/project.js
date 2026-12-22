@@ -29,6 +29,7 @@ async function openFile(result, keepView = false) {
   checkServers(state.outlines.map((o) => o.label));
   api("warm_satellite").catch(() => {}); // the satellite tiles around the stages, made ahead in the background
   if (state.stepNo === STEP.install) inst.refresh();
+  if (state.stepNo === STEP.play) playView.refresh();
   if (state.stepNo === STEP.menu) menuView.enter(); // after a save: the pictures as saved
 }
 

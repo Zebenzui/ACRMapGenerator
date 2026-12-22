@@ -365,7 +365,7 @@ document.addEventListener("keydown", (e) => {
     placeSearch.focus();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && ["1", "2", "3", "4", "5", "6", "7", "8"].includes(e.key)) {
+  if ((e.ctrlKey || e.metaKey) && ["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(e.key)) {
     e.preventDefault();
     setStep(+e.key);
     return;

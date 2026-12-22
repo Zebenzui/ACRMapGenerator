@@ -13,7 +13,7 @@ const inst = {
 // a stage's install state: its class (the words: install.state.<state>, and .title, t() when drawn)
 const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted" };
 // a job's words, by its kind and how far it is: install.job.<kind>.running / .done / .failed / .cancelled
-const INST_KINDS = ["install", "uninstall", "check", "mappings", "extract"];
+const INST_KINDS = ["install", "uninstall", "check", "mappings", "extract", "play"];
 function jobWords(kind) {
   const of = INST_KINDS.includes(kind) ? `install.job.${kind}` : null;
   return ["running", "done", "failed", "cancelled"].map((w) => (of ? t(`${of}.${w}`) : w === "running" ? kind : t(`install.job.${w}`)));
@@ -430,14 +430,18 @@ function updateInstallButtons() {
 
 async function startInstallJob(call, ...args) {
   try {
-    inst.job = await api(call, ...args);
-    inst.labels = ["install", "uninstall"].includes(call) ? args[0] : []; // the stages it is for
+    const job = await api(call, ...args);
+    watchInstallJob(job, ["install", "uninstall"].includes(call) ? args[0] : []);
   } catch (e) {
     $("inst-error").textContent = e.message;
     $("inst-error").hidden = false;
     reportError(e.message);
-    return;
   }
+}
+// a job just started (Install's, and Play's: play.js), followed until it ends; labels: the stages it puts in or takes out
+function watchInstallJob(job, labels) {
+  inst.job = job;
+  inst.labels = labels;
   $("inst-error").hidden = true;
   setBusy(+1);
   updateInstallButtons();
@@ -474,7 +478,8 @@ async function pollInstall() {
   const done = j.steps.filter((s) => s.status === "done").length;
   $("inst-progress").hidden = !j.running;
   if (j.running) {
-    const what = `${o ? shown(o) + ": " : ""}${j.step || "…"}`;
+    const step = j.kind === "play" && ["prepare", "open"].includes(j.step) ? t(`play.step.${j.step}`) : j.step; // the others as the builder's
+    const what = `${o ? shown(o) + ": " : ""}${step || "…"}`;
     const line = t("install.status.running", { doing: words[0], what, step: Math.min(done + 1, j.steps.length), steps: j.steps.length });
     setStatus(j.cancelling ? t("install.status.stopping", { status: line }) : line);
     $("inst-bar").style.width = `${((done / Math.max(1, j.steps.length)) * 100).toFixed(0)}%`;
@@ -483,6 +488,7 @@ async function pollInstall() {
   updateInstallButtons();
   updateBuildButtons();
   updateFetchButtons();
+  if (j.kind === "play") playView.onJob(j);
   if (j.running) return;
   clearInterval(inst.timer);
   inst.timer = null;
@@ -494,7 +500,7 @@ async function pollInstall() {
   $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : "";
   $("inst-error").hidden = !error;
   if (j.kind === "install" && j.state === "done") creditsNote();
-  await inst.refresh();
+  await (j.kind === "play" ? playView.refresh() : inst.refresh());
 }
 
 // why a job failed: the builder's own lines (its checks' FAIL lines, else its error), as it wrote them
@@ -521,11 +527,11 @@ function narrowText(s) {
   const width = s.start_narrow_m.toFixed(2);
   return s.start_narrow_of ? t("install.narrow.variant", { width, variant: s.start_narrow_of }) : t("install.narrow", { width });
 }
-function startsOk(list) {
-  const narrow = list.filter((o) => (installRow(o) || {}).start_narrow_m != null);
+function startsOk(list, rowOf = installRow) {
+  const narrow = list.filter((o) => (rowOf(o) || {}).start_narrow_m != null);
   if (!narrow.length) return true;
   const line = (r) => (r.start_narrow_of ? `${r.start_narrow_m.toFixed(2)} m (${r.start_narrow_of})` : `${r.start_narrow_m.toFixed(2)} m`);
-  const lines = narrow.map((o) => `${shown(o)}: ${line(installRow(o))}`).join("\n");
+  const lines = narrow.map((o) => `${shown(o)}: ${line(rowOf(o))}`).join("\n");
   return confirm(t("install.narrow.confirm", { lines }));
 }
 

@@ -27,6 +27,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
   removed one's changes). The menu
   shows each one's own difficulty and road width. Build once, then install again.
+- **9 · Play: straight to a stage's service park**, without the game's logos and menus. Choose the stage, the car, the
+  weather, the start time and how wet (or snowy) the road is, and press Play; the choice is kept for the project. It
+  opens the full stage (its variants are in the game's menus). A stage not in the game yet is installed first, and one
+  out of date can be updated first. The session is offline: no time is uploaded. Nothing of it stays in the game: the
+  next start from Steam is the normal one, and the game can be opened with its menus from here too. After a game
+  update that changes what this relies on, the game opens with its menus.
+- **A game left running in the background** (9 · Play): when its window closed but its process did not end, so that Steam
+  opens no other game, Play says so and can end it.
 
 ### Changed
 

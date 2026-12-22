@@ -35,6 +35,8 @@
   "steps.build.title": "The Stage IR of each stage, with its calls and menu: what the builder makes the mod from (Ctrl+6)",
   "steps.install": "Install",
   "steps.install.title": "Build the ACR mod and install it (Ctrl+8)",
+  "steps.play": "Play",
+  "steps.play.title": "A session of the game: stage, car, weather and time, straight to the service park (Ctrl+9)",
   "settings.heading": "Settings",
   "settings.app": "The app",
   "settings.workFolder": "Work folder",

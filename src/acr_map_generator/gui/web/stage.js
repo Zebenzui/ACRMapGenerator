@@ -12,6 +12,10 @@ async function selectStage(o, keepView = false) {
     markSelected();
     return inst.select(o);
   }
+  if (state.stepNo === STEP.play) {
+    state.stage = o;
+    return markSelected();
+  }
   if (onTerrainStep()) return terrain.select(o, keepView);
   if (state.stepNo === STEP.build) {
     state.preview = null;

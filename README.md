@@ -43,7 +43,7 @@ on the wiki.
 ## How it works
 
 One project is one location in the game's menu, and its stages are Routes on the map. The app is designed to take
-them into the game in eight steps:
+them into the game, and to play them, in nine steps:
 
 | Step | What you do |
 |---|---|
@@ -55,6 +55,7 @@ them into the game in eight steps:
 | **6. Build** | Makes each stage's **Stage IR** (the stage as data) |
 | **7. Menu** | The location's logo, tile and stage pictures, the cars' rally plates, and what the game's menu will show: each stage's length, start, sectors and surfaces |
 | **8. Install** | Builds the stage mod from the Stage IR with your own installed copy of Assetto Corsa Rally, and installs it next to other stage mods |
+| **9. Play** | Opens the game straight at a stage's service park, with the car, weather, start time and road condition you choose |
 
 For what the app makes, see [What ACRMG makes](docs/glossary.md#what-acrmg-makes).<br/>
 For each step in detail, see [the app on the wiki](https://github.com/icq4ever/ACRMapGenerator/wiki/App).<br/>

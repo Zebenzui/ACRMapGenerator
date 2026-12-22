@@ -35,6 +35,8 @@
   "steps.build.title": "스테이지마다 페이스노트와 메뉴가 담긴 Stage IR을 만듭니다.  빌더는 이것을 기반으로 모드를 만듭니다 (Ctrl+6)",
   "steps.install": "설치",
   "steps.install.title": "ACR 모드를 만들어 설치합니다 (Ctrl+8)",
+  "steps.play": "플레이",
+  "steps.play.title": "게임 세션: 스테이지, 차, 날씨, 시각을 골라 서비스 파크로 바로 (Ctrl+9)",
   "settings.heading": "설정",
   "settings.app": "앱",
   "settings.workFolder": "작업 폴더",
