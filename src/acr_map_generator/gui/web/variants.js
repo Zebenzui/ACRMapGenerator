@@ -93,7 +93,9 @@ variants.profilePart = function (line) {
   const marks = [[s, "start", "S"]];
   for (const [n, p] of Object.entries(v.points)) if (n.startsWith("split")) marks.push([mAt(p, (m) => m > lo && m < hi), "split", n.slice(6)]);
   marks.push([f, "finish", "F"]);
-  return { a: Math.min(s, f), b: Math.max(s, f), back: v.reverse, marks };
+  // its stop zone past the finish: on its road too (the map's fading), not on the profile
+  const stop = v.points.stop ? mAt(v.points.stop, (m) => (v.reverse ? m <= f : m >= f)) : null;
+  return { a: Math.min(s, f), b: Math.max(s, f), back: v.reverse, marks, stop };
 };
 // its part of a line built (line: m, lat, lon), worked out once for each line, list and one picked: {a, b, back, marks}
 // or null (the full stage, or no variant picked). The props, the roadside and the rally items outside [a, b] are faded
@@ -102,7 +104,8 @@ variants.span = function (line) {
   const key = `${variants.drawn}/${variants.open}/${state.stepNo}`;
   const had = spans.get(line);
   if (had && had.key === key) return had.span;
-  const span = variants.profilePart(line);
+  const part = variants.profilePart(line);
+  const span = part && part.stop != null ? { ...part, a: Math.min(part.a, part.stop), b: Math.max(part.b, part.stop) } : part;
   spans.set(line, { key, span });
   return span;
 };
@@ -117,6 +120,36 @@ variants.wash = function (layer, latlngs, i0, i1) {
   for (const part of [latlngs.slice(0, i0 + 1), latlngs.slice(i1)])
     if (part.length > 1) L.polyline(part, { color: "#fff", weight: 18, opacity: 0.6, interactive: false, pane: "wash" }).addTo(layer);
 };
+// the same for a place on the map (lon, lat): the m of the line's point nearest it, looked for in a grid of the line's
+// points made once for each line (a stage has thousands of points, Props as many trees)
+const grids = new WeakMap();
+const CELL = 0.002; // degrees: about 150-220 m
+variants.mAt = function (line, lon, lat) {
+  let g = grids.get(line);
+  if (!g) {
+    g = new Map();
+    for (let i = 0; i < line.m.length; i++) {
+      const k = `${Math.floor(line.lat[i] / CELL)},${Math.floor(line.lon[i] / CELL)}`;
+      if (!g.has(k)) g.set(k, []);
+      g.get(k).push(i);
+    }
+    grids.set(line, g);
+  }
+  const [y, x] = [Math.floor(lat / CELL), Math.floor(lon / CELL)];
+  const c = Math.cos((lat * Math.PI) / 180);
+  let best = -1,
+    least = Infinity;
+  const look = (ids) => {
+    for (const i of ids) {
+      const d = ((line.lon[i] - lon) * c) ** 2 + (line.lat[i] - lat) ** 2;
+      if (d < least) [best, least] = [i, d];
+    }
+  };
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) look(g.get(`${y + dy},${x + dx}`) || []);
+  if (best < 0) look(line.m.keys()); // far from the road: all of it
+  return line.m[best];
+};
+variants.insideAt = (line, lon, lat) => !variants.span(line) || variants.inside(line, variants.mAt(line, lon, lat));
 // the variant picked, in a step that has the list, on the stage shown; or null (the full stage)
 variants.chosen = function () {
   if (!variants.here() || !variants.mine()) return null;

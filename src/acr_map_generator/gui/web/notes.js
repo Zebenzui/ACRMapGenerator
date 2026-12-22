@@ -604,11 +604,16 @@ notes.undoLast = async function () {
   const k = o ? notes.undo.findLastIndex((e) => e.label === o.label) : -1;
   if (k < 0) return;
   const [prev] = notes.undo.splice(k, 1);
+  const was = notes.variant;
   try {
     const v = await api("set_pacenote_edits", o.label, prev.edits, prev.versions || null, prev.crests, null, prev.variant || null);
     if (state.stage !== o) return;
     notes.view = v;
     variants.pick(prev.variant || null, true); // the change undone may be another variant's: its calls show (here, not asked again)
+    if (notes.variant !== was) {
+      notes.playStop(); // another road
+      boxes.load(o); // its rally items
+    }
     notes.showDrive();
     notes.draw();
     notes.showSaved();

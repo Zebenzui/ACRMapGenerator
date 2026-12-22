@@ -115,13 +115,13 @@ rally.change = function (fn, what) {
   });
 };
 // what the server works out: some kinds by the rules, the settings, an undo
-rally.ask = function (call, args, what, undo = true) {
+// drive: the one whose own list is changed (Ctrl+Z: the one the change was on), the drive shown when not given
+rally.ask = function (call, args, what, undo = true, drive = rally.drive) {
   const o = state.stage;
   rally.hl = null;
   rally.closeCard();
   rally.busy++;
   rally.render();
-  const drive = rally.drive; // the drive shown when asked: its own list is changed
   rally.queue = rally.queue.then(async () => {
     const before = rally.label === o.label && rally.data && rally.drive === drive ? rally.kept() : null;
     try {
@@ -144,15 +144,18 @@ rally.place = (kinds, what, change = null) => rally.ask("place_rally", [kinds, c
 // back as it was, on the drive it was changed on: that drive is picked again (the list under the stage), its items
 // coming back with the undo (not read again meanwhile)
 rally.undo = async function (before, drive = "") {
+  const o = state.stage;
   if ((drive || "") !== rally.drive) {
     terrain.cancelAdd(true);
     rally.closeCard();
     rally.hl = null;
+    if (!variants.mine()) await variants.load(o); // (2 · Terrain does not read the list: the stage before's may be there)
+    if (state.stage !== o) return;
     rally.quiet = true;
     variants.pick(drive || null);
     rally.quiet = false;
   }
-  return rally.ask("set_rally", [before], t("props.did.undone"), false);
+  return rally.ask("set_rally", [before], t("props.did.undone"), false, drive || "");
 };
 rally.remove = function (i) {
   const all = rally.data.objects;
@@ -362,7 +365,8 @@ rally.draw = function () {
   };
   if (rally.drive) {
     for (const o of rally.data.others || []) seen(o, 0.3);
-    for (const o of rally.data.shared || []) seen(o, rally.onRoad(o) ? 0.85 : 0.3);
+    const there = (o) => (o.line ? o.line.some((p) => box.contains([p[1], p[0]])) : box.contains([o.at[1], o.at[0]]));
+    for (const o of rally.data.shared || []) if (there(o)) seen(o, rally.onRoad(o) ? 0.85 : 0.3);
   }
   const picked = rally.hl === null ? [] : rally.members(rally.hl); // a group is picked together
   rally.picked = (i) => picked.includes(i);
@@ -639,7 +643,7 @@ rally.onRoad = function (o) {
   const L_ = terrain.view && terrain.view.built && terrain.view.line;
   if (!L_ || !rally.driveShown()) return true;
   const [lon, lat] = o.line ? o.line[o.line.length >> 1] : o.at;
-  return variants.inside(L_, L_.m[terrain.at({ lat, lng: lon }).i]);
+  return variants.insideAt(L_, lon, lat);
 };
 
 // the way one looks when put at a place: signs and the chicane at the cars, vehicles along the road, people at the

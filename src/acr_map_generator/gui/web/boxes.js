@@ -33,9 +33,10 @@ boxes.load = async function (o) {
   if (boxes.label !== o.label) Object.assign(boxes, { label: o.label, props: null, rally: null });
   boxes.draw();
   // in Pacenotes, the rally items of the variant picked (the list under the stage), with those of every drive (#530)
-  const drive = state.stepNo === STEP.notes ? variants.name() : null;
+  const step = state.stepNo;
+  const drive = step === STEP.notes ? variants.name() : null;
   const [v, d] = await Promise.all([api("roadside_view", o.label).catch(() => null), api("rally_view", o.label, drive).catch(() => null)]);
-  if (state.stage !== o) return;
+  if (state.stage !== o || state.stepNo !== step || (step === STEP.notes ? variants.name() : null) !== drive) return; // asked again since
   boxes.props = v && v.built ? v : null;
   const any = d && [...(d.objects || []), ...(d.shared || []), ...(d.others || [])].length;
   boxes.rally = d && d.config && d.config.enabled && any ? d : null;
@@ -78,7 +79,7 @@ boxes.seen = function (it) {
   if ((r.others || []).includes(it)) return 0.3;
   if (!(r.shared || []).includes(it)) return 1;
   const [lon, lat] = it.line ? it.line[it.line.length >> 1] : it.at;
-  return variants.inside(L_, L_.m[nearest(L_.lat.map((la, k) => [la, L_.lon[k]]), { lat, lng: lon })]) ? 1 : 0.3;
+  return variants.insideAt(L_, lon, lat) ? 1 : 0.3;
 };
 // the start, finish and stop placemarks, in Props: the rally items stand around them; a variant's own while its rally
 // items are shown (the list under the stage)
