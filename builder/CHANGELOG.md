@@ -103,8 +103,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   layer alone, wherever on the stage it is (`Marshals.BuildDrives`, `Variants.Unspatial`); stage-build and `-Verify` check it. With `-ReplayCameras`, each has its
   own along its road, and each row its own start location. With `--keep-pacenotes 1` (by hand), the full stage keeps
   Hafren's table and each variant gets a copy of it under its own name; `stage-check` expects that.
-  Each drive's own objects (`drive_objects` in its `stage.json`: ACRMapGenerator's rally control and radio signs, facing
-  its drivers at its own start and finish) go into its gameplay cell as knock-over props with the ground under them, so
+  Each drive's own objects (`drive_objects` in its `stage.json`: its own rally day items from ACRMapGenerator, the signs,
+  points, vehicles and course items placed for that drive) go into its gameplay cell as knock-over props with the ground under them, so
   they are seen only when it is driven (`Visuals.DriveObjects.cs`); one that cannot be placed so is left out and
   reported, never drawn in the shared level. The shared objects' refusals hold for them: a mirroring
   `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at

@@ -5,8 +5,8 @@ using static AcrRef.Splines;
 namespace AcrRef;
 
 /// fork extension (IR stages, Variants.cs): the objects each way to drive a stage with variants has of its own (each
-/// stage.json's drive_objects: ACRMapGenerator's rally control and radio signs, facing that drive's drivers at its start
-/// and finish). They go into that drive's gameplay cell, as its gantries do, so they are seen only when it is driven.
+/// stage.json's drive_objects: ACRMapGenerator's rally day items placed for that drive, its signs, points, vehicles and
+/// course items). They go into that drive's gameplay cell, as its gantries do, so they are seen only when it is driven.
 internal static partial class Visuals
 {
     /// Each drive's own objects as the game's loose props the car knocks over (GameMeshInstances.KnockOver.cs), kept in
