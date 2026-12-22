@@ -87,6 +87,12 @@ rally.show = function (o) {
 // a variant's: its own list only (the settings are the full stage's)
 rally.kept = () => (rally.drive ? { objects: rally.data.placed ? rally.data.objects : null } : { ...rally.data.config, objects: rally.data.placed ? rally.data.objects : null });
 rally.remember = (o, before, drive) => (terrain.undo[o.label] = terrain.undo[o.label] || []).push({ rally: before, drive });
+// the stage's variants now (1 · Route, variants.commit): a removed one's undos go with it. They know it by its name
+// only, which a new one may take: Ctrl+Z would put the old one's items on the new one's road.
+rally.forget = function (o, names) {
+  const stack = terrain.undo[o.label];
+  if (stack) terrain.undo[o.label] = stack.filter((e) => !e.drive || names.includes(e.drive));
+};
 // the map shows it at once (fn changes a copy of the list), the draft gets it in its turn
 rally.change = function (fn, what) {
   const o = state.stage;
@@ -130,6 +136,7 @@ rally.ask = function (call, args, what, undo = true) {
       setStatus(t(undo ? "props.status.changed" : "props.status.changedNoUndo", { stage: shown(o), what }));
     } catch (e) {
       reportError(e.message);
+      if (drive && rally.label === o.label && rally.drive === drive) rally.load(o); // gone: the full stage's (load)
     }
     rally.busy--;
     rally.show(o);

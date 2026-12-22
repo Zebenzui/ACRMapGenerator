@@ -23,7 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   marshals stand at the start and finish of the one chosen, and the replay's cameras follow the one driven (5 · Cameras shows
   the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes ("Calls of"); a
   shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
-  one never takes a removed one's name, nor the calls changed for it. The menu
+  one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
+  removed one's changes). The menu
   shows each one's own difficulty and road width. Build once, then install again.
 
 ### Changed

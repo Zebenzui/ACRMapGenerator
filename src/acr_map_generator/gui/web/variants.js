@@ -57,6 +57,7 @@ variants.commit = async function (o, list) {
     return false;
   }
   terrain.markUnsaved(o); // kept in the same draft as Terrain's edits until Save
+  rally.forget(o, (r.variants || []).map((v) => v.name)); // 3 · Props' undos of one removed
   if (state.stage === o) variants.show(r);
   return true;
 };
