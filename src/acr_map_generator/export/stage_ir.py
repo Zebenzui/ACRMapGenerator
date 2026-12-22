@@ -534,8 +534,8 @@ def _objects(
     """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces) and the scenery's (trees, buildings,
     ground cover found in the point cloud), the loose stones of its gravel (runs: the road's stretches; menu_surface:
     the stage's kind), the rally day's, which stands on the collision mesh (mesh: its positions and primitives); their
-    prototypes written once to render/objects.glb. And with variants (drives), each drive's own signs, out of the
-    objects: {drive: instances} (rally_objects.drive_objects), {} without."""
+    prototypes written once to render/objects.glb. And with variants (drives), each drive's own rally day items as
+    placed (3 · Props), out of the objects: {drive: instances} (rally_objects.drive_objects), {} without."""
     cl, hw = road.cl, (road.hl, road.hr)
     objects, proto, glb, own = None, None, None, {}
     if rs_plan is not None:
@@ -608,16 +608,14 @@ def _objects(
         from .rally_objects import stage_objects, write_barbed, write_net, write_tape
         from .scenery import merge
 
-        ra_obj, ra_mesh, notes, own = stage_objects(
-            stage, road, sec, ground, origin, MeshGround(*mesh, origin), drives, dtm, rs_plan.runs if rs_plan else ()
-        )
+        ra_obj, ra_mesh, notes, own = stage_objects(stage, road, sec, ground, origin, MeshGround(*mesh, origin), drives)
         for n in notes:
             print(f"  WARNING: rally day: {n}")
         if ra_obj is not None:
             said = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in ra_obj["rally"].items())
             print(f"  rally day: {said}")
             if own:
-                print(f"  each drive's own signs: {', '.join(f'{k} {len(v)}' for k, v in own.items())}")
+                print(f"  each drive's own items: {', '.join(f'{k} {len(v)}' for k, v in own.items())}")
             objects = merge(objects, ra_obj)
             glb = {**(glb or {}), **ra_mesh}
             if "tape" in ra_obj["rally"]:
@@ -638,8 +636,9 @@ def _objects(
 
 
 def drive_block(own: dict[str, list[dict]]) -> dict:
-    """The main stage.json's `drive_objects` from each drive's own signs (_objects): the full stage's, as each variant's
-    file has its own; none without variants (no key, the file as it was)."""
+    """The main stage.json's `drive_objects` from each drive's own rally day items (_objects): the full stage's, as
+    each variant's file has its own; none without variants, or with none placed for any drive (no key, the file as it
+    was)."""
     return {"drive_objects": {"instances": own.get("full", [])}} if own else {}
 
 
@@ -873,7 +872,7 @@ def export_stage_ir(
             for m in meshes
         ],
         "objects": objects,  # roadside ([roadside]: guardrails, walls) and scenery ([scenery]: trees, buildings), or None
-        **drive_block(own),  # extension, with variants only: the full stage's own signs (#512)
+        **drive_block(own),  # extension, with variants only: the full stage's own rally day items (#512)
         "render": render,
         "ground_bake": ground_bake,  # render/ground_bake/manifest.json summary (aerial imagery), or None
         # extension: render/land_cover/manifest.json summary; no key without a map (the rest of the file as it was)

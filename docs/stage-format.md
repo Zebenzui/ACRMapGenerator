@@ -346,13 +346,16 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
 finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.
 
-Each drive has its own control signs (start, time control, end of the control zone, finish and its warning, the STOP and
-its three boards) and radio points' signs, placed by the same rules at its own start, finish and STOP and facing its
-drivers, and seen only when it is driven; the full stage keeps its own as placed. A drive has them only when the full
-stage has some: with all its radio signs removed, no drive has radio signs; with all its control signs removed, none has
-control signs. The rest is placed for the full stage and shared: the canopy tent, the medical points, the vehicles, the tape
-and the spectators, and the service park. The game's own
-marshals (`[rally] marshals`) stand at each drive's own start and finish: only the ones of the drive chosen in the menu are there.
+Each drive has its own rally day items of four groups: the control signs with the canopy tent, the radio and medical
+points, the vehicles and the course marking. They are seen only when that drive is driven. The full stage's are in
+`[rally] objects`, a variant's in its `rally`; 3 · Props places them with that drive chosen (By rules, along it and
+facing its drivers, or by hand), and the build uses each list as it is: it places none of them by the rules. A new
+variant has none until they are placed. Its items stay where they are when its points are moved or it is turned round:
+the build leaves out those not beside its road and says when its start or finish signs stand more than 30 m from its
+start or finish (By rules places them again). The rest stands once, in `[rally] objects`, for every drive, and is
+changed with the full stage chosen: the tape, the barriers and the no-public signs, the parked vehicles, the chicanes
+(their arrows point the full stage's way) and the spectators; and the service park. The game's own marshals
+(`[rally] marshals`) stand at each drive's own start and finish: only the ones of the drive chosen in the menu are there.
 
 ### The road's edges: measured, or drawn in the route file (optional, written by the app)
 
@@ -659,7 +662,8 @@ build).
 
 The rally day along the stage: signs, tape, vehicles, spectators, chicanes (the app's 3 · Props, Rally items;
 `core/rally.py`). Without the table, or without `objects`, nothing is placed: the app's By rules and its map tools write
-`objects`. (Up to 0.8.0 the build then placed it by the rules itself.)
+`objects`. (Up to 0.8.0 the build then placed it by the rules itself.) With `[[variants]]`, each variant's own signs,
+points, vehicles and course marking are in its [`rally`](#variants-optional-written-by-the-app), not here.
 
 ```toml
 [rally]

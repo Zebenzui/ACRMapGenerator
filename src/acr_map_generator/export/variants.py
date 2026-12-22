@@ -3,7 +3,8 @@
 The game lists a stage's variants together, on one level: the same ground, road and scenery, each with its own timing
 points, road splines, calls and menu images. So the Stage IR is built once, for the full stage, and each variant adds a
 file with only what driving it needs, <IR>/variants/<name>/stage.json: the same fields as stage.json, in the same frame, without
-the ground and the objects but for its own rally signs, `drive_objects` (docs/stage-ir.md, "Variants of one level").
+the ground and the objects but for its own rally day items as placed in 3 · Props, `drive_objects` (docs/stage-ir.md,
+"Variants of one level").
 
 A reversed variant is the road read from its other end (reversed_road): its left is the road's right, its distances count from
 the end. Everything after that is made as for any stage (export/stage_ir.py).
@@ -105,8 +106,8 @@ def write_variants(
 ) -> list[dict]:
     """Each variant's <out>/variants/<name>/stage.json; returns the main file's `variants` list. ir, full: the full stage's
     stage.json and its part of the road (_Section); runs: the stretches along the whole route; frame: its frame, every
-    variant's too; codes: mesh material -> surface code; own: each drive's own signs (rally_objects.drive_objects), none:
-    no `drive_objects`."""
+    variant's too; codes: mesh material -> surface code; own: each drive's own rally day items
+    (rally_objects.drive_objects), none: no `drive_objects`."""
     return [_write(stage, out, ir, full, runs, d, frame, codes, own or {}) for d in drives]
 
 
@@ -169,7 +170,7 @@ def _write(
         "validation": {"start_line": base._start_check(road, sec, g)},
     }
     doc["difficulty"] = difficulty.of(doc)  # its own, as the full stage's: the menu's difficulty and road width
-    if own:  # its own signs, where the rules put them along it; their templates are in the main file's objects
+    if own:  # its own rally day items, as placed along it; their templates are in the main file's objects
         doc["drive_objects"] = {"instances": own.get(v.name, [])}
     folder = out / DIR / v.name
     folder.mkdir(parents=True)
@@ -177,7 +178,7 @@ def _write(
     print(
         f"  variant {v.name} ({v.title}): {doc['length_m'] / 1000:.2f} km{' in reverse' if v.reverse else ''}, "
         f"{len(g.d)} gates; pacenotes: {pacenote_summary(pacenotes)}"
-        + (f"; its own signs: {len(doc['drive_objects']['instances'])}" if own else "")
+        + (f"; its own rally day items: {len(doc['drive_objects']['instances'])}" if own else "")
     )
     return {
         "name": v.name,
