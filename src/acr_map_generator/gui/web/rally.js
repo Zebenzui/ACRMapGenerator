@@ -894,15 +894,17 @@ rally.duplicate = function () {
   if (planting.hl !== null) return terrain.startAdd(`tree_${planting.trees[planting.hl].kind}`);
   setStatus(t("props.status.noPicked"));
 };
-// Shift and the wheel: what the tool puts next, or the one picked, 15° a step. Chromium sends it as a sideways one;
-// a trackpad sends many small ones, which add up to a step
+// Shift and the wheel: what the tool puts next, or the one picked, 15° a step, with Ctrl too 5° (Q and E 1°). Not Ctrl
+// alone: a touchpad's pinch comes as Ctrl and the wheel, and zooms. Chromium sends Shift's as a sideways one; a trackpad
+// sends many small ones, which add up to a step
 const WHEEL_TURN = 15; // degrees
+const WHEEL_FINE = 5; // degrees, with Ctrl
 const WHEEL_STEP = 50; // px
 let wheeled = { sum: 0, at: 0 };
 map.getContainer().addEventListener(
   "wheel",
   (e) => {
-    if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || state.stepNo !== STEP.props || !rally.here()) return;
+    if (!e.shiftKey || e.altKey || e.metaKey || state.stepNo !== STEP.props || !rally.here()) return;
     if (e.target.closest(".leaflet-control")) return;
     const next = rally.placing();
     if (!next && rally.hl === null) return;
@@ -912,7 +914,7 @@ map.getContainer().addEventListener(
     if (e.timeStamp - wheeled.at > 300 || by * wheeled.sum < 0) wheeled.sum = 0;
     wheeled = { sum: wheeled.sum + by, at: e.timeStamp };
     if (Math.abs(wheeled.sum) < WHEEL_STEP) return;
-    const turn = WHEEL_TURN * Math.sign(wheeled.sum);
+    const turn = (e.ctrlKey ? WHEEL_FINE : WHEEL_TURN) * Math.sign(wheeled.sum);
     wheeled.sum = 0;
     if (next) rally.turnNext(turn);
     else rally.nudge(turn);
@@ -936,12 +938,12 @@ addEventListener("keydown", (e) => {
   const next = rally.placing();
   if ((e.code === "KeyQ" || e.code === "KeyE") && (next || rally.hl !== null)) {
     e.preventDefault();
-    const by = (e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? 1 : 5);
+    const by = e.code === "KeyQ" ? -1 : 1;
     if (next) rally.turnNext(by);
     else rally.nudge(by);
   }
 });
-// Q and E turn the one picked 5° left and right (with Shift 1°; held, on), Shift and the wheel 15°: shown at once, made
+// Q and E turn the one picked 1° left and right (held, on), Shift and the wheel 15°, with Ctrl 5°: shown at once, made
 // one change (one undo) once they rest, or before anything else is done (rally.settle)
 rally.nudge = function (by) {
   const i = rally.hl;

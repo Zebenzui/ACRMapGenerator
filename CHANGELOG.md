@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Quicker placing of the rally items by hand** (3 · Props, #420): what a tool puts is seen under the cursor, with its
-  model and colour, and Shift with the mouse wheel turns it 15° a step (Q and E 5°, with Shift 1°) before the click, as it
+  model and colour, and Shift with the mouse wheel turns it 15° a step (with Ctrl too 5°; Q and E now 1°, were 5°) before the click, as it
   turns the one picked. The turn is kept from the road, so the next ones follow its bends. Ctrl+D adds another like the one
   picked, with its model, colour and turn. The tool's card chooses the model and the colour before
   placing.
