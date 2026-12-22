@@ -837,9 +837,9 @@ def test_placing_a_variants_own_kinds_keeps_its_others(monkeypatch):
     assert asked[-1] == ("short", {"distance_sign", "junction_arrow"}, True) and notes == ["short: a note"]
     got, _ = rally_view.replaced(stage, ["start"], "short")
     assert [(x["kind"], x["at"][0]) for x in got] == [("corner_cut", 1.2), ("ambulance", 1.3), ("start", 1.5)]
-    v.rally = None  # none placed yet: what was asked for only
+    v.rally = None  # none placed yet: what was asked for only (no rule places a service car: by hand only)
     assert [x["kind"] for x in rally_view.replaced(stage, GROUPS["vehicles"], "short")[0]] == [
-        "ambulance", "intervention_car", "service_car",
+        "ambulance", "intervention_car",
     ]  # fmt: skip
     # its chicane: no rule, the full stage's copied (copied_drive), its own of those kinds replaced, the rest kept
     monkeypatch.setattr(rally_view, "copied_drive", lambda stage, name, kinds: ([o("bale_right", 1.9)], ["copied"]))
