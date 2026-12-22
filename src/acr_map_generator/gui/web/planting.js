@@ -84,9 +84,13 @@ planting.draw = function () {
   if (!planting.count() || !onBoxStep() || !boxOn("scenery")) return map.removeLayer(planting.layer);
   planting.layer.addTo(map);
   const box = (planting.drawn = map.getBounds().pad(0.3));
+  // Props with a variant picked (the list under the stage): those outside its road faded (#530)
+  const L_ = state.stepNo === STEP.props && terrain.view && terrain.view.built ? terrain.view.line : null;
+  const span = L_ && variants.span(L_);
   planting.trees.forEach((tree, i) => {
     if (!box.contains([tree.at[1], tree.at[0]])) return;
     const mk = planting.dot(tree, planting.hl === i).addTo(planting.layer);
+    if (span && !variants.inside(L_, L_.m[terrain.at({ lat: tree.at[1], lng: tree.at[0] }).i])) mk.setStyle({ opacity: 0.3, fillOpacity: 0.3 });
     if (!mk.options.interactive) return;
     const { name } = TREES[`tree_${tree.kind}`];
     mk.bindTooltip(`${name} · ${Math.round(tree.height)} m<br><span class="muted">${t("props.map.tree")}</span>`, { sticky: true });

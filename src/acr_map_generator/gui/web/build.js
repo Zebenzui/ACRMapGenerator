@@ -602,8 +602,8 @@ function drawProfile(v, layer = build.layer) {
   const pad = { l: 44, r: 12, t: 10, b: 20 };
   const L_ = v.line;
   const len = L_.m[L_.m.length - 1];
-  // a variant open in Route: only its road, the way it is driven, with its timing (#529)
-  const part = state.stepNo === STEP.route && typeof variants !== "undefined" ? variants.profilePart(L_) : null;
+  // the variant picked (Route, Props): only its road, the way it is driven, with its timing (#529, #530)
+  const part = typeof variants !== "undefined" ? variants.profilePart(L_) : null;
   const a = part ? part.a : 0,
     b = part ? part.b : len,
     span = Math.max(1, b - a);

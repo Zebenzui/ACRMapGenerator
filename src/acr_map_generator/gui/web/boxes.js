@@ -32,10 +32,13 @@ const onBoxStep = (n = state.stepNo) => onTerrainStep(n) || n === STEP.notes || 
 boxes.load = async function (o) {
   if (boxes.label !== o.label) Object.assign(boxes, { label: o.label, props: null, rally: null });
   boxes.draw();
-  const [v, d] = await Promise.all([api("roadside_view", o.label).catch(() => null), api("rally_view", o.label).catch(() => null)]);
+  // in Pacenotes, the rally items of the variant picked (the list under the stage), with those of every drive (#530)
+  const drive = state.stepNo === STEP.notes ? variants.name() : null;
+  const [v, d] = await Promise.all([api("roadside_view", o.label).catch(() => null), api("rally_view", o.label, drive).catch(() => null)]);
   if (state.stage !== o) return;
   boxes.props = v && v.built ? v : null;
-  boxes.rally = d && d.config && d.config.enabled && d.objects && d.objects.length ? d : null;
+  const any = d && [...(d.objects || []), ...(d.shared || []), ...(d.others || [])].length;
+  boxes.rally = d && d.config && d.config.enabled && any ? d : null;
   if (terrain.sceneryFor !== o && onBoxStep()) terrain.loadScenery(o); // the trees and buildings' box (it calls boxes.legend)
   boxes.draw();
   boxes.legend();
@@ -64,10 +67,21 @@ boxes.rallyItems = function () {
   const o = state.stage;
   if (!o) return [];
   if (state.stepNo === STEP.props && rally.label === o.label && rally.data) return rally.on() ? rally.data.objects : [];
-  return boxes.label === o.label && boxes.rally ? boxes.rally.objects : [];
+  return boxes.label === o.label && boxes.rally ? [...boxes.rally.objects, ...(boxes.rally.shared || [])] : [];
+};
+// how much one is seen in Pacenotes with a variant picked: its own and what every drive shares by its road, fully; the
+// rest, the full stage's and the other variants' own, faded (#530)
+boxes.seen = function (it) {
+  const r = boxes.rally;
+  const L_ = boxes.props && boxes.props.line;
+  if (state.stepNo !== STEP.notes || !r || !r.drive || !L_) return 1;
+  if ((r.others || []).includes(it)) return 0.3;
+  if (!(r.shared || []).includes(it)) return 1;
+  const [lon, lat] = it.line ? it.line[it.line.length >> 1] : it.at;
+  return variants.inside(L_, L_.m[nearest(L_.lat.map((la, k) => [la, L_.lon[k]]), { lat, lng: lon })]) ? 1 : 0.3;
 };
 // the start, finish and stop placemarks, in Props: the rally items stand around them; a variant's own while its rally
-// items are shown (rally.js "Rally day of")
+// items are shown (the list under the stage)
 boxes.timing = function () {
   if (!state.stage || state.stepNo !== STEP.props) return [];
   const v = rally.driveShown();
@@ -223,9 +237,16 @@ boxes.draw = function () {
   }
   if (away && boxOn("props")) {
     const { v, runs } = boxes.propRuns();
+    // Pacenotes with a variant picked: those all outside its road faded (#530)
+    const span = n === STEP.notes && v && v.line ? variants.span(v.line) : null;
     for (const r of runs) {
       const kind = ROADSIDE[r.kind];
       const pts = terrain.offsetLineOf(v, r.kind, r.side, r.from_m, r.to_m, r.offset_m);
+      if (span && (r.to_m < span.a || r.from_m > span.b)) {
+        L.polyline(pts, { pane: "boxes", color: kind.casing, weight: 5, opacity: 0.3, interactive: false }).addTo(boxes.layer);
+        L.polyline(pts, { pane: "boxes", color: terrain.colour(r), weight: 3, opacity: 0.35, interactive: false }).addTo(boxes.layer);
+        continue;
+      }
       // what it is on hover; a click goes on to the map (bubbles), so the road under it still takes a new call
       L.polyline(pts, { pane: "boxes", color: kind.casing, weight: 6, opacity: 0.9, bubblingMouseEvents: true })
         .bindTooltip(
@@ -238,8 +259,16 @@ boxes.draw = function () {
   }
   // the rally items, as seen in Props but only to look at: their name on hover, a click goes on to the map
   if ((away || n === STEP.terrain) && boxOn("rally")) {
-    for (const it of boxes.rallyItems()) {
+    const faded = n === STEP.notes && boxes.rally ? boxes.rally.others || [] : [];
+    for (const it of [...boxes.rallyItems(), ...faded]) {
       const tip = `${RALLY[it.kind] ? RALLY[it.kind].name : it.kind}<br><span class="muted">${t("pacenotes.changedInProps")}</span>`;
+      const opacity = boxes.seen(it);
+      if (opacity < 1) {
+        // another drive's, or away from this one's road: seen, no tip
+        if (it.line) for (const l of rally.lineLook(it, it.line.map((p) => [p[1], p[0]]), { pane: "boxes", opacity })) l.addTo(boxes.layer);
+        else if (RALLY[it.kind]) L.marker([it.at[1], it.at[0]], { pane: "boxes", icon: rally.icon(it, false), opacity, interactive: false, keyboard: false }).addTo(boxes.layer);
+        continue;
+      }
       if (it.line) {
         const pts = it.line.map((p) => [p[1], p[0]]);
         const look = rally.lineLook(it, pts, { pane: "boxes", interactive: true, bubblingMouseEvents: true });

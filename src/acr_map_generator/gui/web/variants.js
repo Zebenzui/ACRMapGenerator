@@ -1,42 +1,76 @@
 "use strict";
-// --- 1 · Route, under the stage chosen in the Stages list: its other ways to drive it ([[variants]]), beside it in the game's
-// menu: a shorter one, the other direction, or both. The one clicked is on the map, its start and finish to drag along the road. ---
+// --- Under the stage chosen in the Stages list: its other ways to drive it ([[variants]]), beside it in the game's menu: a
+// shorter one, the other direction, or both. The one clicked is the one every step with the list shows (#530): 1 · Route
+// changes it (its start and finish dragged along the road), 3 · Props its own rally day items, 4 · Pacenotes its calls;
+// what is not its own is faded on their maps. 2 · Terrain is the full stage's. ---
 const VARIANT_COLOR = "#1a73e8";
 const ROOM_COLOR = "#2e9d4f"; // where a point dragged may go
-const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], open: null, naming: false, box: el("ul", { className: "variants" }) };
+const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
 
-variants.load = async function (o) {
-  if (variants.of !== o) {
+// the steps the list shows in, the one picked counting there (6 · Build, 7 · Menu and 5 · Cameras to come: #530)
+variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes;
+// a stage as the list knows it: Save reads the stages again, the same one is a new object then
+variants.key = (o) => (o ? o.stage_id || o.label : null);
+variants.mine = () => !!state.stage && variants.key(state.stage) === variants.key(variants.of);
+// the variant picked on the stage selected (null: the full stage), whichever step: what Props and Pacenotes ask for
+variants.name = () => (variants.mine() ? variants.open : null);
+// fn({picked}): the one picked changed (picked) or the list was read again; each step redraws what it shows of it
+variants.onChange = (fn) => variants.hooks.push(fn);
+variants.changed = (picked) => variants.hooks.forEach((fn) => fn({ picked }));
+
+// read again; one asked for the same stage and not answered yet is that answer
+variants.load = function (o) {
+  if (variants.key(variants.of) !== variants.key(o)) {
     variants.open = null;
     variants.of = o; // (Full stage's list: this stage's placemarks)
+    variants.asked = null;
     variants.show(null); // not the stage before's meanwhile
   }
   variants.of = o;
   variants.place();
-  let r = null;
-  try {
-    r = await api("variants", o.label);
-  } catch (e) {
-    reportError(e.message);
-  }
-  if (state.stage === o) variants.show(r);
+  if (variants.asked && variants.asked.key === variants.key(o)) return variants.asked.done;
+  const asked = { key: variants.key(o) };
+  asked.done = (async () => {
+    let r = null;
+    try {
+      r = await api("variants", o.label);
+    } catch (e) {
+      reportError(e.message);
+    }
+    if (variants.asked === asked) variants.asked = null;
+    if (variants.key(state.stage) === asked.key && variants.key(variants.of) === asked.key) variants.show(r);
+  })();
+  variants.asked = asked;
+  return asked.done;
+};
+// the stage selected (every step's select, markSelected): its list, when the step has it and it is not read yet
+variants.follow = function () {
+  if (state.stage && variants.here() && !variants.mine()) variants.load(state.stage);
+  variants.place();
 };
 
 variants.show = function (r) {
   const { variants: list = [], most = 0, file = false, full_m = 0, full_turned_splits: fullTurned = [] } = r || {};
   Object.assign(variants, { list, most, file, full_m, fullTurned });
+  variants.drawn++; // (span's: worked out again)
+  // the one picked removed (Route, or Ctrl+Z of its adding): the full stage, for every step
+  const gone = variants.open !== null && r && !list.some((v) => v.name === variants.open);
+  if (gone) variants.open = null;
   variants.redraw();
+  variants.changed(gone);
 };
 variants.redraw = function () {
   variants.rows();
-  variants.draw();
-  drawStageMarks(); // the full stage's start, finish and splits, or none with a variant open
+  if (state.stepNo === STEP.route) {
+    variants.draw();
+    drawStageMarks(); // the full stage's start, finish and splits, or none with a variant open
+  } else layers.variant.clearLayers(); // Route's, drawn again there
   if (typeof redrawProfile === "function") redrawProfile(); // its road only, the way it is driven
 };
 // the elevation profile's part for the variant open: its start to its finish along the line built (line: m, lat, lon),
 // driven backwards when reversed, with its start, splits and finish: {a, b, back, marks: [[m, class, label]]}, or null
 variants.profilePart = function (line) {
-  const v = variants.shown();
+  const v = variants.chosen();
   if (!v || !v.points.start || !v.points.finish) return null;
   // the nearest point of the line (within: which of its metres may be), or of all of it when none is
   const mAt = ([lon, lat], within = () => true) => {
@@ -61,11 +95,35 @@ variants.profilePart = function (line) {
   marks.push([f, "finish", "F"]);
   return { a: Math.min(s, f), b: Math.max(s, f), back: v.reverse, marks };
 };
-// the variant open in Route, on the stage shown, or null: its start, finish and splits are the map's then (#529)
-variants.shown = function () {
-  if (state.stepNo !== STEP.route || !state.stage || state.stage !== variants.of) return null;
+// its part of a line built (line: m, lat, lon), worked out once for each line, list and one picked: {a, b, back, marks}
+// or null (the full stage, or no variant picked). The props, the roadside and the rally items outside [a, b] are faded
+const spans = new WeakMap();
+variants.span = function (line) {
+  const key = `${variants.drawn}/${variants.open}/${state.stepNo}`;
+  const had = spans.get(line);
+  if (had && had.key === key) return had.span;
+  const span = variants.profilePart(line);
+  spans.set(line, { key, span });
+  return span;
+};
+// whether a place (m along that line) is on the road of the variant picked: every place is, with the full stage
+variants.inside = (line, m) => {
+  const s = variants.span(line);
+  return !s || (m >= s.a - 1 && m <= s.b + 1);
+};
+// the road before and after the variant's (latlngs of a line, i0 to i1 its): washed over, with what is drawn on it (its
+// edges, the roadside), as Route fades the rest of the stage
+variants.wash = function (layer, latlngs, i0, i1) {
+  for (const part of [latlngs.slice(0, i0 + 1), latlngs.slice(i1)])
+    if (part.length > 1) L.polyline(part, { color: "#fff", weight: 18, opacity: 0.6, interactive: false, pane: "wash" }).addTo(layer);
+};
+// the variant picked, in a step that has the list, on the stage shown; or null (the full stage)
+variants.chosen = function () {
+  if (!variants.here() || !variants.mine()) return null;
   return variants.list.find((v) => v.name === variants.open) || null;
 };
+// the same in Route only, where its start, finish and splits are the map's (#529)
+variants.shown = () => (state.stepNo === STEP.route ? variants.chosen() : null);
 // a start, finish, stop or split put by a click on the road (E) with a variant open: that variant's. A split goes in
 // the order the variant is driven
 variants.setPoint = function (word, at) {
@@ -159,22 +217,32 @@ variants.middle = function () {
   return { start: at(a + (b - a) / 4), finish: at(b - (b - a) / 4) };
 };
 
-// name: null for the full stage
-variants.pick = function (name) {
+// name: null for the full stage. quiet: the step that picks it shows it already (its Ctrl+Z), the others are not told
+variants.pick = function (name, quiet = false) {
+  const was = variants.open;
   variants.open = name;
   variants.naming = false;
   variants.redraw();
+  if (name !== was && !quiet) variants.changed(true);
 };
 
-// the list under its stage in the tree, whatever draws the tree again; in Route only
+// the list under its stage in the tree, whatever draws the tree again; in the steps that have it. Route's buttons and
+// its edits are Route's (editing); the stage's own timing placemarks are listed under Full stage (style.css)
 variants.place = function () {
   const o = state.stage;
-  const li = state.stepNo === STEP.route && o && variants.of === o && $("tree").querySelector(`li[data-label="${CSS.escape(o.label)}"]`);
+  const li = variants.here() && o && variants.mine() && $("tree").querySelector(`li[data-label="${CSS.escape(o.label)}"]`);
+  const editing = state.stepNo === STEP.route;
+  if (variants.box.classList.contains("editing") !== editing) {
+    variants.box.classList.toggle("editing", editing);
+    variants.naming = false;
+    variants.rows();
+  }
   if (!li) variants.box.remove();
   else if (variants.box.parentNode !== li) li.firstChild.after(variants.box);
 };
 
 variants.rows = function () {
+  if (state.stepNo !== STEP.route) return variants.pickRows();
   const full = variants.list.length >= variants.most;
   const why = (none) => (!variants.file ? t("route.variants.noFile") : full ? t("route.variants.most", { most: variants.most }) : none);
   const row = (way, name, m, title, onclick) =>
@@ -280,7 +348,7 @@ variants.draw = function () {
   layers.variant.clearLayers();
   const i = variants.list.findIndex((v) => v.name === variants.open);
   const v = variants.list[i];
-  if (!v || !state.stage || state.stage !== variants.of) return;
+  if (!v || !variants.mine()) return;
   const line = v.line.map(ll);
   // the rest of the stage's road faded (#529)
   L.polyline(state.stage.trace.map(ll), { color: "#fff", weight: 12, opacity: 0.55, interactive: false, pane: "lineEdit" }).addTo(layers.variant);
@@ -320,6 +388,21 @@ variants.draw = function () {
   }
 };
 
+// outside Route: the rows, one click picks it, and the one picked's start, finish and splits, to see
+variants.pickRows = function () {
+  const row = (way, name, m, onclick) =>
+    el("div", { className: "node", title: t("route.variants.pick.here"), onclick }, el("span", { className: "heads", textContent: way }), el("span", { className: "name", textContent: name }), el("span", { className: "info", textContent: m ? km(m / 1000) : "" }));
+  variants.box.replaceChildren(
+    el("li", { className: variants.open === null ? "on" : "" }, row("→", t("route.variants.full"), variants.full_m, () => variants.pick(null)), variants.open === null ? variants.fullList() : ""),
+    ...variants.list.map((v) => {
+      const li = el("li", { className: v.name === variants.open ? "on" : "" }, row(v.reverse ? "←" : "→", v.title, v.length_m, () => variants.pick(v.name)));
+      if (v.name === variants.open) li.append(variants.pointsList(v));
+      if (v.error) li.append(el("div", { className: "error", textContent: v.error }));
+      return li;
+    })
+  );
+};
+
 onLanguage(() => {
-  if (variants.of && variants.of === state.stage) variants.redraw();
+  if (variants.mine()) variants.redraw();
 });

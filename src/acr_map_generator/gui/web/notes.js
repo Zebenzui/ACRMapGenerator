@@ -9,10 +9,11 @@
 const notes = {
   layer: L.layerGroup(),
   view: null, // pacenote_view() of the selected stage
-  variant: "", // the stage's [[variants]] one whose calls are shown and changed ("": the full stage)
-  variantOf: null, // the stage (stage_id) that variant is of
-  undo: [], // {edits, versions, crests} before each change (Ctrl+Z)
+  undo: [], // {label, edits, versions, crests, variant} before each change (Ctrl+Z)
 };
+// the stage's [[variants]] one whose calls are shown and changed ("": the full stage): the one picked in the list under
+// the stage (variants.js), every step's
+Object.defineProperty(notes, "variant", { get: () => variants.name() || "" });
 
 const SEV_COLORS = {
   1: "#d32f2f", 2: "#f4511e", 3: "#fb8c00", 4: "#fdd835", 5: "#9ccc65", 6: "#43a047",
@@ -233,16 +234,15 @@ notes.none = function (keepView = true) {
 };
 
 notes.select = async function (o, keepView = false) {
-  if (notes.variantOf !== o.stage_id) notes.variant = ""; // another stage: its full stage first (Save reloads the same one)
-  notes.variantOf = o.stage_id;
   state.stage = o;
   notes.lastError = null; // the stage before's, not this one's
-  markSelected();
+  markSelected(); // another stage: its variants' list, its full stage picked (variants.follow)
   $("notes-title").textContent = shown(o);
   $("notes-meta").replaceChildren(el("div", { className: "muted", textContent: t("pacenotes.computing") }));
+  const asked = notes.variant;
   let v;
   try {
-    v = await api("pacenote_view", o.label, notes.variant || null);
+    v = await api("pacenote_view", o.label, asked || null);
   } catch (e) {
     reportError(e.message);
     // said where the calls would be: the panel would otherwise stay at "computing the calls…"
@@ -259,14 +259,12 @@ notes.select = async function (o, keepView = false) {
     if (!keepView && o.trace && o.trace.length) map.fitBounds(L.latLngBounds(o.trace.map(ll)).pad(0.08));
     return;
   }
-  if (state.stage !== o || state.stepNo !== STEP.notes) return;
-  if (notes.variant && !(v.variants || []).some((x) => x.name === notes.variant)) {
-    notes.variant = ""; // removed in Route since: the full stage
-    return notes.select(o, keepView);
-  }
+  if (state.stage !== o || state.stepNo !== STEP.notes || notes.variant !== asked) return; // another picked meanwhile: its own
+  if (v.built && asked && !(v.variants || []).some((x) => x.name === asked)) return variants.pick(null); // removed in Route since: the full stage (onChange)
+  if (notes.view && (notes.view.variant || {}).name !== (v.variant || {}).name) notes.playStop(); // another road
   notes.lastError = null;
   notes.view = v;
-  notes.showVariants();
+  notes.showDrive();
   notes.draw();
   boxes.load(o); // the props, rally items and side roads the legend shows: the calls do not wait for them
   notes.showSaved();
@@ -359,17 +357,11 @@ notes.renameVersion = function (i, row) {
   field.focus();
   field.select();
 };
-// the stage's variants (1 · Route, under the stage): each has calls of its own; the list picks whose are shown and changed. A
-// variant driven the other way is not driven in 3D (the drive goes the full stage's way): every way of showing one
+// the stage's variants (the list under the stage): each has calls of its own; the one picked there is shown and changed.
+// A variant driven the other way is not driven in 3D (the drive goes the full stage's way): every way of showing one
 // (the list, Ctrl+Z) comes here, and the Drive buttons (here and the 3D view's) are off while it shows
-notes.showVariants = function () {
+notes.showDrive = function () {
   const v = notes.view || {};
-  const list = v.variants || [];
-  $("notes-variant").hidden = !list.length;
-  const sel = $("notes-variant-select");
-  const full = el("option", { value: "", textContent: t("pacenotes.variant.full") });
-  sel.replaceChildren(full, ...list.map((x) => el("option", { value: x.name, textContent: `${x.reverse ? "⇄ " : ""}${x.title}` })));
-  sel.value = notes.variant || "";
   const back = !!(v.variant && v.variant.reverse);
   const drive = document.querySelector('#notes-switch [data-nshow="drive"]');
   if (drive) {
@@ -381,12 +373,17 @@ notes.showVariants = function () {
 };
 // why a 3D drive is not offered now (the button's tip), "": it is
 notes.noDrive = () => (notes.view && notes.view.variant && notes.view.variant.reverse ? t("pacenotes.variant.noDrive") : "");
-notes.pickVariant = async function (name) {
-  notes.variant = name || "";
-  const v = ((notes.view && notes.view.variants) || []).find((x) => x.name === notes.variant);
+// another picked in the list under the stage: its calls (a reverse one is not driven: orbiting then)
+notes.pickVariant = async function () {
+  const v = variants.chosen();
   if (v && v.reverse && notes.mode === "drive") await notes.setMode("3d");
   if (state.stage) await notes.select(state.stage, true);
 };
+variants.onChange(({ picked }) => {
+  if (state.stepNo !== STEP.notes || !state.stage) return;
+  if (picked) notes.pickVariant();
+  else boxes.draw(); // the list read again: what is outside its road, faded
+});
 
 // the full stage's versions (a variant's calls have none: the list hides while one shows)
 notes.showVersions = function () {
@@ -428,24 +425,33 @@ notes.draw = function () {
   notes.listCall = null; // the list is made again: its current call is marked again on the next move
   const v = notes.view;
   notes.layer.clearLayers();
-  if (!v || !v.built) {
-    $("notes-meta").replaceChildren(el("div", { className: "muted", textContent: t("pacenotes.noLine") }));
+  if (!v || !v.built || v.error) {
+    // a variant picked (the list under the stage): Build first, or why its calls cannot be worked out
+    const picked = variants.chosen();
+    const said = v && v.error ? v.error : picked && picked.error ? picked.error : picked ? t("pacenotes.noLine.variant", { name: picked.title }) : t("pacenotes.noLine");
+    $("notes-meta").replaceChildren(el("div", { className: v && v.error ? "error" : "muted", textContent: said }));
     $("notes-list").replaceChildren();
+    $("notes-timeline").hidden = true;
+    notes.playStop();
     notes.showMemo();
     $("legend").hidden = true;
     return;
   }
-  if (v.error) {
-    $("notes-meta").replaceChildren(el("div", { className: "error", textContent: v.error }));
-    return;
+  // the line the build uses: a click on it adds a call there. A variant's: its start to its stop or finish, the rest of
+  // the road faded (#530)
+  const [i0, i1] = notes.part(v);
+  const lit = v.line.slice(i0, i1 + 1).map(ll);
+  if (i0 > 0 || i1 < v.line.length - 1) {
+    L.polyline(v.line.map(ll), { color: "#90a4ae", weight: 4, opacity: 0.35, interactive: false }).addTo(notes.layer);
+    variants.wash(notes.layer, v.line.map(ll), i0, i1);
   }
-  // the line the build uses: a click on it adds a call there
-  L.polyline(v.line.map(ll), { color: "#1d2228", weight: 9, opacity: 0.55, interactive: false }).addTo(notes.layer);
-  const road = L.polyline(v.line.map(ll), { color: "#cfd8dc", weight: 5, opacity: 0.9 }).bindTooltip(t("pacenotes.road.title"), { sticky: true }).addTo(notes.layer);
+  L.polyline(lit, { color: "#1d2228", weight: 9, opacity: 0.55, interactive: false }).addTo(notes.layer);
+  const road = L.polyline(lit, { color: "#cfd8dc", weight: 5, opacity: 0.9 }).bindTooltip(t("pacenotes.road.title"), { sticky: true }).addTo(notes.layer);
   // the road between the corners in its surface's colour (as Route), with the surfaces shown (S); clicks go through
   if (boxOn("surfaces"))
     for (const [a, b, surface] of notes.surfaceSpans(v))
-      L.polyline(v.line.slice(a, b + 1).map(ll), { color: surfaceColor(surface), weight: 5, opacity: 0.95, interactive: false }).addTo(notes.layer);
+      if (b >= i0 && a <= i1)
+        L.polyline(v.line.slice(Math.max(a, i0), Math.min(b, i1) + 1).map(ll), { color: surfaceColor(surface), weight: 5, opacity: 0.95, interactive: false }).addTo(notes.layer);
   road.on("click", (e) => {
     L.DomEvent.stop(e);
     if (measure.on) return measure.add(e.latlng); // measuring (D): a point, not a call
@@ -547,10 +553,18 @@ notes.draw = function () {
   if (notes.drive && window.viewer3d) window.viewer3d.setNotes(v);
 };
 
-// the nearest point of the line the build uses
+// the points of the line (one every 4 m) a variant's calls are on: its start to its stop or finish; all for the full stage
+notes.part = function (v) {
+  const n = v.line.length - 1;
+  if (!v.variant || v.start_m == null) return [0, n];
+  const end = v.stop_m ?? v.finish_m;
+  return [Math.max(0, Math.floor(v.start_m / 4)), end == null ? n : Math.min(n, Math.ceil(end / 4))];
+};
+// the nearest point of the line the build uses (a variant's part of it)
 notes.snap = function (latlng) {
   const at = map.latLngToLayerPoint(latlng);
-  const pts = notes.view.line.map((c) => map.latLngToLayerPoint(ll(c)));
+  const [i0, i1] = notes.part(notes.view);
+  const pts = notes.view.line.slice(i0, i1 + 1).map((c) => map.latLngToLayerPoint(ll(c)));
   let best = null,
     bd = Infinity;
   for (let k = 1; k < pts.length; k++) {
@@ -569,10 +583,10 @@ notes.setEdits = async function (edits, versions = notes.view && notes.view.vers
   const o = state.stage;
   if (!o || !notes.view) return;
   const variant = notes.variant || null; // a variant's own edits (its versions and crests are the full stage's)
-  notes.undo.push({ edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests, variant });
+  notes.undo.push({ label: o.label, edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests, variant });
   try {
     const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, !!crests, null, variant);
-    if (state.stage !== o) return;
+    if (state.stage !== o || (notes.variant || null) !== variant) return; // another picked meanwhile: its calls show
     notes.view = v;
     notes.draw();
     notes.showSaved();
@@ -584,13 +598,18 @@ notes.setEdits = async function (edits, versions = notes.view && notes.view.vers
   }
 };
 
+// the stage's last change (another stage's stay for when it is selected again)
 notes.undoLast = async function () {
-  const prev = notes.undo.pop();
-  if (!prev || !state.stage) return;
+  const o = state.stage;
+  const k = o ? notes.undo.findLastIndex((e) => e.label === o.label) : -1;
+  if (k < 0) return;
+  const [prev] = notes.undo.splice(k, 1);
   try {
-    notes.view = await api("set_pacenote_edits", state.stage.label, prev.edits, prev.versions || null, prev.crests, null, prev.variant || null);
-    notes.variant = prev.variant || ""; // the change undone may be another variant's: its calls show
-    notes.showVariants();
+    const v = await api("set_pacenote_edits", o.label, prev.edits, prev.versions || null, prev.crests, null, prev.variant || null);
+    if (state.stage !== o) return;
+    notes.view = v;
+    variants.pick(prev.variant || null, true); // the change undone may be another variant's: its calls show (here, not asked again)
+    notes.showDrive();
     notes.draw();
     notes.showSaved();
     setStatus(t("pacenotes.status.undone", { stage: shown(state.stage) }));
@@ -1585,14 +1604,13 @@ onLanguage(() => {
   if (notes.view) {
     notes.draw();
     notes.showSaved();
-    notes.showVariants(); // "Full stage" and why a reverse one is not driven (both Drive buttons' tips)
+    notes.showDrive(); // why a reverse one is not driven (both Drive buttons' tips)
   } else if (state.stage && notes.lastError) {
     $("notes-meta").replaceChildren(el("div", { className: "warning small", textContent: t("pacenotes.noCalls", { error: notes.lastError }) }));
   } else if (!state.stage) notes.none();
 });
 window.addEventListener("pywebviewready", () => {
   // the calls in words (the panel's switch), or in the pacenote notation
-  $("notes-variant-select").onchange = (e) => notes.pickVariant(e.target.value);
   $("notes-spell").onchange = () => {
     view.noteStyle = !$("notes-spell").checked; // spelled out when ticked
     saveView();

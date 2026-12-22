@@ -53,6 +53,7 @@
   "route.variants.noFile": "먼저 스테이지를 Fetch하세요",
   "route.variants.most": "전체 스테이지 외에 최대 {{most}}개",
   "route.variants.pick": "지도에 표시하고 수정",
+  "route.variants.pick.here": "경로, 아이템, 페이스노트에서 이것을 보기",
   "route.variants.remove": "삭제",
   "route.variants.remove.title": "이 변형 삭제",
   "route.variants.rename": "이름 변경",
