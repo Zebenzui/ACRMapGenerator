@@ -341,6 +341,7 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 | `reverse` | true: driven from the route's end to its beginning |
 | `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3 |
 | `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish |
+| `rally` | its own rally day items (3 · Props, with it chosen): the control signs with the canopy tent, the radio and medical points, the vehicles and the course marking, as the entries of `[rally] objects` (`rally = [ { kind = "start", at = [lon, lat], heading = 328.5 }, ... ]`, one entry a line). None of the other kinds: those stand once, in `[rally] objects`, for every drive. Without it: none placed yet; `rally = []`: all taken away |
 
 A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
 finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.

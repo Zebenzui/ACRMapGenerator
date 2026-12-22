@@ -47,7 +47,7 @@ from .area import Area
 from .curve import arc_length
 from .files import read_line
 from .planting import PlantingConfig
-from .rally import RallyConfig
+from .rally import DRIVE_KINDS, MAX_OBJECTS, RallyConfig, RallyObject
 from .replay import ReplayConfig
 from .surfaces import (  # noqa: F401  ROAD_AUTO: re-exported (the app reads it from here)
     CATEGORIES,
@@ -642,8 +642,19 @@ class StageVariant(_Strict):
     finish: Point | None = None
     stop: Point | None = None
     pacenotes: list[PacenoteEdit] = []  # its calls changed by hand (a forward one has the full stage's too)
+    # its own rally day items (core.rally.DRIVE_KINDS: the control signs, the points, the vehicles, the course marking),
+    # as [rally] objects has the full stage's; None: none placed yet, []: all of them taken away (3 · Props)
+    rally: list[RallyObject] | None = Field(default=None, max_length=MAX_OBJECTS)
 
     _two_splits = field_validator("splits")(_two_splits)
+
+    @field_validator("rally")
+    @classmethod
+    def _own_kinds(cls, v: list[RallyObject] | None) -> list[RallyObject] | None:
+        shared = sorted({o.kind for o in v or () if o.kind not in DRIVE_KINDS})
+        if shared:
+            raise ValueError(f"rally: {', '.join(shared)} stand once for every drive, in [rally] objects")
+        return v
 
     @field_validator("name")
     @classmethod

@@ -191,7 +191,10 @@ def read(text: str) -> RallyConfig:
         raise StageError(f"[rally]: {e}") from None
 
 
-def _line(o: dict) -> str:
+def line(o: dict) -> str:
+    """One object as the stage file writes it, an inline table on a line of its own in an array ([rally] objects,
+    [[variants]] rally)."""
+
     def p(q) -> str:
         return f"[{q[0]:.7f}, {q[1]:.7f}]"
 
@@ -212,7 +215,7 @@ def block(cfg: RallyConfig) -> str:
     if cfg.objects is not None:
         out += "# where they go: placed by the rules, then edited on the map; the build uses them as they are\n"
         objs = [o.model_dump() for o in cfg.objects]
-        out += "objects = [\n" + "".join(map(_line, objs)) + "]\n" if objs else "objects = []\n"
+        out += "objects = [\n" + "".join(map(line, objs)) + "]\n" if objs else "objects = []\n"
     return out + "\n"
 
 

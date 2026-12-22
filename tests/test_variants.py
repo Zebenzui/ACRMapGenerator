@@ -253,6 +253,52 @@ def test_a_removed_one_comes_back_with_its_calls_on_undo():
     assert tomllib.loads(new)["variants"] == [{"name": "reverse_2", "reverse": True}]
 
 
+_SIGN = {"kind": "start", "at": [2.5, 48.5], "heading": 10.0}
+
+
+def test_a_variants_own_rally_day_items_stay_with_its_name():
+    from acr_map_generator.core.variants import set_rally, set_text
+
+    text = (
+        '[[variants]]\nname = "reverse"\nreverse = true\n\n[[variants]]\nname = "short"\nreverse = true\nlabel = "S"\n'
+    )
+    mine = set_rally(text, "reverse", [_SIGN, {"kind": "ambulance", "at": [2.6, 48.5], "heading": 0.0}])
+    got = tomllib.loads(mine)["variants"]
+    assert [x["kind"] for x in got[0]["rally"]] == ["start", "ambulance"] and "rally" not in got[1]
+    assert parse_stage(VALID.replace("[export.stage_ir]", mine + "\n[export.stage_ir]")).variants[0].rally[0].kind
+    assert tomllib.loads(set_rally(mine, "reverse", []))["variants"][0]["rally"] == []  # emptied: kept as such
+    assert "rally" not in tomllib.loads(set_rally(mine, "reverse", None))["variants"][0]  # none placed
+    # Route's edits (a label, a point) keep the text's, whatever they are given
+    edited = tomllib.loads(set_text(mine, [{"name": "reverse", "reverse": True, "label": "Down", "rally": []}]))
+    assert [x["kind"] for x in edited["variants"][0]["rally"]] == ["start", "ambulance"]
+    # removed, then brought back by Undo with the items view() gave
+    gone = set_text(mine, [])
+    back = set_text(gone, [{"name": "reverse", "reverse": True, "rally": got[0]["rally"]}])
+    assert tomllib.loads(back)["variants"][0]["rally"] == got[0]["rally"]
+    # a new one takes none, though it is given some
+    new = set_text(gone, [{"reverse": True, "rally": got[0]["rally"]}])
+    assert tomllib.loads(new)["variants"] == [{"name": "reverse", "reverse": True}]
+    with pytest.raises(StageError, match="no variant 'long'"):
+        set_rally(text, "long", [])
+    with pytest.raises(StageError, match="spectator, tape stand once for every drive"):
+        set_rally(
+            text, "reverse", [{"kind": "spectator", "at": [2.5, 48.5]}, {"kind": "tape", "line": [[2, 48], [2.1, 48]]}]
+        )
+
+
+def test_the_apps_view_gives_a_variants_own_items_for_undo():
+    from acr_map_generator.core.variants import set_rally, view
+
+    st = _stage(set_rally(_variant('name = "reverse"\nreverse = true'), "reverse", [_SIGN]))
+    coords = [[_pt(m)["lon"], _pt(m)["lat"]] for m in range(0, 3001, 100)]
+    (seen,) = view(st.config.variants, coords, [], st.area.crs)["variants"]
+    assert seen["rally"] == [_SIGN]
+    (none,) = view(_stage(_variant('name = "reverse"\nreverse = true')).config.variants, coords, [], st.area.crs)[
+        "variants"
+    ]
+    assert none["rally"] is None
+
+
 def test_the_app_refuses_what_the_build_would():
     with pytest.raises(StageError, match="full stage"):
         _set("", {"reverse": False})

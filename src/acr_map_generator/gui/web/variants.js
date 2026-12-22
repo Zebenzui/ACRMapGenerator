@@ -31,12 +31,12 @@ variants.redraw = function () {
   variants.draw();
 };
 
-// as the stage file has it: the points it gives itself (the others follow the full stage's), and its calls changed by
-// hand, for a removed one to come back with them (Ctrl+Z)
+// as the stage file has it: the points it gives itself (the others follow the full stage's), its calls changed by
+// hand and its own rally day items (3 · Props), for a removed one to come back with them (Ctrl+Z)
 variants.raw = function (v) {
   const p = (n) => (v.given.includes(n) ? { lon: v.points[n][0], lat: v.points[n][1] } : null);
   const splits = v.given.filter((n) => n.startsWith("split")).map(p);
-  return { name: v.name, label: v.label, reverse: v.reverse, start: p("start"), splits, finish: p("finish"), stop: p("stop"), pacenotes: v.pacenotes };
+  return { name: v.name, label: v.label, reverse: v.reverse, start: p("start"), splits, finish: p("finish"), stop: p("stop"), pacenotes: v.pacenotes, rally: v.rally };
 };
 
 // change(list): the whole list as raw() gives it, changed in place
