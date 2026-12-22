@@ -36,9 +36,10 @@ internal static partial class Visuals
         byRef?.KnockOver(ir.Objects);   // fork extension: GameMeshInstances.KnockOver.cs
         try
         {
+            VisualObjects.RoadRefusal? road = null;   // fork extension: Visuals.DriveObjects.cs
             long before = sections.Sum(ProcMesh.SectionBytes) + (vista is not null ? ProcMesh.SectionBytes(vista) : 0);
             var (objSecs, objRep) = VisualObjects.Build(ir, pl, cfg, objects, inPhysicsBounds, opt.Vegetation, opt.Canopies,
-                                                        dr2Materials, gameMesh, byRef, decorRoom: room - before);
+                                                        dr2Materials, gameMesh, byRef, decorRoom: room - before, roadRefusal: r => road = r);
             // the ground under the gantries' legs: the sections so far but the dummy, posts and gates (Visuals.Build:
             // dummy, terrain, road, posts, gates, then the ground tiles and road looks)
             bool gameGates = byRef is not null && GameGatesOn(cfg) &&
@@ -48,7 +49,7 @@ internal static partial class Visuals
             {
                 AddDriveObjects(own, byRef is null ? null : () => new GameMeshInstances(Game) { Cull = byRef.Cull },
                                 "nothing is placed by reference ([objects] game_mesh_by_reference off, or no game meshes in this build)",
-                                pl, inPhysicsBounds, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList());
+                                pl, inPhysicsBounds, road!, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList());
                 if (own.Any(d => d.ObjectsReport is not null))
                     objRep["drive_objects"] = new JsonObject(own.Where(d => d.ObjectsReport is not null)
                         .Select(d => KeyValuePair.Create(d.Name, (JsonNode?)$"{d.ObjectsReport!["placed"]} of {d.ObjectsReport["listed"]} placed, in its own cell")));

@@ -106,9 +106,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Each drive's own objects (`drive_objects` in its `stage.json`: ACRMapGenerator's rally control and radio signs, facing
   its drivers at its own start and finish) go into its gameplay cell as knock-over props with the ground under them, so
   they are seen only when it is driven (`Visuals.DriveObjects.cs`); one that cannot be placed so is left out and
-  reported, never drawn in the shared level. The cell's `drive_objects` in the report has how many were listed and
-  placed; `stage-check` reads them back and checks that no cell holds another drive's and `StageVisuals` none. Stages
-  without variants, and IRs without `drive_objects`, build as before.
+  reported, never drawn in the shared level. The shared objects' refusals hold for them: a mirroring
+  `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at
+  LOD0) is left out. The cell's `drive_objects` in the report has how many were listed and placed; `stage-check` reads
+  them back and checks that no cell holds another drive's and `StageVisuals` none. Stages without variants, and IRs without `drive_objects`, build as before.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,

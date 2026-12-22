@@ -13,10 +13,13 @@ internal static partial class Visuals
     /// its Drive with the ground under them laid until its gameplay cell is written (Variants.Drive.Finish). Placed as a
     /// shared instance would be: the template's acr_render game mesh (the main's templates), its transform, then the
     /// instance's, settled on the service park's ground. Never drawn into the shared visuals, which every drive sees: one
-    /// that cannot be a knock-over actor is left out, and its drive's ObjectsReport says why (not_placed). make: a placer,
-    /// null with nothing placed by reference (off says why).
+    /// that cannot be a knock-over actor is left out, and its drive's ObjectsReport says why (not_placed). The shared
+    /// objects' refusals hold for them too: a mirroring acr_render.transform stops the build, and one whose game mesh
+    /// reaches into the road corridor (at the LOD read or at LOD0) or is over max_game_mesh_triangles is left out (road:
+    /// VisualObjects.Build's checks); where a shared one would then be copied or drawn as its shapes, a drive's is not
+    /// drawn at all. make: a placer, null with nothing placed by reference (off says why).
     static void AddDriveObjects(List<Variants.Drive> drives, Func<GameMeshInstances>? make, string off, StageBuild.Placement pl,
-                                Func<V3, bool> inPhysicsBounds, IReadOnlyList<ProcMesh.Section> ground)
+                                Func<V3, bool> inPhysicsBounds, VisualObjects.RoadRefusal road, IReadOnlyList<ProcMesh.Section> ground)
     {
         V3 Ue(Vector3 v) => pl.ToUe([v.X, v.Y, v.Z]);
         foreach (var d in drives)
@@ -44,12 +47,16 @@ internal static partial class Visuals
         {
             if (objs is null) return off;
             if (ar?["mesh"] is not JsonValue mesh) return "its template has no acr_render game mesh";
+            if (ObjectColliders.Trs(ar["transform"]).GetDeterminant() < 0)   // as VisualObjects.AddGameMesh
+                throw new InvalidDataException($"{tname}: acr_render.transform mirrors (determinant < 0); use a rotation");
             if (!ServiceParkObjects.Settle(ServiceParkObjects.Pad, ref m, Ue)) return "on the service park's pad";
             var o = m.Translation;
             if (!inPhysicsBounds(pl.ToPhysics(o.X, o.Y, o.Z))) return "outside the physics bounds";
+            if (road(tname, m) is { Length: > 0 } onRoad) return onRoad;
             string? material = ar["material"] is JsonValue mv ? mv.GetValue<string>() : GameMeshInstances.SlotKey(ar);
             var M = GameMeshInstances.UeMatrix(ObjectColliders.Trs(ar["transform"]) * m, Ue);
             return objs.TryKnockOver(mesh.GetValue<string>(), material, tname, id, M, out var why) ? "" : why;
         }
     }
+
 }
