@@ -71,17 +71,20 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     return {"trees": out_t, "buildings": out_b}
 
 
-def ir_roadside(ir: dict) -> dict | None:
+def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
     """What stands beside the road in a Stage IR (guardrails, walls, rockfaces, fences, the rally day's), for the 3D
     view: the preview meshes' file (render/objects.glb, a node per template) and per template its pieces as
-    [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none."""
+    [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none. With variants, the control and
+    radio signs of the drive shown are there too (`drive_objects`, #512): the full stage's, from the main stage.json, or
+    those of the variant whose stage.json is `drive`."""
     from ..export import roadside as rs
     from ..export.rally_objects import PREFIX as RALLY
 
     kinds = (RALLY, rs.GUARD_TEMPLATE, rs.WALL_TEMPLATE, rs.PARAPET_TEMPLATE, rs.ROCK_TEMPLATE, rs.LINE_TEMPLATE)
     obj = ir.get("objects") or {}
+    own = ((ir if drive is None else drive).get("drive_objects") or {}).get("instances", [])
     pieces: dict[str, list] = {}
-    for i in obj.get("instances", []):
+    for i in [*obj.get("instances", []), *own]:
         if not i["template"].startswith(kinds):
             continue
         tr = i["transform"]
