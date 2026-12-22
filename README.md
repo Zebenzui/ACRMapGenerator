@@ -28,6 +28,18 @@ A new version installs over the old one, and the app tells you when one is out. 
 your projects and settings as they are. More help: [Getting started](https://github.com/icq4ever/ACRMapGenerator/wiki/App#getting-started-windows)
 on the wiki.
 
+> **In short**
+>
+> - **Free.** The app is free to use, under its [terms of use](TERMS.md).
+> - **Keep the credits.** A stage you share, and a video, stream or pictures of one, credit ACR Map Generator and
+>   the open data. Each stage's CREDITS.md holds both.
+> - **Selling needs permission first.** Ask in an issue.
+> - **Unofficial fan tool.** Not affiliated with or endorsed by the game's makers. Stages are for offline,
+>   single-player play.
+>
+> The full text: [Credit and licences](#credit-and-licences) and [Disclaimer](#disclaimer) below, the
+> [terms of use](TERMS.md) and [docs/licensing.md](docs/licensing.md).
+
 ## How it works
 
 One project is one location in the game's menu, and its stages are Routes on the map. The app is designed to take
@@ -58,31 +70,26 @@ and satellite imagery elsewhere. All of it: [docs/data-sources.md](docs/data-sou
 
 ## Status
 
-Still in development, but tested all the way, from drawing a Route on the map to driving the stage in the game. The
-menu's own pictures are still to come, and each release improves how the stages look.<br/>
+Still in development, but tested all the way, from drawing a Route on the map to driving the stage in the game, with
+the location's own logo, tile, stage pictures and rally plates in the game's menu. Each release improves how the stages
+look.<br/>
 For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [roadmap](docs/roadmap.md).
 
 ## Credit and licences
 
 - **The app is free under its [terms of use](TERMS.md),** which the installer asks you to accept.
-- **Credit the tool when you distribute a stage.** The stage keeps the credit the export puts in it ("Made with ACR
-  Map Generator", shown in the game's location info box, and this repository's link), and where you publish it
-  (download page, release notes or description) you name ACR Map Generator with a link here. Removing the credit is
-  not allowed: a stage without it breaks the terms and ends your right to use the official builds. Free
-  distribution needs nothing more. Selling needs permission first: ask in an issue.
-- **Credit the tool and the data in videos too.** When you publish a video, a stream or pictures of a stage, write
-  "Made with ACR Map Generator" with a link here, and the open data's attribution from the stage's CREDITS.md, in
-  the description.
-- **Credit the open data too.** Their licences require it; it is not optional. Each stage's `build/manifest.json`
-  lists what it needs, e.g. **© IGN – LiDAR HD (Etalab 2.0)** and **© OpenStreetMap contributors (ODbL)**.
-- **Each stage's CREDITS.md** holds all of these credits (who made it, the tool, the design's licence, the open
-  data). The Build and Install steps write it as an md file next to the stage's files, so include it when you share
-  the stage.
+- **Each stage's CREDITS.md** holds every credit the stage needs: who made it, the tool ("Made with ACR Map
+  Generator" and this repository's link, also shown in the game's location info box), the design's licence and the
+  open data's attribution, e.g. **© IGN – LiDAR HD (Etalab 2.0)** and **© OpenStreetMap contributors (ODbL)**. The
+  Build and Install steps write it next to the stage's files.
+- **When you share a stage,** include its CREDITS.md, and where you publish it (download page, release notes or
+  description) name ACR Map Generator with a link here, and the open data. The data's licences require their
+  credit; it is not optional. Removing the tool's credit breaks the terms and ends your right to use the official
+  builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue.
+- **In a video, a stream or pictures of a stage,** write the same credits in the description.
 - **Sharing a stage's design** (Settings, Export this project) lets others build from it. The original author's
   details and the design's licence are kept as they are.
-- The code is open source, MIT OR Apache-2.0. The example stage designs are CC BY-SA 4.0. Following the data
-  licences and the game's terms is the responsibility of whoever distributes a stage. Everything:
-  [Licence](#licence) below and [docs/licensing.md](docs/licensing.md).
+- The code's and the designs' licences: [Licence](#licence) below. Everything: [docs/licensing.md](docs/licensing.md).
 
 ## Thanks to open data
 
@@ -90,8 +97,8 @@ This tool exists because public bodies and communities open their data to everyo
 Union and ESA for Copernicus; to the national and regional mapping agencies that publish their LiDAR and aerial
 imagery: IGN (France), the Welsh Government, Maa- ja Ruumiamet (Estonia), ICGC (Catalonia), swisstopo, basemap.at,
 IGN / CNIG (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
-contributors. Please respect their work: credit each source as its licence requires (it is not optional), and as
-these services are free, please avoid excessive downloads.
+contributors. Please respect their work: credit each source as its licence requires, and go easy on their free
+services (see [Disclaimer](#disclaimer)).
 
 ## Disclaimer
 
@@ -244,5 +251,5 @@ folder, never in the repository ([docs/menu-images.md](docs/menu-images.md)).
 - `builder/`: ACR Extra Stages (cherrymcgerry), MIT OR Apache-2.0, under its own licence files in `builder/`.
 - Stage definitions (project files, stage files and routes, `examples/`): [CC BY-SA 4.0](locations/LICENSE).
 - The name "ACR Map Generator" and its logo: not covered by the code licences. A modified version you distribute must use a different name, and may say it is based on ACR Map Generator.
-- Official builds (the installer): free to use, under the [terms of use](TERMS.md); a stage distributed in any form, and a video, stream or pictures of one, must credit the tool; selling needs permission first.
+- Official builds (the installer): free to use, under the [terms of use](TERMS.md); what to credit and when: [Credit and licences](#credit-and-licences) above.
 - Stages built with this tool also carry their source data licences. See [docs/licensing.md](docs/licensing.md). Following them, and the game's terms, is the responsibility of whoever distributes a stage ([terms of use](TERMS.md#your-responsibility)).

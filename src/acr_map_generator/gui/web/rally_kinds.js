@@ -28,6 +28,7 @@ const RALLY = {
   distance_sign: { name: "Distance board", plural: "Distance boards", color: "#f2f2f2", size: [0.48, 0.1] },
   jump_measure: { name: "Jump measure", plural: "Jump measures", color: "#f2f2f2", size: [0.35, 0.1] },
   corner_cut: { name: "Corner cut pole", plural: "Corner cut poles", color: "#d32f2f", size: [0.28, 0.28] },
+  canopy_tent: { name: "Canopy tent", plural: "Canopy tents", color: "#f2f2f2", size: [4.2, 4.2] },
   plastic_barrier: { name: "Plastic barrier", plural: "Plastic barriers", color: "#eceff1", size: [1.52, 0.54] },
   hay_bale: { name: "Wrapped bale, lying", plural: "Wrapped bales, lying", color: "#4a4d50", size: [1.5, 1.75], upright: "hay_bale_standing" },
   hay_bale_standing: { name: "Wrapped bale, standing", plural: "Wrapped bales, standing", color: "#4a4d50", size: [1.52, 1.52], upright: "hay_bale" },
@@ -66,7 +67,7 @@ for (const [kind, d] of Object.entries(RALLY)) {
 // the colour it has on the map (a badge's, a dot's, a footprint's edge: rally.icon) and under its button. What a
 // kind is for shows by its colour, which one it is by its picture (view.js ICONS); ink: the picture's colour on it
 const RALLY_CATEGORIES = {
-  control: { color: "#e53935", kinds: ["start", "time_control", "zone_end", "finish_warning", "finish", "stop_3", "stop_2", "stop_1", "stop"] },
+  control: { color: "#e53935", kinds: ["start", "time_control", "zone_end", "finish_warning", "finish", "stop_3", "stop_2", "stop_1", "stop", "canopy_tent"] },
   safety: { color: "#1e88e5", kinds: ["radio_warning", "radio_point", "medical_warning", "medical_point"] },
   course: { color: "#8e24aa", kinds: ["junction_arrow", "distance_sign", "jump_measure", "corner_cut", "no_public", "plastic_barrier"] },
   chicane: { color: "#fb8c00", kinds: ["bale_left", "bale_right", "chevron_left", "chevron_right", "cone", "hay_bale", "hay_bale_standing", "straw_bale", "straw_bale_standing"] },
@@ -238,6 +239,10 @@ const RALLY_PICTURE = {
   corner_cut: [
     "A red pole on its block, 1.9 m high, on the inside of a corner so that nobody cuts it. A prop: no penalty goes with it. The car knocks it over",
     RP_GROUND + '<path d="M99.5 23.5h1v27h-1z" fill="#d32f2f"/><path d="M99.5 25.5h1v2h-1z" fill="#fff"/><path d="M97.2 50h5.6v12h-5.6z" fill="#b71c1c" stroke="#222" stroke-width=".6"/>',
+  ],
+  canopy_tent: [
+    "The white canopy tent of a control, 3.2 m square and 3 m high. The car hits its legs and goes under its roof",
+    RP_GROUND + '<path d="M70 62V29M130 62V29" stroke="#b0b7bb" stroke-width="1.6"/><path d="M68 29h64v-5L100 3 68 24z" fill="#f5f5f5" stroke="#555"/><path d="M68 24h64" stroke="#555"/>',
   ],
   plastic_barrier: ["A white plastic barrier, 1.5 m wide: the car knocks it over", RP_GROUND + '<path d="M85 62l3-16h24l3 16z" fill="#f5f5f5" stroke="#555"/>'],
   hay_bale: [

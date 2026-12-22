@@ -84,5 +84,17 @@
   "update.heading": "ACR Map Generator v{{version}} 출시",
   "update.thisOne": "지금 버전은 v{{current}}입니다.",
   "update.whatsNew": "새로운 점:",
-  "update.whatsNewSince_other": "지난 버전 이후 {{count}}개의 새로운 기능:"
+  "update.whatsNewSince_other": "지난 버전 이후 {{count}}개의 새로운 기능:",
+  "credits.copy": "📋 크레딧 복사",
+  "credits.copy.title": "영상, 스트림, 사진 설명란에 넣을 스테이지 크레딧을 평문으로 복사합니다: 도구, 공개 데이터, 해시태그. 스테이지를 보여줄 때 설명란에 꼭 넣어 주세요",
+  "credits.copied": "{{stage}} 크레딧 복사됨: 설명란에 붙여 넣으세요",
+  "welcome.install": "설치해 주셔서 감사합니다",
+  "welcome.credits": "스테이지를 공개하거나 보여줄 때는 크레딧을 표시해야 합니다",
+  "welcome.credits.where": "영상, 스트림, 사진의 설명란에 도구와 공개 데이터의 출처를 붙여 주세요.",
+  "welcome.credits.why": "지도 데이터의 라이선스와 이 앱의 사용 조건이 이 표기를 요구합니다.",
+  "welcome.credits.copy": "Build나 Install의 [📋 크레딧 복사]를 누르면 붙여 넣을 텍스트를 복사해 줍니다.",
+  "welcome.support": "ACRMG는 무료 오픈소스입니다",
+  "welcome.support.work": "이 프로젝트는 개발자의 시간과 열정이 담긴 결과물입니다.",
+  "welcome.support.ask": "도움이 됐다면 후원을 고려해 보세요.",
+  "welcome.closeIn": "닫기 · {{count}}"
 }

@@ -261,6 +261,23 @@ if (-not $NoPlates) {
 if ($Country) { $loc.Country = $Country }
 $loc.Surface = $Surface
 
+# fork extension: the IR's variants (a shorter one, the other direction), rows of their own under the same track, each with
+# its own data layers (below; tools/acr-ref/Variants.cs)
+$variants = @([ordered]@{ Row = "${Id}FullForward"; Template = 'WelesS4HafrenSouthFullForward'; Length = $km })
+$irOf = @{ '' = $irJson }   # each row's Stage IR, by its variant's name ('' the full stage)
+if (@($irJson.variants | ? { $_ }).Count) {
+    foreach ($v in $irJson.variants) {
+        $row = [ordered]@{
+            Row = "${Id}_$($v.name)"; Template = "WelesS4HafrenSouthFull$(if ($v.reverse) { 'Reverse' } else { 'Forward' })"
+            Length = [math]::Round([double]$v.length_m / 1000, 3); Ir = $v.name
+        }
+        $irOf[$v.name] = Get-Content (Join-Path $irDir $v.file) -Raw -Encoding utf8 | ConvertFrom-Json
+        $geo = $irOf[$v.name].coordinates.start_geo   # its own start
+        if ($geo) { $row.Start = [ordered]@{ Latitude = [double]$geo.lat; Longitude = [double]$geo.lon } }
+        $variants += $row
+    }
+}
+
 $spec = [ordered]@{
     Id       = $Id
     IrDir    = $irDir
@@ -268,7 +285,7 @@ $spec = [ordered]@{
     Location = $loc
     # Track.Name / Variants[].Name / StageName: left empty, acr-additive reads them from the IR's `name`
     Track    = [ordered]@{ Template = 'WalesS4HafrenSouth' }
-    Variants = @([ordered]@{ Row = "${Id}FullForward"; Template = 'WelesS4HafrenSouthFullForward'; Length = $km })
+    Variants = $variants
     Clone    = [ordered]@{
         Packages = [ordered]@{
             '/Game/Levels/WalesS4HafrenSouth' = "/Game/$ContentRoot/Stages/$Id/$Id"
@@ -282,15 +299,41 @@ $spec = [ordered]@{
         }
     }
 }
+# fork extension: the own data layers of the stage and of each variant, two each as the game's variants have (acr-ref
+# DataLayers.cs, docs/ir-stages.md): copies of Hafren's forward gameplay layer asset below the stage's level, new instances
+# in its WorldDataLayers. stage-build puts that one's gameplay cell and its marshals' cells in the GameplayActors one (its
+# Drive: "full" or the variant's name); RallyProps is empty for now. Each row loads its own through new DT_DataLayers rows
+$layerDir = "/Game/$ContentRoot/Stages/$Id/$Id"
+$spec.OwnLayers = @()
+$spec.DataLayers = @()
+foreach ($row in $variants) {
+    $sfx = if ($row.Ir) { "_$($row.Ir)" } else { '' }
+    $spec.OwnLayers += [ordered]@{ Asset = "DL_${Id}${sfx}GameplayActors"; Drive = $(if ($row.Ir) { $row.Ir } else { 'full' }) }
+    $spec.OwnLayers += [ordered]@{ Asset = "DL_${Id}${sfx}RallyProps"; Cells = @() }
+    $spec.DataLayers += @(foreach ($kind in 'RallyProps', 'GameplayActors') {
+        [ordered]@{ Row = "${Id}${sfx}$kind"; Asset = "$layerDir/DL_${Id}${sfx}$kind.DL_${Id}${sfx}$kind" }
+    })
+    $row.DataLayers = @("${Id}${sfx}RallyProps", "${Id}${sfx}GameplayActors")   # the game's order: RallyProps, GameplayActors
+}
 # the menu's start location (fork extension, MenuInfo.cs): the IR's start_geo, at the timing start
 if ($irJson.coordinates.start_geo) {
     $spec.Variants[0].Start = [ordered]@{ Latitude = [double]$irJson.coordinates.start_geo.lat; Longitude = [double]$irJson.coordinates.start_geo.lon }
 }
-# the menu's difficulty (fork extension, MenuDifficulty.cs): the IR's estimate from its pacenotes; without one, Hafren's 7
-if ($irJson.difficulty -and $null -ne $irJson.difficulty.level) {
-    $level = [int]$irJson.difficulty.level
-    if ($level -lt 1 -or $level -gt 10) { throw "difficulty.level must be 1-10: $level" }
-    $spec.Variants[0].DifficultyLevel = $level
+foreach ($row in $spec.Variants) {
+    $d = $irOf[$(if ($row.Ir) { $row.Ir } else { '' })].difficulty   # each row's own (a variant's from its file)
+    # the menu's difficulty (fork extension, MenuDifficulty.cs): the IR's estimate from its pacenotes; without one, Hafren's 7
+    if ($d -and $null -ne $d.level) {
+        $level = [int]$d.level
+        if ($level -lt 1 -or $level -gt 10) { throw "difficulty.level must be 1-10: $level" }
+        $row.DifficultyLevel = $level
+    }
+    # the menu's road width (fork extension, MenuRoadWidth.cs): the IR's median width of the timed gates, to 0.1 m as the game
+    # shows it; without one, Hafren's 4.5
+    if ($d -and $null -ne $d.width_m) {
+        $width = [math]::Round([double]$d.width_m, 1)
+        if ($width -le 0 -or $width -gt 50) { throw "difficulty.width_m must be 0-50 m: $width" }
+        $row.RoadWidth = $width
+    }
 }
 if ($SkySection) { $spec.SkySection = $SkySection }
 elseif ($irJson.coordinates.start_geo) {

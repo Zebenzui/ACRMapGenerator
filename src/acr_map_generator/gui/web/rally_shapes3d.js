@@ -361,6 +361,16 @@ function plain(name, box) {
   if (name === "straw_bale") return p.wheel(0, y1 / 2, z0, z1, y1 / 2, 0xd4a94a, 20).wheel(0, y1 / 2, z0 - 0.01, z1 + 0.01, y1 * 0.36, 0xb98d35, 20).wheel(0, y1 / 2, z0 - 0.02, z1 + 0.02, y1 * 0.16, 0x9c7428, 16);
   if (name === "hay_bale_standing") return p.post(0, 0, 0, y1, x1, x1, 0x3d4043, 20).post(0, 0, y1, y1 + 0.01, x1 * 0.8, x1 * 0.8, 0x5c6165, 20);
   if (name === "straw_bale_standing") return p.post(0, 0, 0, y1, x1, x1, 0xd4a94a, 20).post(0, 0, y1, y1 + 0.01, x1 * 0.72, x1 * 0.72, 0xb98d35, 20).post(0, 0, y1 + 0.01, y1 + 0.02, x1 * 0.32, x1 * 0.32, 0x9c7428, 16);
+  if (name === "canopy_tent") {
+    // its legs at the corners, the valance round the top and the roof up to its peak (the game's 3 m tent, as big as
+    // its box: rally_objects.py TENT_SCALE)
+    const k = x1 / 1.6, e = x1 - 0.06 * k, low = 2.33 * k, eave = 2.6 * k;
+    for (const [x, z] of [[-e, -e], [e, -e], [e, e], [-e, e]]) p.post(x, z, 0, low, 0.045 * k, 0.045 * k, METAL, 6);
+    p.box(x0, x1, low, eave, z0, z0 + 0.02, WHITE).box(x0, x1, low, eave, z1 - 0.02, z1, WHITE).box(x0, x0 + 0.02, low, eave, z0, z1, WHITE).box(x1 - 0.02, x1, low, eave, z0, z1, WHITE);
+    const top = [0, y1, 0], c = [[x0, eave, z0], [x1, eave, z0], [x1, eave, z1], [x0, eave, z1]];
+    for (let k = 0; k < 4; k++) p.tri(c[k], c[(k + 1) % 4], top, k % 2 ? 0xe6e8ea : WHITE);
+    return p;
+  }
   if (name === "cone") return p.box(-0.17, 0.17, 0, 0.04, -0.17, 0.17, DARK).post(0, 0, 0.04, 0.3, 0.12, 0.085, PAINT.orange).post(0, 0, 0.3, 0.46, 0.085, 0.06, WHITE).post(0, 0, 0.46, y1, 0.06, 0.02, PAINT.orange);
   if (name === "corner_cut") return p.box(-0.14, 0.14, 0, 0.5, -0.14, 0.14, RED).box(-0.11, 0.11, 0.5, 0.51, -0.11, 0.11, METAL).post(0, 0, 0.5, y1, 0.03, 0.03, RED, 6).post(0, 0, y1 - 0.2, y1 - 0.12, 0.032, 0.032, WHITE, 6);
   if (name === "stake") return p.box(x0 * 0.7, x1 * 0.7, y0 - 0.2, y1, z0 * 0.7, z1 * 0.7, WOOD);
@@ -413,6 +423,21 @@ const TAPE_REPEAT = 0.4; // m, rally_objects.py
 async function tape(node) {
   const color = { rally_tape_red: 0xc4161c, rally_tape_green: 0x2c6e2c }[node.material?.name];
   if (color !== undefined) return [{ geometry: node.geometry, material: lit({ color }) }];
+  const map = await picture(svg(64, 16, '<path d="M0 0h64v16H0z" fill="#e8e8e4"/><path d="M0 16L12 0H44L32 16z" fill="#c4161c"/>'));
+  return [{ geometry: along(node, TAPE_REPEAT), material: lit({ map }) }];
+}
+
+// --- the safety netting: the Stage IR's own band, 0.8 m high, orange cords in a diamond mesh (0.5 m a repeat) ---
+const NET_REPEAT = 0.5; // m, rally_objects.py
+async function net(node) {
+  // the cords white on black: what is seen of it (alphaMap), all of it orange
+  const cords = Array.from({ length: 5 }, (_, i) => `M${i * 16 - 32} 64l32-64M${i * 16} 64l-32-64`).join("");
+  const alphaMap = await picture(svg(40, 64, `<path d="M0 0h40v64H0z"/><path d="${cords}" stroke="#fff" stroke-width="3.2" fill="none"/><path d="M0 1.5h40M0 62.5h40" stroke="#fff" stroke-width="3"/>`));
+  return [{ geometry: along(node, NET_REPEAT), material: Object.assign(lit({ color: 0xe85c10 }), { alphaMap, alphaTest: 0.3 }) }];
+}
+
+// a band's geometry with its picture along it, `repeat` m a time
+function along(node, repeat) {
   // how far along each corner is: its quads (start, end, end lower, start lower) one after the other, each twice
   const p = node.geometry.getAttribute("position"),
     uv = new Float32Array(p.count * 2);
@@ -422,12 +447,11 @@ async function tape(node) {
     const a = far.get(key(i)) ?? 0;
     const b = a + Math.hypot(p.getX(i + 1) - p.getX(i), p.getY(i + 1) - p.getY(i), p.getZ(i + 1) - p.getZ(i));
     if (!far.has(key(i + 1))) far.set(key(i + 1), b);
-    uv.set([a, 1, b, 1, b, 0, a, 0].map((v, k) => (k % 2 ? v : v / TAPE_REPEAT)), i * 2);
+    uv.set([a, 1, b, 1, b, 0, a, 0].map((v, k) => (k % 2 ? v : v / repeat)), i * 2);
   }
   const geometry = node.geometry.clone();
   geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-  const map = await picture(svg(64, 16, '<path d="M0 0h64v16H0z" fill="#e8e8e4"/><path d="M0 16L12 0H44L32 16z" fill="#c4161c"/>'));
-  return [{ geometry, material: lit({ map }) }];
+  return geometry;
 }
 
 const solid = (p) => ({ geometry: p.geometry(), material: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) });
@@ -436,6 +460,7 @@ const faced = async (geometry, art) => ({ geometry, material: lit({ map: await p
 // it (its box says the size); null: no shape of its own
 export async function rallyShape(name, node) {
   if (/^tape_\d+$/.test(name)) return tape(node);
+  if (/^net_\d+$/.test(name)) return net(node);
   node.geometry.computeBoundingBox();
   const { min, max } = node.geometry.boundingBox;
   const box = [min.x, max.x, min.y, max.y, min.z, max.z];

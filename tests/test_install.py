@@ -546,12 +546,43 @@ def test_cancel_stops_the_running_step(tmp_path):
 def test_the_mappings_are_read_on_any_game_build_then_checked(builder, monkeypatch):
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
     monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0.100")
+    monkeypatch.setattr(install.needs, "requirements", lambda: [])  # acr-mappings is there
     job = install.fix_job("mappings", log=lambda line: None)
     assert [name for _, name, _ in job.plan] == ["check tool", "mappings", "validate"]
     tool, dump, validate = (command for _, _, command in job.plan)
     assert dump[1] == "dump" and "--allow-build-mismatch" in dump and "--force" in dump
     assert validate[1] == "validate"
     assert Path(validate[validate.index("--tool") + 1]).parent == Path(tool[tool.index("-o") + 1])
+
+
+@pytest.mark.parametrize(
+    ("fix", "missing"), [("mappings", "mappings_tool"), ("extract", "usmap"), ("extract", "retoc")]
+)
+def test_a_fix_waits_for_the_rows_it_needs_first(builder, monkeypatch, fix, missing):
+    """Extract before the mappings stopped in acr-ref on C:\\Dumper-7\\... (#484): the job is refused, naming the row,
+    and the row says what it waits for, for the page to grey its button."""
+    reqs = [
+        {"key": k, "ok": k != missing, "title": k.upper(), "detail": f"{k} detail"}
+        for k in ("pwsh", "dotnet", "retoc", "mappings_tool", "usmap")
+    ]
+    monkeypatch.setattr(install.needs, "requirements", lambda: reqs)
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0.100")
+    assert install.needs.blocked(reqs, fix)["key"] == missing
+    with pytest.raises(RuntimeError, match=f"{missing.upper()} is needed first: {missing} detail"):
+        install.fix_job(fix, log=lambda line: None)
+    for r in reqs:
+        r["ok"] = True
+    assert install.needs.blocked(reqs, fix) is None
+
+
+def test_the_rows_with_a_fix_name_what_they_wait_for(builder, monkeypatch):
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: None)
+    reqs = {r["key"]: r for r in install.requirements()}
+    assert reqs["usmap"]["after"] == ["dotnet", "mappings_tool"]
+    assert "usmap" in reqs["legacy"]["after"]
+    assert all(r.get("after") is None for r in reqs.values() if not r.get("fix"))
 
 
 def test_the_mappings_need_the_dotnet_sdk(builder, monkeypatch):
@@ -711,6 +742,19 @@ def test_a_start_narrower_than_the_rule_is_marked(builder, width, narrow):
     assert ("start_narrow_m" in row) is narrow
     if narrow:
         assert row["start_narrow_m"] == width
+
+
+def test_a_variants_narrow_start_is_marked_with_its_name(builder):
+    ir = builder / "ir" / "perafort_ss1"
+    (ir / "variants" / "short").mkdir(parents=True)
+    start = {"validation": {"start_line": {"grade": 0.01, "width_m": 5.1}}}
+    variants = [{"name": "short", "label": "Short", "file": "variants/short/stage.json"}]
+    (ir / "stage.json").write_text(json.dumps({"name": "SS1", **start, "variants": variants}), encoding="utf-8")
+    narrow = {"validation": {"start_line": {"grade": 0.01, "width_m": 3.9}}}
+    (ir / "variants" / "short" / "stage.json").write_text(json.dumps(narrow), encoding="utf-8")
+    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]
+    assert row["start_narrow_m"] == 3.9
+    assert row["start_narrow_of"] == "Short"
 
 
 def _ir_of(folder: Path, surface: str, segments: list[tuple[str, float]]) -> Path:

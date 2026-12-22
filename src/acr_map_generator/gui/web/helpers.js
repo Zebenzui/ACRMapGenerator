@@ -84,6 +84,34 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 const km = (v) => `${v.toFixed(2)} km`;
+// text to the clipboard; the old way when the page may not use the clipboard API
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const a = el("textarea", { value: text });
+    document.body.append(a);
+    a.select();
+    document.execCommand("copy");
+    a.remove();
+  }
+}
+// a stage's credits as plain text for a video's description (#438), to the clipboard; the status bar says so
+async function copyVideoCredits(stageId, stage) {
+  const r = await api("video_credits", stageId);
+  if (!r || r.error) return alert((r && r.error) || "no credits");
+  await copyText(r.text);
+  setStatus(t("credits.copied", { stage }));
+}
+// its button: 📋, its tooltip says where to paste it
+function videoCreditsButton(stageId, stage) {
+  const b = el("button", { textContent: t("credits.copy"), title: t("credits.copy.title") });
+  b.onclick = (e) => {
+    e.stopPropagation();
+    copyVideoCredits(stageId, stage);
+  };
+  return b;
+}
 // Markdown as the release notes write it, built as nodes (never as HTML): headings, "- " lists, paragraphs, and
 // **bold**, `code` and [links](https://...) inside them; a link opens in the system browser
 function markdownNodes(text) {
@@ -241,6 +269,26 @@ function cumulativeKm(coords) {
   const out = [0];
   for (let i = 1; i < coords.length; i++) out.push(out[i - 1] + map.distance(ll(coords[i - 1]), ll(coords[i])) / 1000);
   return out;
+}
+// the same of a line kept as it is (a change replaces it): worked out once
+const kmOfLine = new WeakMap();
+function kmAlong(line) {
+  if (!kmOfLine.has(line)) kmOfLine.set(line, cumulativeKm(line));
+  return kmOfLine.get(line);
+}
+// [lon, lat] at k km along such a line
+function pointAtKm(line, k) {
+  const cum = kmAlong(line);
+  if (k <= 0) return line[0];
+  const i = cum.findIndex((c, n) => n && c >= k);
+  if (i < 0) return line[line.length - 1];
+  const t = (k - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+  return [line[i - 1][0] + t * (line[i][0] - line[i - 1][0]), line[i - 1][1] + t * (line[i][1] - line[i - 1][1])];
+}
+// the line from a to b km along it, as the map takes it
+function lineBetween(line, a, b) {
+  const cum = kmAlong(line);
+  return [pointAtKm(line, a), ...line.filter((_, i) => cum[i] > a && cum[i] < b), pointAtKm(line, b)].map(ll);
 }
 function roadAt(runs, k) {
   const r = runs.find((x) => k >= x.from_km && k <= x.to_km);

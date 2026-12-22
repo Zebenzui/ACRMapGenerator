@@ -85,5 +85,17 @@
   "update.thisOne": "This one is v{{current}}.",
   "update.whatsNew": "What is new:",
   "update.whatsNewSince_one": "What is new in the release since:",
-  "update.whatsNewSince_other": "What is new in the {{count}} releases since:"
+  "update.whatsNewSince_other": "What is new in the {{count}} releases since:",
+  "credits.copy": "📋 Copy credits",
+  "credits.copy.title": "Copy the stage's credits as plain text for a video's, a stream's or pictures' description: the tool, the open data and hashtags. Credit them there when you show the stage",
+  "credits.copied": "Credits of {{stage}} copied: paste them in the description",
+  "welcome.install": "Thanks for installing",
+  "welcome.credits": "Credit the stage when you publish or show it",
+  "welcome.credits.where": "Put the tool and the open data's sources in a video's, a stream's or pictures' description.",
+  "welcome.credits.why": "The map data's licences and this app's terms of use require it.",
+  "welcome.credits.copy": "[📋 Copy credits] in Build or Install copies the text to paste.",
+  "welcome.support": "ACRMG is free and open source",
+  "welcome.support.work": "It is the work of its developer's time, passion and effort.",
+  "welcome.support.ask": "If it has helped you, please consider supporting it.",
+  "welcome.closeIn": "Close · {{count}}"
 }

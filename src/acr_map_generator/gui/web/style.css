@@ -55,6 +55,8 @@ button {
 }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button:disabled { opacity: .5; cursor: default; }
+/* a marker let go over one: a disabled button swallows the mouse's release, and the drag would go on */
+.leaflet-dragging button:disabled { pointer-events: none; }
 select { font: inherit; padding: 2px 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
 .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
@@ -70,6 +72,20 @@ aside { overflow-x: hidden; }
   box-shadow: 0 0 0 1px rgba(127, 127, 127, .6); }
 #errors div { color: var(--error); margin: 6px 0; }
 #warnings li { color: var(--warn); display: block; }
+/* Route's variants, under the stage chosen in the tree: a row each, the one on the map with what can be done to it */
+.tree ul.variants { display: block; margin-left: 25px; padding-left: 5px; border-left: 1px solid var(--line); }
+.variants .heads { width: 14px; flex: none; text-align: center; color: var(--muted); }
+.variants .on { background: var(--sel); border-radius: 5px; }
+.variants .on .node:hover { background: none; }
+.variants .on .name, .variants .on .heads { font-weight: 600; }
+.variants .name { flex: 1; min-width: 0; }
+.variants input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; }
+.variants .todo, .variants .error, .variants .muted { padding: 0 6px 6px 24px; }
+.variants .todo { display: flex; flex-wrap: wrap; gap: 5px; padding-left: 4px; padding-right: 0; }
+.variants .todo.add { padding: 4px; }
+.variants .todo button { padding: 2px 6px; font-size: 12px; }
+.variants .muted { font-size: 12px; }
+.variants .error { color: var(--error); }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 #written { margin-top: 6px; word-break: break-all; }
 #map-wrap { flex: 1; position: relative; min-width: 0; }
@@ -230,6 +246,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tool-card .p { fill: #2b2b2b; opacity: .75; } .tool-card .pl { font: 6px system-ui, sans-serif; fill: #2b2b2b; }
 .tool-card .n { fill: none; stroke: #24432f; stroke-width: .6; } .tool-card .fp { fill: #24432f; } .tool-card .wood { fill: #7a5a3c; }
 .tool-card .bar { fill: none; stroke: #6b7076; stroke-width: 1; } .tool-card .bw { fill: none; stroke: #5f6368; stroke-width: .7; }
+.tool-card .sn { fill: none; stroke: #e85c10; stroke-width: .6; } .tool-card .sn-edge { fill: none; stroke: #e85c10; stroke-width: 1.2; }
 .tool-card .sea { fill: #2d6fa3; } .tool-card .rock { fill: #8a8178; } .tool-card .b { fill: #9b948c; stroke: #5d5750; }
 #terrain-list-box summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
 .leaflet-container.measuring, .leaflet-container.measuring .leaflet-interactive { cursor: crosshair; }
@@ -343,6 +360,28 @@ body.resizing-log { cursor: row-resize; user-select: none; }
 #about-dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; background: var(--panel); color: var(--text);
   width: min(560px, 90vw); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
 #about-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+/* the welcome card (welcome.js): once after the app is installed or updated */
+#welcome-dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--panel); color: var(--text);
+  width: min(580px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,.4); word-break: keep-all; }
+#welcome-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+#welcome-dialog:focus { outline: none; }
+.wc-head { display: flex; align-items: center; gap: 14px; padding: 20px 22px 14px; }
+.wc-head img { width: 56px; height: 56px; border-radius: 12px; flex: none; }
+.wc-head h2 { margin: 0 0 2px; font-size: 18px; }
+.wc-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.wc-tile { display: flex; gap: 12px; margin: 0 22px 10px; padding: 12px 14px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 13px; line-height: 1.45; }
+.wc-tile.support { background: color-mix(in srgb, #e25b6a 9%, transparent); }
+.wc-tile .ic { font-size: 20px; line-height: 1; }
+.wc-tile.support .ic { color: #e25b6a; }
+.wc-tile b { display: block; margin-bottom: 2px; font-size: 13.5px; }
+.wc-tile .muted { color: var(--muted); }
+.wc-links { display: flex; gap: 8px; margin-top: 8px; }
+.wc-links button { font-size: 12px; padding: 3px 10px; }
+.wc-foot { display: flex; justify-content: flex-end; padding: 6px 22px 18px; }
+.wc-close { position: relative; overflow: hidden; min-width: 96px; }
+.wc-close .fill { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: rgba(255,255,255,.75); }
+.wc-close:not(:disabled) .fill { display: none; }
 #update-dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; background: var(--panel); color: var(--text);
   width: min(680px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
 #update-dialog::backdrop { background: rgba(0, 0, 0, .55); }
@@ -442,6 +481,10 @@ body.step-install #step-pane { padding: 16px 20px; }
 .inst-ok { color: #2e9d47; }
 .inst-old { color: var(--warn); }
 .inst-location { margin: 8px 0 6px; font-size: 14px; }
+/* after an install, for a few seconds (install.js CREDITS_NOTE_S): crediting the stage where it is shown */
+.inst-credits-note { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 13px; transition: opacity .4s; }
+.inst-credits-note.fading { opacity: 0; }
 .inst-location .inst-posts { margin-left: 16px; font-size: 13px; }
 .inst-table select { font: inherit; font-size: 12px; padding: 1px 4px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
 .inst-spec { margin-top: 10px; border: 1px solid var(--line); border-radius: 4px; }

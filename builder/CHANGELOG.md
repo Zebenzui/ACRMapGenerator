@@ -9,11 +9,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build
+  copy Hafren's forward gameplay `DataLayerAsset` below the level under each name, add a `DataLayerInstanceWithAsset`
+  for it to `WorldDataLayers` after Hafren's four, and move the listed cells to it; spec `DataLayers` [{`Row`, `Asset`}]
+  makes the registry add those `DT_DataLayers` rows (a copy of a vanilla row with the path changed), and a variant's
+  `DataLayers` lists them. `gen-ir-spec.ps1` gives every IR stage two (`DL_<Id>GameplayActors` with the forward
+  gameplay cell, `DL_<Id>RallyProps`), and each variant a pair of its own (see the variants entry).
+  `verify` checks the rows, that the assets are only in the stage's container, and each variant's list; `dt-selftest`
+  covers `DT_DataLayers`; `install-ir-stages.ps1` stacks on other mods' `DT_DataLayers`. Checked in game: a stage with
+  six instances loads, times and records a finish.
+- Tapes (fork extension, `GameMeshInstances.Tape.cs`): `acr_tape`'s `class` may be
+  `/Game/Data/Environments/Common/BC_LargeTapeActor`, the game's safety netting (`AcrMgSafetyNet_<n>`): written as the
+  barbed wire, with its `InitialParticlesPositions` too (three rows of 11 points, 40 cm apart), as the game's stages
+  have them. `stage-check` reads them back as the other tapes.
 - Menu (fork extension, `MenuDifficulty.cs`): an IR stage's own difficulty. `gen-ir-spec.ps1` passes the Stage IR's
   `difficulty.level` (1-10) as the variant's `DifficultyLevel`, instead of Hafren South's 7; a new location's
   `DifficultyLevelData` is the mean of its stages' rounded half up, in its Easy / Medium / Hard band, instead of the
   surface template's. Round-trip self-checks against the templates' own values; `verify` checks the levels, the
   location's value and band, and the bands against the game's `DT_TracksDifficultiesRanges`.
+- Menu (fork extension, `MenuRoadWidth.cs`): an IR stage's own road width. `gen-ir-spec.ps1` passes the Stage IR's
+  `difficulty.width_m` (the median width of the timed gates, to 0.1 m) as the variant's `RoadWidth`, written to
+  `AverageRoadWidness` (the stage selection's "Road Width") instead of Hafren South's 4.5. A round-trip self-check
+  against the template's own value; `verify` checks it.
 
 ### Changed
 
@@ -76,6 +93,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `stage-check` reads both back (the tapes' class and length, the props' mass); `stage-selftest --barbed-cell <Munster
   cell>` writes the game's barbed wire again and expects its bytes (`GameMeshInstances.Tape.cs`,
   `GameMeshInstances.KnockOver.cs`) (#441).
+- IR stages (fork extension): a stage's variants (the Stage IR's `variants`: shorter, the other direction), beside the full
+  stage in one level and under one track (`docs/ir-stages.md`, Variants). Each has two data layers of its own, as the full
+  stage has (spec `OwnLayers` with its `Drive`, `DataLayers`, its row's `DataLayers`), and its gameplay cell in one of Hafren's
+  cells: the four not spatially loaded, then cells taken off Hafren's grid. stage-build's report has each one's cell and layer
+  (`variant_layout`). `gen-ir-spec.ps1` gives each row the difficulty and road width of its own file; a new location's
+  difficulty counts each stage once (its first row).
+  With `-Marshals`, each drive has its own at its start and finish, in one of Hafren's cells (not the marshals' own host cells) loaded by that drive's
+  layer alone, wherever on the stage it is (`Marshals.BuildDrives`, `Variants.Unspatial`); stage-build and `-Verify` check it. With `-ReplayCameras`, each has its
+  own along its road, and each row its own start location. With `--keep-pacenotes 1` (by hand), the full stage keeps
+  Hafren's table and each variant gets a copy of it under its own name; `stage-check` expects that.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
@@ -89,6 +116,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A variant's `DataLayers` in the spec is written in the game's layout (a set of `DT_DataLayers` refs and an empty
+  `RaceEventTypes` map, checked first on the template's own value); it was an array, a guess no spec used.
+- Registry (fork extension): a new location's `Discipline` is Rally whatever it is cloned from. A Snow location, cloned
+  from Livigno (the game's one circuit), was listed as a circuit. `verify` checks it (ACRMG #419).
 - Menu (fork extension): a stage of one surface kind kept the clone template's Gravel in each sector's `SurfaceType`, so a
   Tarmac or Snow stage's sectors showed gravel in the menu. Every stage with a `Location.Surface` (IR stages, and DR2 France,
   Germany, Spain and Sweden) gets its kind now (`MenuSurfaces.cs`), checked first by a round trip of the game's own sector
@@ -108,6 +139,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `replay/cameras.json` has them (docs/stage-ir.md), or without that file one about every 150 m, placed as the game's own are, by the
   ground alone. They follow the car and zoom with it. `stage-selftest` and `stage-check` cover it; one from the file can
   stand up to 60 m from the road's edge (set by hand in the app).
+- IR stages (fork extension): stage-build's check of the native ground's box UVs no longer fails over a sliver of ground far from the
+  stage's origin, where the rounding of its corners alone (1/32 cm at 3.5 km) is more than the check allows. Such
+  triangles are counted in its line.
 - IR stages (fork extension): a tree whose branches reach over the road was drawn as a bare orange post, its trunk's
   collider (#327). It is now drawn as the tree it is; its trunk still has to stand beside the road. Counted in the
   report's `trees_game_mesh_over_road`.

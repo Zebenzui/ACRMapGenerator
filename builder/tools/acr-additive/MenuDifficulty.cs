@@ -106,8 +106,7 @@ internal static class MenuDifficulty
         }
         foreach (var g in newLocations)
         {
-            var levels = all.Where(s => s.Location.Row == g.Key).SelectMany(s => s.Variants)
-                .Where(v => v.DifficultyLevel is { } d && Valid(d)).Select(v => v.DifficultyLevel!.Value).ToList();
+            var levels = StageLevels(all, g.Key);
             if (levels.Count == 0) continue;   // none of its stages has one: the template's
             int value = LocationLevel(levels);
             locs[g.Key].Set(lIdx, Data(locs, value, Band(value)));
@@ -115,8 +114,15 @@ internal static class MenuDifficulty
         }
     }
 
+    /// A location's stages' levels, one per stage: its first row with one (the full stage; its variants' rows are not
+    /// counted, so a stage with many variants weighs as much as one without).
+    static List<int> StageLevels(IEnumerable<StageSpec> specs, string location) =>
+        [.. specs.Where(s => s.Location.Row == location)
+            .Select(s => s.Variants.Select(v => v.DifficultyLevel).FirstOrDefault(d => d is { } x && Valid(x)))
+            .OfType<int>()];
+
     /// verify: a variant with a DifficultyLevel has it, or the template's when the registry left it (said on the line);
-    /// a new location has the mean of its variants' levels in its band, or its template's.
+    /// a new location has the mean of its stages' levels in its band, or its template's.
     public static void Check(StageSpec s, Dictionary<string, string> variants, Dictionary<string, string> vanVariants, Action<bool, string> C)
     {
         foreach (var v in s.Variants.Where(v => v.DifficultyLevel is not null))
@@ -134,8 +140,7 @@ internal static class MenuDifficulty
         foreach (var (row, min, max) in Bands)
             C(ranges.TryGetValue(row, out var r) && (int?)JObject.Parse(r)["Min"] == min && (int?)JObject.Parse(r)["Max"] == max,
               $"  difficulty band {row}: {min}-{max} as the game's DT_TracksDifficultiesRanges");
-        var levels = specs.Where(s => s.Location.Row == l.Row).SelectMany(s => s.Variants)
-            .Where(v => v.DifficultyLevel is { } d && Valid(d)).Select(v => v.DifficultyLevel!.Value).ToList();
+        var levels = StageLevels(specs, l.Row);
         var d = loc["DifficultyLevelData"];
         int? value = (int?)d?["Value"];
         var range = (string?)d?["Range"]?["Row"];

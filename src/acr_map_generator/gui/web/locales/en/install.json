@@ -48,6 +48,7 @@
   "install.fix.mappings.title": "acr-mappings dump: starts the game, reads its types and closes it, then checks them (a few minutes)",
   "install.fix.extract": "Extract",
   "install.fix.extract.title": "mods/stage/build.ps1 -ExtractOnly: the host level and texture templates from the game's files",
+  "install.fix.after": "First: {{what}} (above)",
   "install.lost.button": "Take out of the game",
   "install.lost.button.title": "Take {{ids}} out of the game (the other stages stay; the game must be closed)",
   "install.lost.confirm": "Take {{ids}} out of the game? The other stages stay installed.",
@@ -128,6 +129,7 @@
   "install.failed.kept": "The game still has the one installed before.",
   "install.failed.notIn": "Nothing of it went into the game.",
   "install.narrow": "The road at the start is {{width}} m wide: under 4.5 m the game may not start the stage. Widen it in Route (W) or move the start, then Update.",
+  "install.narrow.variant": "The road at the start of {{variant}} is {{width}} m wide: under 4.5 m the game may not start it. Widen the road there in Route (W) or move that variant's start, then Update.",
   "install.narrow.confirm": "The road at the start is narrower than 4.5 m:\n{{lines}}\n\nThe game may not start these stages. Install anyway?",
   "install.on.heading": "Stages installed under their old names",
   "install.on.what_one": "{{count}} stage is in the game under its old name: {{stages}}.",
@@ -138,5 +140,6 @@
   "install.on.failed": "Not taken out: {{error}}",
   "install.on.done": "The old stages are out of the game: install each project's stages again (8 · Install).",
   "install.on.later": "Later",
-  "install.on.go": "Take them out"
+  "install.on.go": "Take them out",
+  "install.creditsNote": "Installed. Showing it in a video, a stream or pictures? Put its credits in the description: 📋 Copy credits in the stage's row."
 }

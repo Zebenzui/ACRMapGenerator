@@ -90,7 +90,7 @@ def test_every_kind_has_a_group_and_a_piece():
 
 def test_start_finish_and_stop_with_their_warnings():
     t, objs, notes = rules(max_spectators=0)
-    at = {k: t.locate([o["xy"] for o in of(objs, k)])[0] for g in ("signs",) for k in GROUPS[g]}
+    at = {k: t.locate([o["xy"] for o in of(objs, k)])[0] for k in GROUPS["signs"] if k != "canopy_tent"}
     assert all(len(v) == 2 for v in at.values())  # one on each side
     for kind, m in {
         "time_control": 75, "start": 100, "zone_end": 125, "finish_warning": 4600, "finish": 4700,
@@ -521,7 +521,7 @@ def test_an_ambulance_has_the_countrys_livery_or_the_one_chosen():
 def test_the_car_knocks_over_what_the_game_has_loose():
     loose = {k for k, p in ro.PIECES.items() if p.loose}
     assert loose == {
-        *GROUPS["signs"],
+        *(k for k in GROUPS["signs"] if k != "canopy_tent"),
         *GROUPS["points"],
         "no_public",
         "chevron_left",
@@ -596,6 +596,14 @@ def test_placing_some_kinds_again_keeps_the_others(monkeypatch):
     mine = {"kind": "corner_cut", "at": [1.7, 41.0], "heading": 0.0}  # no rule: the group placed again keeps it
     stage.config.rally = RallyConfig(objects=[mine])
     assert [x["kind"] for x in rally_view.replaced(stage, GROUPS["course"])[0]] == ["corner_cut", "distance_sign"]
+    # the canopy tents come with the start and STOP signs: placed again by rules, the old ones (by hand too) go
+    old = {"kind": "canopy_tent", "at": [1.9, 41.0], "heading": 0.0}
+    tent = {"kind": "canopy_tent", "at": [1.95, 41.0], "heading": 0.0}
+    monkeypatch.setattr(
+        rally_view, "generate", lambda stage, course=False: (new + [o("distance_sign", 1.8)] * course + [tent], [])
+    )
+    stage.config.rally = RallyConfig(objects=[old])
+    assert [x["at"][0] for x in rally_view.replaced(stage, GROUPS["signs"])[0] if x["kind"] == "canopy_tent"] == [1.95]
     stage.config.rally = RallyConfig()
     assert rally_view.replaced(stage, ["start"])[0] == new[:1]  # nothing placed yet: what was asked for only
     assert [x["kind"] for x in rally_view.replaced(stage, GROUPS["course"])[0]] == ["distance_sign"]
@@ -681,6 +689,40 @@ def test_the_marshals_are_the_installs_not_the_builds(example_location):
     assert stage_spec.marshals("x_t")
     assert "-Marshals" in stage_spec.spec_args(Path("ir"), "X", {}, out_dir=Path("o"), marshals=True)
     assert "-Marshals" not in stage_spec.spec_args(Path("ir"), "X", {}, out_dir=Path("o"))
+
+
+def test_the_canopy_tent_stops_the_car_at_its_legs_only():
+    """#448: the game's canopy tent (BC_CanopyTent) is fixed, its legs metal poles: a thin cylinder at each corner, 2.33 m
+    high in the game's 3 m tent, drawn 1.3 times as big; nothing under its roof."""
+    assert "canopy_tent" in GROUPS["signs"]  # it comes with the start and the STOP
+    tpl = ro.templates({"canopy_tent"}, ())["acrmg_rally_canopy_tent"]
+    legs = tpl["bodies"][0]["shapes"]
+    assert len(legs) == 4 and len({c["id"] for c in legs}) == 4
+    assert all(
+        c["kind"] == "cylinder" and c["dimensions"]["height"] == pytest.approx(2.33 * 1.3, abs=0.01) for c in legs
+    )
+    assert tpl["acr_render"]["transform"]["scale"] == [1.3, 1.3, 1.3]
+    assert all(c["acr_wall"] == "PM_WallMetalPole" for c in legs) and "knock_over" not in tpl
+    corners = sorted((c["transform"]["position"][0], c["transform"]["position"][2]) for c in legs)
+    assert corners == [(-1.996, -1.996), (-1.996, 1.996), (1.996, -1.996), (1.996, 1.996)]
+
+
+def test_a_canopy_tent_stands_over_the_stop_desk_and_none_at_the_start():
+    """The builder stands the game's desk on the right edge just after the STOP: the tent over it, its legs on the
+    road's side at the edge, square with the road; spectators keep out of it."""
+    t, objs, notes = rules(max_spectators=0)
+    tents = of(objs, "canopy_tent")
+    m, lat, off = t.locate([o["xy"] for o in tents])
+    assert len(tents) == 1 and not notes
+    assert m[0] == pytest.approx(4901.6, abs=0.5)  # the STOP at 4900; the game has its own start
+    assert lat[0] < 0 and off[0] == pytest.approx(2.0, abs=0.1)  # right of the way of travel, its legs at the edge
+    assert tents[0]["heading"] == pytest.approx(float(t.heading(m[0])), abs=1.0)
+    _, crowd, _ = rules(max_spectators=400)
+    people = np.array([o["xy"] for o in of(crowd, "spectator")])
+    assert np.hypot(*(people - of(crowd, "canopy_tent")[0]["xy"]).T).min() > 3.0
+    # clear of the vehicles placed after them
+    cars = [o["xy"] for o in of(objs, "ambulance", "intervention_car")]
+    assert all(np.hypot(*(np.subtract(c, o["xy"]))) > 5 for c in cars for o in tents)
 
 
 def test_the_bales_lie_or_stand_wrapped_or_of_straw():

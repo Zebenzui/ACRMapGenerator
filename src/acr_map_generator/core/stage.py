@@ -202,6 +202,12 @@ class RouteConfig(_Strict):
         return self
 
 
+def _two_splits(v: list) -> list:
+    if len(v) == 1:
+        raise ValueError("give no splits, or two or more, not one (the build cannot make a stage of two sectors yet)")
+    return v
+
+
 class Timing(_Strict):
     """Timing points (ACR RaceSector0..N and the stop zone). Missing ones default as in docs/stage-format.md."""
 
@@ -210,14 +216,7 @@ class Timing(_Strict):
     finish: Point | None = None  # flying finish
     stop: Point | None = None  # stop control: the stop zone
 
-    @field_validator("splits")
-    @classmethod
-    def _two_splits(cls, v):
-        if len(v) == 1:
-            raise ValueError(
-                "give no splits, or two or more, not one (the build cannot make a stage of two sectors yet)"
-            )
-        return v
+    _two_splits = field_validator("splits")(_two_splits)
 
 
 class PacenoteEdit(_Strict):
@@ -411,6 +410,7 @@ ROADSIDE_KINDS = (
     "crowd_barrier_line",
     "tape_line",
     "barbed_wire",
+    "safety_net",
 )
 
 
@@ -423,10 +423,10 @@ class RoadsideRun(_Strict):
 
     # wire_fence, wooden_fence, barbed_net, crowd_barrier_line: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
     # tape_line: the rally day's tape on its poles along the road, by hand only too; barbed_wire: the game's barbed wire
-    # on branches or wooden posts, as the tape
+    # on branches or wooden posts, as the tape; safety_net: the game's orange safety netting on wooden stakes, as the tape
     kind: Literal[
         "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "barbed_net",
-        "crowd_barrier_line", "tape_line", "barbed_wire",
+        "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net",
     ]  # fmt: skip
     side: Literal["left", "right"]
     start: tuple[float, float]
@@ -436,8 +436,8 @@ class RoadsideRun(_Strict):
     depth_m: float | None = Field(default=None, ge=0.05, le=1.0)
     finish: Literal["concrete", "gravel", "earth"] | None = None
 
-    # the lines of the game's pieces only: m beyond the road's edge it stands (None: 1.8 m a fence, the tape or the barbed
-    # wire, 1.5 m the crowd barrier); the tape 0 to TAPE_MOST, the others from 0.5
+    # the lines of the game's pieces only: m beyond the road's edge it stands (None: 1.8 m a fence, the tape, the barbed
+    # wire or the safety netting, 1.5 m the crowd barrier); the tape 0 to TAPE_MOST, the others from 0.5
     offset_m: float | None = Field(default=None, ge=0.0, le=10.0)
     color: Literal["red", "green"] | None = None  # the tape only: all of it this (None: red and white)
     poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
@@ -623,6 +623,46 @@ class InstallConfig(_Strict):
         return road_looks_of(v)
 
 
+MAX_VARIANTS = (
+    10  # besides the full stage: each has data layers of its own (builder Variants.cs), listed under one track
+)
+
+
+class StageVariant(_Strict):
+    """Another way to drive the same stage, listed beside it in the game's menu (docs/stage-format.md `[[variants]]`): a
+    part of it, the other direction, or both. It shares the stage's ground, road and scenery; its timing points, calls and
+    menu images are its own. A point left out is the full stage's (in reverse: its finish is the start, its start the
+    finish)."""
+
+    name: str = Field(pattern=r"^[a-z0-9_]+$")  # its folder in the Stage IR
+    label: str = ""  # its name in the menu; none: the stage's with `name`, e.g. "Maurines (Reverse)"
+    reverse: bool = False  # driven from the route's end to its beginning
+    start: Point | None = None
+    splits: list[Point] = []  # in the order they are driven; none (1/3 and 2/3), or two or more
+    finish: Point | None = None
+    stop: Point | None = None
+    pacenotes: list[PacenoteEdit] = []  # its calls changed by hand (a forward one has the full stage's too)
+
+    _two_splits = field_validator("splits")(_two_splits)
+
+    @field_validator("name")
+    @classmethod
+    def _not_full(cls, v: str) -> str:
+        if v == "full":
+            raise ValueError("'full' is the stage itself: give the variant another name")
+        return v
+
+    @model_validator(mode="after")
+    def _another_stage(self) -> StageVariant:
+        if not self.reverse and self.start is None and self.finish is None:
+            raise ValueError(f"variant {self.name!r} is the full stage: give it a start, a finish or reverse = true")
+        return self
+
+    @property
+    def title(self) -> str:
+        return self.label.strip() or self.name.replace("_", " ").capitalize()
+
+
 class StageConfig(_Strict):
     schema_: Literal["acrmg/stage"] = Field(alias="schema")
     version: Literal[1]
@@ -632,6 +672,7 @@ class StageConfig(_Strict):
     source: Source = Source()
     route: RouteConfig
     timing: Timing = Timing()
+    variants: list[StageVariant] = []  # other ways to drive it: shorter, the other direction (the game's own variants)
     terrain: TerrainConfig = TerrainConfig()
     junctions: JunctionsConfig = JunctionsConfig()  # side roads at the junctions (route file's sideRoads folder)
     pacenotes: PacenotesConfig = PacenotesConfig()  # the co-driver's calls changed by hand (the app's Pacenotes step)
@@ -669,6 +710,11 @@ class StageConfig(_Strict):
             ids = [ir.variant_id(v) for v in ir.variants]
             if len(set(ids)) != len(ids):
                 raise ValueError(f"duplicate stage_ir variant ids: {ids}")
+        names = [v.name for v in self.variants]
+        if len(set(names)) != len(names):
+            raise ValueError(f"duplicate variant names: {names}")
+        if len(names) > MAX_VARIANTS:
+            raise ValueError(f"{len(names)} variants: at most {MAX_VARIANTS} besides the full stage")
         return self
 
     @field_validator("schema_", mode="before")
@@ -1697,6 +1743,7 @@ TERRAIN_TABLES = (
     "native_ground",
     "planting",
     "rally",
+    "variants",  # 1 · Route's: kept with them until Save
     "replay",
 )  # the stage file's tables the Terrain step edits
 
@@ -1793,6 +1840,19 @@ def load_stage(name: str) -> Stage:
             )
         except ValidationError as e:
             raise StageError(f"{side_path}: {e}") from None
+        # a variant's calls changed in the app ("variants": {name: edits}) take the place of its [[variants.pacenotes]]
+        mine = side.get("variants") or {}
+        if any(v.name in mine for v in cfg.variants):
+            try:
+                variants = [
+                    v.model_copy(update={"pacenotes": [PacenoteEdit.model_validate(e) for e in mine[v.name]]})
+                    if v.name in mine
+                    else v
+                    for v in cfg.variants
+                ]
+            except ValidationError as e:
+                raise StageError(f"{side_path}: variants: {e}") from None
+            cfg = cfg.model_copy(update={"variants": variants})
     from .route_store import read_line
 
     line = tuple(read_line(path.parent))

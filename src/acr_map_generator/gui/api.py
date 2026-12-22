@@ -61,14 +61,23 @@ def _safe(fn):
     def call(self, *args):
         try:
             return fn(self, *args)
-        except Exception as e:  # shown in the page; the traceback goes to the console
+        except Exception as e:  # shown in the page; the traceback to the console and, short, to the app's Log
             traceback.print_exc()
             msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
+            self._errors.extend(error_lines(fn.__name__, e))
             return {"error": msg or type(e).__name__}
 
     call.__name__ = fn.__name__
     call.__doc__ = fn.__doc__
     return call
+
+
+def error_lines(call: str, e: BaseException, frames: int = 4) -> list[str]:
+    """An error of a call from the page, for the app's Log (what a bug report pastes): the call, the last frames as
+    file name, line and function (no folders: the user's name stays out of a report), the error's type and message."""
+    tb = traceback.extract_tb(e.__traceback__)[-frames:]
+    where = [f"  at {Path(f.filename).name}:{f.lineno} {f.name}" for f in tb]
+    return [f"error in {call}: {type(e).__name__}: {e}", *where]
 
 
 def _app_info() -> dict:
@@ -130,6 +139,7 @@ def _language() -> str:
     return code if code in languages() else "en"
 
 
+WELCOME_SETTING = "welcome_seen"  # settings.json: the app's version whose welcome card was shown (Api.welcome)
 THEME_SETTING = "theme"  # settings.json: the app's colours, one of THEMES (the system's when not set)
 THEMES = ("system", "light", "dark")
 
@@ -150,6 +160,7 @@ class Api:
         self._job = None  # the running or last BuildJob
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
+        self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
 
     def _opts(self, opts: dict | None) -> dict:
         opts = opts or {}
@@ -274,6 +285,27 @@ class Api:
         from ..core.stage import new_project
 
         return self.open_file(str(new_project(name, country)))
+
+    def welcome(self) -> dict | None:
+        """The welcome card, once after the app is installed or updated: {version}; None once its version's card was
+        shown (welcome_seen), or in a source tree that is not installed (no version)."""
+        from ..core import paths
+
+        version = paths.app_version()
+        s = paths.load_settings()
+        if not version or s.get(WELCOME_SETTING) == version:
+            return None
+        return {"version": version}
+
+    @_safe
+    def welcome_seen(self) -> dict:
+        """The welcome card closed: not shown again until the next version (welcome)."""
+        from ..core import paths
+
+        s = paths.load_settings()
+        s[WELCOME_SETTING] = paths.app_version()
+        paths.save_settings(s)
+        return {}
 
     def check_update(self) -> dict | None:
         """A newer release than the app, as the app starts (core/update.py): {current, latest, url, name}, or None."""
@@ -656,6 +688,16 @@ class Api:
     def place_rally(self, key: str, kinds: list, change: dict | None = None) -> dict:
         """Some kinds of the rally day placed by the rules again, the others as they are on the map."""
         return self._session.place_rally(key, kinds, change)
+
+    @_safe
+    def variants(self, key: str) -> dict:
+        """The Route step's other ways to drive the stage: shorter, the other direction (Session.variants)."""
+        return self._session.variants(key)
+
+    @_safe
+    def set_variants(self, key: str, variants: list) -> dict:
+        """The stage's variants as edited in the app, into its draft (the stage file on Save)."""
+        return self._session.set_variants(key, variants)
 
     @_safe
     def planting(self, key: str) -> dict:
@@ -1074,17 +1116,18 @@ class Api:
 
     @_safe
     def part_layers(self, part: str) -> dict:
-        """What a plate's own image is moved and zoomed in (logo_style.part_layers), with the location's menu name."""
+        """What a plate's own image is moved and zoomed in (logo_style.part_layers), with the location's menu name; as
+        7 · Menu shows it, its draft over what is saved."""
         from ..core import stage as stage_mod
         from ..install import folders, stage_spec
 
         if self._session is None:
             raise RuntimeError("open a project first")
         project = stage_mod.project_dir(self._session.location["id"])
-        f = logo_style.part_file(project, part) if stage_mod.is_project(project) else None
+        f = logo_style.part_file(project, part, draft=True) if stage_mod.is_project(project) else None
         if f is None:
             return {"image": None}
-        style = logo_style.part_options(logo_style.location_keys(project), part)["style"]
+        style = logo_style.part_options(logo_style.location_keys(project, draft=True), part)["style"]
         name = stage_spec.menu_name(self._session.location).upper()
         colours = json.loads((folders.BUILDER / "assets" / "rally-plate" / "styles.json").read_text(encoding="utf-8"))
         layers = logo_style.part_layers(folders.BUILDER, part, f, style)
@@ -1547,6 +1590,13 @@ class Api:
         return _open_path(path, folder)
 
     @_safe
+    def video_credits(self, stage_id: str) -> dict:
+        """The stage's credits as plain text for a video's description (core.credits.video_text), to copy: {text}."""
+        from ..core import credits
+
+        return {"text": credits.video_text(load_stage(stage_id))}
+
+    @_safe
     def set_road_look(self, key: str, kind: str, look: str) -> dict:
         """The stage's road look for a surface kind (Tarmac, Gravel, Snow: auto or one of core.stage.ROAD_LOOKS), kept
         in its stage file's [install] (the same as the Terrain step's Road); the install states again."""
@@ -1720,33 +1770,44 @@ class Api:
         return ir_view(st.stage_id, variant)
 
     @_safe
-    def pacenote_view(self, key: str) -> dict:
-        """The co-driver's calls of a built stage, with the stage file's edits (Pacenotes)."""
+    def pacenote_view(self, key: str, variant: str | None = None) -> dict:
+        """The co-driver's calls of a built stage, with the stage file's edits (Pacenotes); variant: one of its
+        [[variants]] instead of the full stage."""
         from ..builds import pacenote_view
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "built": False}
-        return pacenote_view(st.stage_id)
+        return pacenote_view(st.stage_id, variant or None)
 
     @_safe
-    def pacenote_guess(self, key: str, lonlat: list) -> dict:
-        """A new call's direction and grade from the bend of the road at a point."""
+    def pacenote_guess(self, key: str, lonlat: list, variant: str | None = None) -> dict:
+        """A new call's direction and grade from the bend of the road at a point (variant: as that variant drives it)."""
         from ..builds import pacenote_guess
 
-        return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat))
+        return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat), variant or None)
 
     @_safe
     def set_pacenote_edits(
-        self, key: str, edits: list, versions: dict | None = None, crests: bool = True, memo: str | None = None
+        self,
+        key: str,
+        edits: list,
+        versions: dict | None = None,
+        crests: bool = True,
+        memo: str | None = None,
+        variant: str | None = None,
     ) -> dict:
         """The stage's pacenote edits, into its draft until Save (builds.change_pacenote_edits), with the
         list of versions (builds.pacenotes.pacenote_versions) and whether the automatic ones have crests; memo: the
-        note before the stage (None: as it is). Returns the calls again."""
+        note before the stage (None: as it is). Returns the calls again. variant: these are that [[variants]] one's
+        edits (versions and crests are the full stage's, and stay; the memo is the stage's, whichever is shown)."""
         from ..builds import change_pacenote_edits, pacenote_view
-        from ..builds.pacenotes import KEEP
+        from ..builds.pacenotes import KEEP, change_variant_pacenote_edits
 
         st = self._session.stage(key)
+        if variant:
+            change_variant_pacenote_edits(st.stage_id, variant, edits, KEEP if memo is None else memo)
+            return pacenote_view(st.stage_id, variant)
         change_pacenote_edits(st.stage_id, edits, versions, crests, KEEP if memo is None else memo)
         return pacenote_view(st.stage_id)
 
@@ -1937,14 +1998,17 @@ class Api:
         stop()
 
     def page_error(self, message: str) -> None:
-        """A script error in the page, printed to the console (where the GUI was started)."""
+        """An error the page shows (a script's, or a call's it reports), printed to the console (where the GUI was
+        started) and kept for the app's Log."""
         print(f"[page] {message}", flush=True)
+        self._errors.append(f"[page] {message}")
 
     @_safe
     def log(self) -> dict:
-        """Log lines since the last call (OSM download, matching), and the OSM roads being downloaded now (the app
-        says it waits for them, #220)."""
+        """Log lines since the last call (OSM download, matching, and the errors of calls and of the page, error_lines),
+        and the OSM roads being downloaded now (the app says it waits for them, #220)."""
+        errors, self._errors[:] = list(self._errors), []
         if not self._session:
-            return {"lines": [], "downloads": []}
+            return {"lines": errors, "downloads": []}
         lines, self._session.log[:] = list(self._session.log), []
-        return {"lines": lines, "downloads": self._session.downloads()}
+        return {"lines": lines + errors, "downloads": self._session.downloads()}

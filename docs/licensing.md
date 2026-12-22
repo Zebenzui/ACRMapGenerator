@@ -78,6 +78,13 @@ its licence and link, from `build/manifest.json`), then what to keep when sharin
 
 The [terms of use](../TERMS.md) ask whoever distributes a stage to keep it with the stage.
 
+**For a video's description:** 📋 Copy credits, beside Credits in 6 · Build (the Stage IR's row) and 8 · Install (each
+stage's row), puts the same credits on the clipboard as a few plain lines to paste: the stage and its location, who
+made it (name and website, no email), "Made with ACR Map Generator, an open-source tool" and the link, the design's
+licence, and the open data short, as the game's info box gives it (each maker named once, each licence's link
+once) but with the date the data was obtained where the licence asks for it (Estonia's), then `#AssettoCorsaRally #ACRMG #ACRMapGenerator`. No Markdown, and no angle brackets
+(YouTube refuses them). The full credit stays in CREDITS.md.
+
 ## The stage design's licence
 
 A project names the licence of its stage design (its routes, stage files and placements) in its project file,

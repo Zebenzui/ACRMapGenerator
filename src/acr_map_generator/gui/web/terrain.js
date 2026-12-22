@@ -36,18 +36,19 @@ const ROADSIDE = {
   crowd_barrier_line: { color: "#e0e0e0", casing: "#424242" },
   tape_line: { color: "#d50000", casing: "#ffffff" }, // the rally day's tape along the road
   barbed_wire: { color: "#78909c", casing: "#eceff1" }, // the game's barbed wire on branches or posts, as the tape
+  safety_net: { color: "#ff6d00", casing: "#3e2723" }, // the game's orange safety netting on stakes, as the tape
   ...RALLY, // the rally day's (rally_kinds.js): not runs along the road, free on the map (rally.js)
   ...TREES, // planted by hand (planting.js)
 };
 // a kind's name and plural in the language chosen (locales terrain.kind.<kind>): asked for when drawn, never at load
-for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire"])
+for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"])
   Object.defineProperties(ROADSIDE[kind], {
     name: { get: () => t(`terrain.kind.${kind}`), enumerable: true, configurable: true },
     plural: { get: () => t(`terrain.kind.${kind}.plural`), enumerable: true, configurable: true },
   });
 // the panel's rows: the ground's kinds (Terrain), then what stands beside the road (Props)
 const ROADSIDE_ORDER = ["ditch", "wall", "rockface", "guardrail", "parapet"];
-const PART_KINDS = { terrain: ["ditch", "wall", "rockface"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire"] };
+const PART_KINDS = { terrain: ["ditch", "wall", "rockface"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"] };
 // the kinds the rules can place (Place by terrain); the others are placed by hand only
 const byRule = (kind) => ROADSIDE_ORDER.includes(kind);
 // a ditch's lining: its colour on the map (the ditch's blue casing kept)
@@ -113,7 +114,7 @@ terrain.enter = function () {
   }
   $("route-views").hidden = true;
   state.routeStale = true;
-  const step1 = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight];
+  const step1 = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight];
   terrain.saved = step1.filter((g) => map.hasLayer(g));
   terrain.saved.forEach((g) => map.removeLayer(g));
   terrain.layer.addTo(map);
@@ -453,34 +454,9 @@ terrain.renderSurfaces = function () {
 };
 
 // --- along the route (preview().route, its km as the marks') ---
-terrain.cum = function () {
-  const p = terrain.preview;
-  if (!terrain._cum || terrain._cum.route !== p.route) terrain._cum = { route: p.route, km: cumulativeKm(p.route) };
-  return terrain._cum.km;
-};
-terrain.routeBetween = function (a, b) {
-  const p = terrain.preview;
-  const cum = terrain.cum();
-  const pts = [ll(terrain.pointAtKm(a))];
-  p.route.forEach((c, i) => {
-    if (cum[i] > a && cum[i] < b) pts.push(ll(c));
-  });
-  pts.push(ll(terrain.pointAtKm(b)));
-  return pts;
-};
-// [lon, lat] at km along the route
-terrain.pointAtKm = function (k) {
-  const r = terrain.preview.route;
-  const cum = terrain.cum();
-  if (k <= 0) return r[0];
-  for (let i = 1; i < r.length; i++) {
-    if (cum[i] >= k) {
-      const t = (k - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
-      return [r[i - 1][0] + t * (r[i][0] - r[i - 1][0]), r[i - 1][1] + t * (r[i][1] - r[i - 1][1])];
-    }
-  }
-  return r[r.length - 1];
-};
+terrain.cum = () => kmAlong(terrain.preview.route);
+terrain.routeBetween = (a, b) => lineBetween(terrain.preview.route, a, b);
+terrain.pointAtKm = (k) => pointAtKm(terrain.preview.route, k); // [lon, lat]
 // km along the route of the nearest point to a map point
 terrain.kmAt = function (latlng) {
   const r = terrain.preview.route;
@@ -678,6 +654,11 @@ const ROADSIDE_PICTURE = {
     FLAT + ROAD + '<path class="wood" d="M88 62l1.5-8-1-8 1.2-8h2.2l-.8 8 1 8-1.6 8zM148 62l-1.2-7 1.4-9-1-8h2.2l1 8-1.4 9 1.2 7z"/>' +
     '<path class="bw" d="' + [40.5, 46, 51].map((y) => `M90 ${y}Q120 ${y + 1.5} 150 ${y}` +
       Array.from({ length: 8 }, (_, i) => { const x = 95 + i * 7, u = (x - 90) / 60, z = y + 3 * u * (1 - u); return `M${x - 1} ${z - 1}l2 2M${x + 1} ${z - 1}l-2 2`; }).join("")).join("") + '"/>'],
+  // orange netting 0.2-1 m high, hanging a little, between two wooden stakes 6 m apart
+  safety_net: [null,
+    FLAT + ROAD + '<svg x="90" y="40" width="68" height="20"><path class="sn" d="' +
+    Array.from({ length: 23 }, (_, i) => `M${(i - 6) * 4} 20l8 -20M${i * 4} 20l-8 -20`).join("") +
+    '"/></svg><path class="sn-edge" d="M90 41.5Q124 43.5 158 41.5M90 57.5Q124 59.5 158 57.5"/>' + posts(90, 158, 68, 41, 2, "wood")],
 };
 const pictureText = (kind) => ROADSIDE_PICTURE[kind][0] ?? t(`terrain.picture.${kind}`);
 // the map's Roadside tools' cards, filled as the mouse comes over (in the language chosen then)
@@ -1383,7 +1364,7 @@ terrain.gap = {
   dragging: false, // its slider held: not moved from here
   next: null, // the distance to save once the one being saved is in: the slider's keys are faster than that
   saving: false,
-  of: (r) => ["wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire"].includes(r.kind), // export/roadside.py LINE_KINDS
+  of: (r) => ["wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"].includes(r.kind), // export/roadside.py LINE_KINDS
   reach: (kind) => (kind === "tape_line" ? { min: 0, max: 3 } : { min: 0.5, max: 10 }), // m, core/stage.py RoadsideRun
   openTool(kind) {
     rally.closeCard();

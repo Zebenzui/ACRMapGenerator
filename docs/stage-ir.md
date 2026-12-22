@@ -83,7 +83,7 @@ Extensions:
 - `validation`: max grade between gates, steep steps (> 20%), start-line grade and width, CCW ratio.
   `ground_height_at_gates` is fixed (the gates and the road deck come from the same profile, so it has nothing to
   measure). `validation.start_line.width_m` is read by the app's Install step: it warns when the start is narrower
-  than the game may start a stage on (#90).
+  than the game may start a stage on (#90), the stage's or one of its variants' (each variant's file has its own).
 - `menu`: the menu images copied to `menu/` and where each came from (`local` ones are never released).
 - `sources.section_m`, `sources.requested_start_m`: the exported section and the start asked for, in stage metres.
 
@@ -92,6 +92,19 @@ Extensions:
 `[[export.stage_ir.variants]]` defines what to export: the full stage (`name = "full"`), a section
 (`from_m`/`to_m`), or `fit_host = true`, the longest section whose gates fit the host level's safe region.
 A section gets 80 m of run-up and 150 m of run-out on the real road.
+
+This is a Stage IR each, and so a level each in the game. The ways to drive one level are the stage's own `[[variants]]`:
+
+### Variants of one level
+
+With [`[[variants]]`](stage-format.md#variants-optional-written-by-the-app) in the stage file, the full stage's Stage IR lists them in `variants`
+(`{name, label, reverse, length_m, file}`) and holds a file for each, `variants/<name>/stage.json`. It has the fields that
+driving it needs, as in the main `stage.json` and in the same frame: `centreline`, `gates`, `timing`, `pacenotes`, `triggers`, `length_m`,
+`surface_mix`, `surface_segments`, `coordinates.start_geo`, `validation`, `difficulty` (its own, from its calls and gates); and `variant` (`{name, label, reverse, of, road_m}`, the last its road's two ends on the full
+stage's `gates[].distance`, from past to when it is reversed). The `replay_cameras` step writes each one's own replay cameras beside it,
+`variants/<name>/replay/cameras.json`, along the road it drives and in its direction. A reversed one's gates and
+distances run the way it is driven, so its `left` is the full stage's `right`. The collision, the render data and the objects are the main file's
+only. Sections (`from_m`/`to_m`) have none. How the builder makes them: `builder/docs/ir-stages.md`, "Variants".
 
 ## Building with acr-extrastages
 
@@ -138,13 +151,14 @@ Summary for this producer:
 | `surface_mix` | two kinds or more: the menu's split for the stage and its location, and each sector's surface (the kind of most of it); otherwise every sector shows the stage's surface (`location.surface`, else the longest `surface_segments`) | yes (an ACRMG extension) |
 | `surface_segments[]` | the longest `surface` picks the menu surface and the vanilla location copied for it; each stretch's `style` is the road look it is drawn in | yes (an ACRMG extension; `style` from `[route] look` and `[[route.surfaces]] look`) |
 | `difficulty.level` | the stage's menu difficulty (`DifficultyLevel`); a new location's is the mean of its stages' rounded half up, in its band (fork extension, `MenuDifficulty.cs`). Without it: Hafren South's 7, and the location's template's | yes (an ACRMG extension) |
+| `difficulty.width_m` | the menu's "Road Width" (`AverageRoadWidness`), to 0.1 m (fork extension, `MenuRoadWidth.cs`). Without it: Hafren South's 4.5 m | yes (an ACRMG extension) |
 | `sources.attribution[]` | the open data's credit in the location's info box, short: without links or download dates, a maker's data named once (`core/credits.py` `menu_text`, from every stage of the project) | from the manifest |
 | `sources.credit` | the builder's own info box, when it is given none (ACRMG gives its own, which says "Made with ACR Map Generator") | yes |
 | `render/vista.glb` | distant terrain ring | when the `vista` step ran |
 | `render/ground_bake/manifest.json` | ground colour tiles on the collision ground (fork extension) | when the `imagery` step ran |
 | `render/land_cover/manifest.json` | the open ground in a texture per class, with `[native_ground] land_cover` (fork extension) | where a land use source serves the stage (France, Estonia) |
 | `pacenotes.tokens[]` | co-driver calls (format below); **without them the stage has no calls** | yes (from the centreline) |
-| `objects` + `render/objects.glb` | box colliders (`PM_WallMetalGuardrail`, `PM_WallRock`) and the drawn pieces: a template's `acr_render` {`mesh`, `material`, `transform`} is drawn with that game mesh and material (the guardrails: `SM_MetalGuardrailASimpleCenter`, `MI_MetalGuardrailA`; `materials`: one per slot of the mesh), an `acr_strip` {`texture`, `height_m`, `repeat_m`, `line`} as a band along a line (the rally day's tape, `render/rally_tape.dds`; the barbed wire's top wire, 2 cm, `render/barbed_wire.dds`) or, with `acr_tape` {`poles`, `ties`, `material`, `tension`}, as the game's own tape between its poles, which the car breaks (with `class` in place of `material`: that tape actor class with its own material, the barbed wire's `/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence`, tension 0.6; without it the narrow tape, `BC_NarrowTapeActor`). `[roadside]` barbed_wire runs: one tape template each, `acrmg_rally_barbed_<n>`, its `ties` at its poles' tops (the pole's foot plus its rotation times its height), on knocked-over poles `acrmg_rally_barbed_branch_110` / `_130` / `_150` (the game's `SM_OldTreeBranchWgquchfs_Rotated` scaled 1.1 / 1.3 / 1.5, raised half its length) or `acrmg_rally_barbed_post` (`SM_SmallFencesPole4` with the Sisteron wood in `materials`), each instance turned and leant its own way; a template's `mass_kg` (the branches': 150) is the mass of a loose prop in place of the game's own, the rest with game textures by wall class (`builder/config/visuals.toml` `object_<class>_texture`); the rally day's templates (`acrmg_rally_*`) have `on_road: true`: the builder keeps them where they are, on the road too; those with `knock_over: true` are loose props the car knocks over; the loose stones on gravel and along asphalt (`acrmg_pebblesmerge_*`, `acrmg_stones_and_pebbles_pack_*`) have `on_surface: true`: low decor that may lie on the road | with `[roadside]`, `[scenery]` or `[rally] enabled` |
+| `objects` + `render/objects.glb` | box colliders (`PM_WallMetalGuardrail`, `PM_WallRock`) and the drawn pieces: a template's `acr_render` {`mesh`, `material`, `transform`} is drawn with that game mesh and material (the guardrails: `SM_MetalGuardrailASimpleCenter`, `MI_MetalGuardrailA`; `materials`: one per slot of the mesh), an `acr_strip` {`texture`, `height_m`, `repeat_m`, `line`} as a band along a line (the rally day's tape, `render/rally_tape.dds`; the barbed wire's top wire, 2 cm, `render/barbed_wire.dds`; the safety netting, 0.8 m, `render/safety_net.dds`) or, with `acr_tape` {`poles`, `ties`, `material`, `tension`}, as the game's own tape between its poles, which the car breaks (with `class` in place of `material`: that tape actor class with its own material, the barbed wire's `/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence`, tension 0.6; without it the narrow tape, `BC_NarrowTapeActor`). `[roadside]` barbed_wire runs: one tape template each, `acrmg_rally_barbed_<n>`, its `ties` at its poles' tops (the pole's foot plus its rotation times its height), on knocked-over poles `acrmg_rally_barbed_branch_110` / `_130` / `_150` (the game's `SM_OldTreeBranchWgquchfs_Rotated` scaled 1.1 / 1.3 / 1.5, raised half its length) or `acrmg_rally_barbed_post` (`SM_SmallFencesPole4` with the Sisteron wood in `materials`), each instance turned and leant its own way; `[roadside]` safety_net runs: one tape template each, `acrmg_rally_net_<n>`, class `/Game/Data/Environments/Common/BC_LargeTapeActor`, its `ties` 1 m up its stakes (`acrmg_rally_stake`, the tape's), each turned and leant its own way; a template's `mass_kg` (the branches': 150) is the mass of a loose prop in place of the game's own, the rest with game textures by wall class (`builder/config/visuals.toml` `object_<class>_texture`); the rally day's templates (`acrmg_rally_*`) have `on_road: true`: the builder keeps them where they are, on the road too; those with `knock_over: true` are loose props the car knocks over; the loose stones on gravel and along asphalt (`acrmg_pebblesmerge_*`, `acrmg_stones_and_pebbles_pack_*`) have `on_surface: true`: low decor that may lie on the road | with `[roadside]`, `[scenery]` or `[rally] enabled` |
 
 Ignored by the build (kept for ACRMG's own use): `structures`, `links`, `validation`, `land_cover` (the summary), `sources` beyond
 `attribution`, `location.id` / `surface` / `archive` / `route_index`.

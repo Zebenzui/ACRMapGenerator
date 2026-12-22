@@ -119,6 +119,51 @@ def test_hand_edits_change_delete_and_add_calls():
     assert added[0]["added"] and abs(added[0]["corner_start_m"] - 190.0) <= 2.0
 
 
+def test_a_call_added_past_the_finish_is_left_out():
+    # a shorter variant keeps the full stage's edits: one added beyond its finish (or before its start) is not its call
+    plan, s = _bend_road()
+    add = [{"xy": (200.0, 0.0), "add": True, "severity": "6", "direction": "right"}]
+    toks = make_pacenotes(plan, s, 300.0, s[-1], 0.0, edits=add)["tokens"]
+    assert not any(t.get("added") for t in toks if t["kind"] == "corner")
+    toks = make_pacenotes(plan, s, 0.0, 150.0, 0.0, edits=add)["tokens"]
+    assert not any(t.get("added") for t in toks if t["kind"] == "corner")
+    assert all(t["gate_distance"] <= 150.0 for t in toks)
+
+
+def test_an_inherited_edit_just_before_the_start_is_not_the_first_corners():
+    # a shorter variant starting at the bend: the full stage's change of a corner 6 m before its start would land on
+    # its first corner (within EDIT_SNAP); it is not the variant's, so that corner keeps its found call
+    plan, s = _bend_road()
+    edit = {"xy": (394.0, 0.0), "severity": "hairpin"}
+
+    def corners(e):
+        return [t for t in make_pacenotes(plan, s, 400.0, s[-1], 0.0, edits=[e])["tokens"] if t["kind"] == "corner"]
+
+    first = corners({**edit, "inherited": True})[0]
+    assert first["severity"] == "2" and not first["edited"]
+    # the stage's own edits (the full stage's, or the variant's in "Calls of") snap as before
+    assert corners(edit)[0]["severity"] == "hairpin"
+
+
+def test_an_inherited_crest_word_before_the_start_clears_no_crest_of_its_own():
+    # a variant starting at 200 m, a crest 50 m inside it; the full stage's "Jump" 2 m before its start is not called
+    # in it, so it does not take the place of that crest either
+    plan, s = _bend_road()
+    z = _hump(s, 250.0, 0.2)
+    jump = {"xy": (198.0, 0.0), "extras": ["Jump"]}
+
+    def notes(edits):
+        return [
+            t["extras"]
+            for t in make_pacenotes(plan, s, 200.0, s[-1], 0.0, z=z, edits=edits)["tokens"]
+            if t["kind"] == "note"
+        ]
+
+    assert notes([]) == [["Crest"]]
+    assert notes([{**jump, "inherited": True}]) == [["Crest"]]
+    assert notes([jump]) == []  # the stage's own: the crest near it is the same place, as before
+
+
 def test_a_removal_takes_the_found_corner_not_a_call_added_beside_it():
     # a call added by hand on the found bend, then the found one removed (several times, as repeated clicks did):
     # the removal must take the found corner, never the added call, or the found one comes back as a zombie

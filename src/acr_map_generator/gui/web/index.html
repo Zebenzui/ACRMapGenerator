@@ -306,6 +306,7 @@
 
     <section id="notes-box" hidden>
       <h3 id="notes-title">Pacenotes</h3>
+      <label id="notes-variant" class="row small" hidden data-i18n-title="pacenotes.variant.title" title="The stage's variants (1 · Route, under the stage) have calls of their own: whose are shown, driven and changed here"><span data-i18n="pacenotes.variant">Calls of</span> <select id="notes-variant-select"></select></label>
       <div id="notes-meta"></div>
       <div id="notes-based" class="muted"></div>
       <div id="notes-versions" hidden>
@@ -374,6 +375,7 @@
         <p data-i18n-html="install.intro">Builds each stage's ACR mod from its Stage IR (6 · Build) with the bundled builder, and installs it in the game's <code>~mods</code> folder as <code>zz_acrmg_*</code> files, next to the other stage mods. A stage takes a few minutes; the game must be closed. For offline play only.</p>
         <div id="inst-progress" hidden><div class="bar"><span id="inst-bar"></span></div><span id="inst-progress-text" class="muted"></span></div>
         <div id="inst-error" class="error" hidden></div>
+        <div id="inst-credits-note" class="inst-credits-note" hidden data-i18n="install.creditsNote">Installed. Showing it in a video, a stream or pictures? Put its credits in the description: 📋 Copy credits in the stage's row.</div>
         <div id="inst-lost" class="inst-lost" hidden></div>
         <div id="inst-no-file" class="muted" data-i18n="install.noFile">Open a project to install its stages.</div>
         <div id="inst-location" class="inst-location" hidden></div>
@@ -509,6 +511,27 @@
     <div class="actions"><button id="about-close" class="primary" data-i18n="common.close">Close</button></div>
   </div>
 </dialog>
+<dialog id="welcome-dialog" tabindex="-1">
+  <div class="wc-head">
+    <img src="icon.svg" alt="">
+    <div><h2 id="welcome-title">ACR Map Generator</h2><p id="welcome-sub"></p></div>
+  </div>
+  <div class="wc-tile">
+    <span class="ic">📋</span>
+    <div><b data-i18n="welcome.credits">Credit the stage when you publish or show it</b>
+      <div class="muted"><div data-i18n="welcome.credits.where">Put the tool and the open data's sources in a video's, a stream's or pictures' description.</div>
+      <div data-i18n="welcome.credits.why">The map data's licences and this app's terms of use require it.</div>
+      <div data-i18n="welcome.credits.copy">[📋 Copy credits] in Build or Install copies the text to paste.</div></div></div>
+  </div>
+  <div class="wc-tile support">
+    <span class="ic">♥</span>
+    <div><b data-i18n="welcome.support">ACRMG is free and open source</b>
+      <div class="muted"><div data-i18n="welcome.support.work">It is the work of its developer's time, passion and effort.</div>
+      <div data-i18n="welcome.support.ask">If it has helped you, please consider supporting it.</div></div>
+      <div class="wc-links"><button id="welcome-kofi" type="button">Ko-fi</button><button id="welcome-sponsors" type="button">GitHub Sponsors</button></div></div>
+  </div>
+  <div class="wc-foot"><button id="welcome-close" class="primary wc-close" type="button" disabled><span id="welcome-close-text"></span><span class="fill"></span></button></div>
+</dialog>
 <dialog id="update-dialog">
   <div class="about">
     <h2 id="update-title"></h2>
@@ -635,9 +658,11 @@
 <script src="sideroads.js"></script>
 <script src="marks.js"></script>
 <script src="points.js"></script>
+<script src="variants.js"></script>
 <script src="line.js"></script>
 <script src="steps.js"></script>
 <script src="wiring.js"></script>
+<script src="welcome.js"></script>
 <script src="edges.js"></script>
 <script src="build.js"></script>
 <script src="install.js"></script>

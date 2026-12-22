@@ -22,6 +22,10 @@ namespace AcrRef;
 /// exports and data of Munster's. The narrow class is in the usmap, the barbed one is not, so its
 /// actor's slots are its native class's, TapeActor's (Munster's: TapeComponent 0, RootComponent 63).
 ///
+/// BC_LargeTapeActor_C, the parent of the barbed wire, is the game's safety netting (2820 lengths in ten stages, most of
+/// them orange, its own material): written as the barbed wire, with its InitialParticlesPositions too, as every one of
+/// the game's has (three rows of 11 points, 40 cm apart, from the tie down).
+///
 /// A tape whose poles are not all actors (no placing by reference, a pole outside the physics bounds) is drawn as the
 /// strip it also is (VisualObjects.Strips.cs).
 internal sealed partial class GameMeshInstances
@@ -31,16 +35,20 @@ internal sealed partial class GameMeshInstances
     const double Slack = 1.2, Taut = 0.8;   // the blueprint's length over distance at tension 0 and 1
 
     /// A tape class the fork writes: its blueprint, its export name, the class its actor's slots are found on, and whether
-    /// it is written as Hafren's (points, tension, tiling, material) or as Munster's barbed wire (ties and length only).
-    sealed record TapeKind(string Package, string Export, string Slots, bool Narrow)
+    /// it is written as Hafren's (points, tension, tiling, material) or as Munster's barbed wire (ties and length only;
+    /// Netting: and its rows' points, as the game's safety netting).
+    sealed record TapeKind(string Package, string Export, string Slots, bool Narrow, bool Netting = false)
     {
         public string Class => Package[(Package.LastIndexOf('/') + 1)..] + "_C";
         public string Label => Package[(Package.LastIndexOf('/') + 1)..];
     }
 
     static readonly TapeKind Narrow = new("/Game/Data/Environments/Common/BC_NarrowTapeActor", "AcrMgTape", "BC_NarrowTapeActor_C", true);
-    static readonly Dictionary<string, TapeKind> TapeKinds = new[] { Narrow, new TapeKind("/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence", "AcrMgBarbedWire", "TapeActor", false) }
-        .ToDictionary(k => k.Package);
+    static readonly TapeKind Barbed = new("/Game/Data/Environments/Common/BC_LargeTapeActorBarbedWireFence", "AcrMgBarbedWire", "TapeActor", false);
+    static readonly TapeKind Net = new("/Game/Data/Environments/Common/BC_LargeTapeActor", "AcrMgSafetyNet", "TapeActor", false, true);
+    static readonly Dictionary<string, TapeKind> TapeKinds = new[] { Narrow, Barbed, Net }.ToDictionary(k => k.Package);
+    const int NetRows = 3;
+    const double NetRowGap = 40;   // cm between the netting's rows: its TapeHeight 80 over two
 
     /// acr_tape's class (absent: the narrow tape); an unknown one is an error.
     static TapeKind KindOf(string template, JsonNode tape) => tape["class"]?.GetValue<string>() is not { } path ? Narrow
@@ -99,7 +107,7 @@ internal sealed partial class GameMeshInstances
                 int actor = cell.AddExport(c.actorClass, c.actorCdo, level + 1, t.Kind.Export, n, 0x8, false, []);
                 int comp = cell.AddExport(tapeClass, c.template, actor, "Tape", 0, 0x40008, false, t.Kind.Narrow
                     ? props.TapeMesh(material!.Value, a.comp, b.actor, at, end, Local(a.m, span, 0), t.Tension, length)
-                    : props.BarbedTapeMesh(material, a.comp, b.actor, at, end, length));
+                    : props.BarbedTapeMesh(material, a.comp, b.actor, at, end, length, t.Kind.Netting ? Local(a.m, span, 0) : null));
                 cell.SetExportData(actor - 1, props.TapeActorData(t.Kind, comp, $"{t.Template}_{k}"));
                 cell.SetExportDeps(actor - 1, [], [comp], [c.actorClass, c.actorCdo, c.template], [level + 1]);
                 cell.SetExportDeps(comp - 1, [], material is { } mat ? [b.actor, mat, a.comp] : [b.actor, a.comp], [c.template, tapeClass], [actor]);
@@ -137,7 +145,7 @@ internal sealed partial class GameMeshInstances
     {
         var cell = new LegacyPackage(cellPath);
         var props = new Props(ReplayCameras.Mappings(usmap));
-        var kind = TapeKinds.Values.Single(k => !k.Narrow);
+        var kind = Barbed;
         var children = Enumerable.Range(0, cell.ExportCount).ToLookup(cell.ExportOuter);
         int n = 0;
         foreach (int a in Enumerable.Range(0, cell.ExportCount).Where(e => cell.ExportClass(e) == kind.Class))
@@ -189,10 +197,18 @@ internal sealed partial class GameMeshInstances
         }
 
         /// Munster's barbed wire: its two ties, its end pole and its length, the rest the blueprint's (and a material
-        /// in place of its own if the IR names one), then two empty int32.
-        public byte[] BarbedTapeMesh(int? material, int attach, int endActor, V3 at, V3 end, double length)
+        /// in place of its own if the IR names one), then two empty int32. span (the first pole's frame): the safety
+        /// netting's, its rows' points too, each row from the tie to the other, NetRowGap below the one above.
+        public byte[] BarbedTapeMesh(int? material, int attach, int endActor, V3 at, V3 end, double length, V3? span = null)
         {
-            var b = new Block(this, "TapeComponent")
+            var b = new Block(this, "TapeComponent");
+            if (span is { } s)
+            {
+                var points = Enumerable.Range(0, NetRows * TapePoints).Select(k => s * (k % TapePoints / (TapePoints - 1.0)) - new V3(0, 0, NetRowGap * (k / TapePoints)))
+                    .SelectMany(v => new[] { (float)v.X, (float)v.Y, (float)v.Z });
+                b.Set("InitialParticlesPositions", "ArrayProperty", [.. I32(NetRows * TapePoints), .. points.SelectMany(BitConverter.GetBytes)]);
+            }
+            b
                 .Set("AttachEndToActor", "ObjectProperty", I32(endActor)).Set("AttachEndToPathToComponent", "StrProperty", Str("StaticMeshComponent0"))
                 .Set("EndLocation", "StructProperty", Doubles(end.X, end.Y, end.Z)).Set("TapeLength", "FloatProperty", BitConverter.GetBytes((float)length))
                 .Set("AttachParent", "ObjectProperty", I32(attach)).Set("RelativeLocation", "StructProperty", Doubles(at.X, at.Y, at.Z));
@@ -232,7 +248,7 @@ internal sealed partial class GameMeshInstances
             if (p + 8 != d.Length) { problems.Add($"{name}: {d.Length - p} bytes after its properties"); continue; }
             int At(string prop) => at[props.SlotAny("TapeComponent", prop)];
             bool Has(string prop) => at.ContainsKey(props.SlotAny("TapeComponent", prop));
-            if (Has("InitialParticlesPositions") != kind.Narrow || Has("TapeTension") != kind.Narrow) { problems.Add($"{name}: not the properties of a {kind.Class}"); continue; }
+            if (Has("InitialParticlesPositions") != (kind.Narrow || kind.Netting) || Has("TapeTension") != kind.Narrow) { problems.Add($"{name}: not the properties of a {kind.Class}"); continue; }
             V3 D(int o) => new(BitConverter.ToDouble(d, o), BitConverter.ToDouble(d, o + 8), BitConverter.ToDouble(d, o + 16));
             int parent = BitConverter.ToInt32(d, At("AttachParent")) - 1, end = BitConverter.ToInt32(d, At("AttachEndToActor")) - 1;
             if (cell.ExportName(end) != poles[to] || cell.ExportName(cell.ExportOuter(parent) - 1) != poles[from]) { problems.Add($"{name}: not tied to {from} and {to}"); continue; }
@@ -241,7 +257,7 @@ internal sealed partial class GameMeshInstances
             V3 Tie(string id) { var t = tape["ties"]![ids.IndexOf(id)]!; return ue(Vector3.Transform(new(t[0]!.GetValue<float>(), t[1]!.GetValue<float>(), t[2]!.GetValue<float>()), place[template])); }
             V3 r = D(At("RelativeLocation")), q = D(At("EndLocation")), ra = Apply(A, r.X, r.Y, r.Z), qb = Apply(B, q.X, q.Y, q.Z);
             worst = new[] { worst, (ra - Tie(from)).Length, (qb - Tie(to)).Length }.Max();
-            if (kind.Narrow)
+            if (kind.Narrow || kind.Netting)   // the first row's last point: at the other tie
             {
                 int last = At("InitialParticlesPositions") + 4 + 12 * (TapePoints - 1);
                 V3 l = new(BitConverter.ToSingle(d, last), BitConverter.ToSingle(d, last + 4), BitConverter.ToSingle(d, last + 8));

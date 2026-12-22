@@ -840,6 +840,7 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         "crowd_barrier_line": 0,
         "tape_line": 0,
         "barbed_wire": 0,
+        "safety_net": 0,
     }
     assert s.looks()["SS1 Test"]["placed"] == placed  # Build's panel says so
     raw = _saved(res)
@@ -869,6 +870,36 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
     assert s.looks()["SS1 Test"]["placed"]["barbed_wire"] == 1
     s.set_roadside_runs("SS1 Test", None)
     assert "runs" not in _saved(res)["roadside"]
+
+
+def test_a_variant_removed_and_brought_back_by_undo(tmp_path, monkeypatch):
+    from acr_map_generator.core import stage as stage_mod
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    res = s.write("SS1 Test")
+    calls = [{"at": [round(c, 7) for c in _lonlat(300)], "severity": "4"}]
+    # its calls changed by hand, saved: in the stage file, and kept under its name in the pacenotes file
+    res.stage_path.write_text(
+        res.stage_path.read_text(encoding="utf-8")
+        + '\n[[variants]]\nname = "reverse"\nlabel = "Down"\nreverse = true\n\n[[variants.pacenotes]]\n'
+        + f'at = {calls[0]["at"]}\nseverity = "4"\n',
+        encoding="utf-8",
+    )
+    pacenotes = {"schema": "acrmg/pacenotes", "version": 1, "edits": [], "variants": {"reverse": calls}}
+    stage_mod.pacenotes_path(stage_mod.stage_id_of(res.stage_path)).write_text(json.dumps(pacenotes), encoding="utf-8")
+    (was,) = s.variants("SS1 Test")["variants"]
+    assert was["pacenotes"] == calls and was["title"] == "Down"
+    raw = {"name": "reverse", "label": "Down", "reverse": True, "pacenotes": was["pacenotes"]}  # as the app keeps it
+    assert s.set_variants("SS1 Test", [])["variants"] == []  # Remove
+    (back,) = s.set_variants("SS1 Test", [raw])["variants"]  # Ctrl+Z: the same one, its calls with it
+    keys = ("name", "title", "reverse", "pacenotes", "points")
+    assert {k: back[k] for k in keys} == {k: was[k] for k in keys}
+    assert _saved(res)["variants"] == [{"name": "reverse", "label": "Down", "reverse": True, "pacenotes": calls}]
+    s.set_variants("SS1 Test", [])
+    (new,) = s.set_variants("SS1 Test", [{"reverse": True}])["variants"]  # a new one: neither its name nor its calls
+    assert new["name"] == "reverse_2" and new["pacenotes"] == []
 
 
 def test_the_rally_day_edited_from_the_app(tmp_path, monkeypatch):

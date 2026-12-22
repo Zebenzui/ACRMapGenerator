@@ -411,3 +411,24 @@ def test_the_logos_changes_wait_for_the_projects_save_with_the_menus_pictures(tm
     assert (project / "logo.png").read_bytes().endswith(b"mine") and not (project / "plate.png").exists()
     assert "plate_border = false" in f.read_text(encoding="utf-8")
     assert not menu_pictures.has_draft(project) and not (project / logo_style.DRAFT_DIR).exists()
+
+
+def test_the_door_banners_editor_gets_an_image_chosen_before_the_save(tmp_path, monkeypatch):
+    # #499: the image chosen waits in 7 · Menu's draft; the editor moving it is drawn from there, not from what is saved
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui.api import Api
+
+    project = tmp_path / "p"
+    project.mkdir()
+    stage_mod.location_file(project).write_text('[location]\nid = "p"\nname = "P"\ncountry = "EE"\n', encoding="utf-8")
+    monkeypatch.setattr(stage_mod, "project_dir", lambda lid: project)
+    api = Api()
+    api._session = SimpleNamespace(location={"id": "p", "name": "P", "country": "EE"})
+    assert api.part_layers("plate") == {"image": None}
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\nmine").decode()
+    logo_style.save_part(project, "plate", data_url=png)
+    logo_style.write_part(project, "plate", "maroon-white")
+    assert not (project / "plate.png").exists()  # not saved yet
+    r = api.part_layers("plate")
+    assert r["image"] == png and r["key"].endswith("|maroon-white|P")

@@ -263,20 +263,28 @@ def guess_corner(plan: np.ndarray, s: np.ndarray, xy: tuple[float, float]) -> di
     }
 
 
-def apply_edits(corners: list, t: np.ndarray, p: np.ndarray, edits: list[dict]) -> list:
+def apply_edits(
+    corners: list, t: np.ndarray, p: np.ndarray, edits: list[dict], within: tuple[float, float] | None = None
+) -> list:
     """Hand edits (dicts with "xy" in the plan's frame, and severity / direction / cut / plus_minus / delete) on the detected
     corners: each goes to the detected corner whose span [start, end] along the road is nearest its point (within
     EDIT_SNAP; on a tie, the one whose middle is nearest). A call added by hand is its own edit (the app changes it by
     its index), so the others never land on it: a removal next to one would take it instead of the found corner, which
-    stays. An edit on a corner already removed stays there (it does not move on to the next one).
-    Returns [(i, j, turn, rmin, edit or None)], deleted corners left out."""
+    stays. An edit on a corner already removed stays there (it does not move on to the next one). within: the start and
+    finish (m along the road); a call added outside them is left out (a shorter variant keeps the full stage's edits),
+    and so is any edit of the full stage's that a variant inherits ("inherited") with its point outside them: it would
+    land on the variant's first or last corner. Returns [(i, j, turn, rmin, edit or None)], deleted corners left out."""
     out = [(*c, None) for c in corners]
     found = len(out)  # the detected corners; added ones come after
     for e in edits:
         x, y = e["xy"]
         k = int(np.argmin(np.hypot(p[:, 0] - x, p[:, 1] - y)))
         se = t[k]
+        if e.get("inherited") and within is not None and not within[0] <= se <= within[1]:
+            continue
         if e.get("add"):  # a corner the detection missed, ADDED_HALF m either side of the point
+            if within is not None and not within[0] <= se <= within[1]:
+                continue
             h = int(round((ADDED_HALF if e.get("severity") else WORDS_HALF) / STEP_M))
             turn = 1.0 if e.get("direction") == "left" else -1.0
             out.append((max(k - h, 0), min(k + h, len(t) - 1), turn, 0.0, e))
@@ -329,12 +337,15 @@ def make_pacenotes(
                 alone.append((*span, 0.0, 0.0))
             crests[span] = max(lost, crests.get(span, 0.0))
         found = sorted(found + alone)
-    corners = apply_edits(found, t, p, edits or [])
-    # a crest or a jump called by hand: the automatic ones near it are the same place
+    corners = apply_edits(found, t, p, edits or [], (start_m, finish_m))
+    # a crest or a jump called by hand: the automatic ones near it are the same place; one a variant inherits from
+    # outside its start and finish is not called in it (apply_edits), so it clears none of its own
     by_hand = [
-        t[int(np.argmin(np.hypot(p[:, 0] - e["xy"][0], p[:, 1] - e["xy"][1])))]
+        m
         for e in edits or []
         if any(_is_crest_word(w) for w in [*(e.get("pre") or []), *(e.get("extras") or [])])
+        for m in [t[int(np.argmin(np.hypot(p[:, 0] - e["xy"][0], p[:, 1] - e["xy"][1])))]]
+        if not (e.get("inherited") and not start_m <= m <= finish_m)
     ]
     for a, b in [k for k in crests if any(t[k[0]] - CREST_HAND_M < m < t[k[1]] + CREST_HAND_M for m in by_hand)]:
         del crests[a, b]

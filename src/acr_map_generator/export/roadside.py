@@ -229,7 +229,10 @@ TAPE_STEP = 4.0  # m along the road between the line's points: a pole at each
 # poles at most, by what they are: the game's median span on Munster's branches and on Sisteron's posts
 BARBED_WIRE = "barbed_wire"
 BARBED_GAP = {"branch": 6.2, "post": 4.3}
-LINE_KINDS = (*LINE_PROPS, TAPE_LINE, BARBED_WIRE)  # placed by hand only
+# the game's orange safety netting on wooden stakes, as the tape; m between two stakes at most: the game's median span
+SAFETY_NET = "safety_net"
+NET_GAP = 6.0
+LINE_KINDS = (*LINE_PROPS, TAPE_LINE, BARBED_WIRE, SAFETY_NET)  # placed by hand only
 # m: a ditch's lip held down (Plan.lip_hold) fades out as the terrain GRADE_REACH m behind it comes within this much of
 # the graded slope's top there, so the slope always meets the terrain before its reach ends
 LIP_MEET = 0.5
@@ -1152,7 +1155,7 @@ def build_objects(
                 run_line.append(en[0].tolist())
             lines.append({**r, "from_m": a, "to_m": b, "line": run_line})
             continue
-        if r["kind"] in (TAPE_LINE, BARBED_WIRE):
+        if r["kind"] in (TAPE_LINE, BARBED_WIRE, SAFETY_NET):
             en = tape_points(cl, hw, s, r["side"], a, b, r.get("offset_m"))
             if len(en) > 1:
                 lines.append({**r, "from_m": a, "to_m": b, "line": en.tolist()})
@@ -1378,7 +1381,7 @@ def _lonlat(stage, cl: np.ndarray, s: np.ndarray, m: np.ndarray) -> np.ndarray:
 def tape_points(
     cl: np.ndarray, hw, s: np.ndarray, side: str, a: float, b: float, offset: float | None, step: float = TAPE_STEP
 ) -> np.ndarray:
-    """Where a tape_line (or barbed_wire) from a to b (m along cl) has its poles (n, 2: E, N): `offset` m beyond the
+    """Where a tape_line (or barbed_wire, safety_net) from a to b (m along cl) has its poles (n, 2: E, N): `offset` m beyond the
     road's edge on its side (hw: the half widths, as plan_roadside's), `step` m along the road apart at most. Inside a
     tight bend the line would turn back on itself: the points nearer to the road than that are left out."""
     off = TAPE_OFFSET if offset is None else float(offset)
@@ -1396,8 +1399,9 @@ def tape_points(
 
 
 def tape_lines(stage, cl: np.ndarray, hw, s: np.ndarray, s0: float, s1: float) -> list[dict]:
-    """The stage's tape_line runs on the part s0..s1 of the road, as the rally day's tapes, and its barbed_wire runs, as
-    the game's barbed wire on their poles (rally_objects.build; run: the index among them)."""
+    """The stage's tape_line runs on the part s0..s1 of the road, as the rally day's tapes, its barbed_wire runs, as the
+    game's barbed wire on their poles, and its safety_net runs, as the game's safety netting on its stakes
+    (rally_objects.build; run: the index among them)."""
     out = []
     for i, r in enumerate(runs_in_metres(stage, cl, s)[0] if stage.config.roadside.runs else []):
         a, b = max(r["from_m"], s0), min(r["to_m"], s1)
@@ -1410,6 +1414,10 @@ def tape_lines(stage, cl: np.ndarray, hw, s: np.ndarray, s0: float, s1: float) -
             line = tape_points(cl, hw, s, r["side"], a, b, r["offset_m"], BARBED_GAP[poles])
             if len(line) > 1:
                 out.append({"kind": BARBED_WIRE, "line": line, "poles": poles, "run": i})
+        elif r["kind"] == SAFETY_NET and b > a:
+            line = tape_points(cl, hw, s, r["side"], a, b, r["offset_m"], NET_GAP)
+            if len(line) > 1:
+                out.append({"kind": SAFETY_NET, "line": line, "run": i})
     return out
 
 
@@ -1498,6 +1506,7 @@ def roadside_view(stage) -> dict:
             **{k: lp.offset for k, lp in LINE_PROPS.items()},
             TAPE_LINE: TAPE_OFFSET,
             BARBED_WIRE: TAPE_OFFSET,
+            SAFETY_NET: TAPE_OFFSET,
         },
         "ditch": {
             "depth_m": rs.ditch_depth_m,

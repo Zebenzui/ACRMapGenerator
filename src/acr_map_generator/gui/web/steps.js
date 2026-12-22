@@ -23,6 +23,7 @@ function setStep(n) {
   for (const b of document.querySelectorAll("#steps .step")) b.classList.toggle("on", +b.dataset.step === n);
   for (const el of document.querySelectorAll("#topbar .step-tools")) el.hidden = !el.dataset.step.split(" ").map(Number).includes(n);
   drawFetch(); // Route only
+  variants.place(); // Route only
   placeSearch.show(n === STEP.route); // finding where a route goes: Route only (#279)
   markFetch();
   for (const el of document.querySelectorAll("#step-pane .step-card")) el.hidden = +el.dataset.step !== n;
@@ -69,7 +70,7 @@ function hideRoute() {
   }
   $("route-views").hidden = true;
   state.routeStale = true;
-  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer];
+  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight, lineLayer];
   routeHidden = drawn.filter((g) => map.hasLayer(g));
   routeHidden.forEach((g) => map.removeLayer(g));
   for (const id of ["stage-box", "location-edit", "toml-panel", "legend"]) $(id).hidden = true;
@@ -327,15 +328,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
   // the log, whole, to the clipboard (to paste in an issue); the old way when the page may not use the clipboard API
   $("log-copy").onclick = async () => {
     const text = $("log").textContent;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const t = el("textarea", { value: text });
-      document.body.append(t);
-      t.select();
-      document.execCommand("copy");
-      t.remove();
-    }
+    await copyText(text);
     setStatus(t("map.log.copied", { count: text.split("\n").filter(Boolean).length }));
   };
   // the projects in the old folder go with it: move or copy, asked

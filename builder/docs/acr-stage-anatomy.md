@@ -107,7 +107,11 @@ Forward set in cell `22VG0QIP9ATUQI633K86KWPFP`; reverse set in `7FF9A0XR2HIRJVF
   6 segments, tension 0.6, `MI_BarbedWireFence`). `TapeLength` is 0.96 times the distance between the two ties in the
   world in all of them: 1.2 - 0.4 x tension. Munster's poles are branches (`SM_OldTreeBranchWgquchfs_Rotated`, scaled
   1 to 1.5, tied at the top, 53.24 cm up in the mesh) with `BodyInstance` `bOverrideMass` and `MassInKgOverride` 150;
-  Sisteron's are `SM_SmallFencesPole4` (tied at 112.85 cm), no mass of their own.
+  Sisteron's are `SM_SmallFencesPole4` (tied at 112.85 cm), no mass of their own. The safety netting is
+  `BC_LargeTapeActor_C` itself: 2820 lengths in the ten stages, the same properties as the barbed wire's and
+  `InitialParticlesPositions` (33 points: three rows of 11, 40 cm apart), a few `OverrideMaterials` (blue 384, rolled
+  nets 278, green 50; 2201 the blueprint's orange) or `TapeTension`. Most hang about 6 m between `SM_WoodenNarrowBeamShort`
+  stakes (1774, tied 50 cm above the mesh's middle) or `SM_WoodenNarrowBeam` (744, at 70 cm).
 - Render meshes are Nanite static meshes cooked into the cell packages.
 
 ## 3. Physics: `UBakedDataContainer` (`DA_<Stage>BakedData`) [V]

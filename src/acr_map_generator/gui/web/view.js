@@ -66,7 +66,7 @@ function setMarks(on) {
 // side: those that follow the road, two clicks along it (Side props), under their own caption on the map apart from
 // those put anywhere (Free props)
 const PROP_SETS = [
-  { id: "road-lines", side: true, name: "Road lines", how: "line", kinds: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire"] },
+  { id: "road-lines", side: true, name: "Road lines", how: "line", kinds: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"] },
   { id: "road-objects", side: true, name: "Road objects", how: "point", kinds: [] },
   { id: "rally-lines", cat: "lines", name: "Rally lines", how: "points" },
   { id: "control", cat: "control", name: "Control signs", how: "point" },
@@ -124,12 +124,14 @@ const ICONS = {
   crowd_barrier: '<path d="M3 6h14v9H3z" /><path d="M6 6v9M9 6v9M12 6v9M15 6v9" stroke-width="1" /><path d="M2 18l2-3M18 18l-2-3" />',
   tape_line: '<path d="M4 4v14M16 4v14" /><path d="M4 7c4 2.5 8 2.5 12 0" stroke-dasharray="3 2" stroke-width="2.4" />',
   barbed_wire: '<path d="M4 3l.8 7-.8 8M16 3l-.8 7 .8 8" /><path d="M4 6c4 1.5 8 1.5 12 0M4 11c4 1.5 8 1.5 12 0" stroke-width="1" /><path d="M7 6l2 2M9 6l-2 2M12 6l2 2M14 6l-2 2M7 11l2 2M9 11l-2 2M12 11l2 2M14 11l-2 2" stroke-width=".8" />',
+  safety_net: '<path d="M4 4v14M16 4v14" /><path d="M4 6h12M4 13h12" stroke-width="1.4" /><path d="M5 13l3.5-7 3.5 7 3.5-7M5 6l3.5 7 3.5-7 3.5 7" stroke-width=".7" />',
   tape: '<path d="M4 4v14M16 4v14" /><path d="M4 7c4 2.5 8 2.5 12 0" stroke-dasharray="3 2" stroke-width="2.4" />',
   no_public: '<circle cx="10" cy="8" r="6" /><path d="M6 12l8-8M10 14v4" />',
   junction_arrow: '<path d="M11.5 9.5V18" /><path d="M3 7l12-4v8z" />',
   distance_sign: '<path d="M2.5 3h15v9h-15zM10 12v6" /><path d="M6 5.8v3.6M9.4 5.8h1.6v3.6H9.4zM13.2 5.8h1.6v3.6h-1.6z" stroke-width="1.2" />',
   jump_measure: '<path d="M4 3h12v9H4zM10 12v6" /><path d="M6 9.5c2-5 6-5 8 0" stroke-width="1.3" stroke-dasharray="2 1.4" />',
   corner_cut: '<path d="M10 2v10M7 12h6v6H7zM9 4.5h2" />',
+  canopy_tent: '<path d="M3 9L10 3l7 6zM3 9v2h14V9M4.5 11v7M15.5 11v7" />',
   plastic_barrier: '<path d="M5 6h10l2.5 10h-15zM4 11h12" />',
   hay_bale: '<circle cx="10" cy="10" r="7.5" /><path d="M4.5 5q5.5 3 11 0M4.5 15q5.5-3 11 0" />',
   straw_bale: '<circle cx="10" cy="10" r="7.5" /><path d="M10 10c1-1.5 3 0 2 2s-5 1.5-5-1.5 4-5 6.5-3" />',

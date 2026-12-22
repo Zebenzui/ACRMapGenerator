@@ -12,7 +12,7 @@ internal static partial class Visuals
     /// meshes placed as components that reference them, GameMeshInstances, written into the cell) and the decor's room:
     /// what the visuals export has left after the sections so far and the vista (ExportRoom). acrMatClass: a game mesh
     /// section's material -> its class. gameGates: the start / finish gates placed by reference as the game's gantry
-    /// ([markers] gate_game_mesh, Visuals.GameGates.cs).
+    /// ([markers] gate_game_mesh, Visuals.GameGates.cs; with variants, the full stage's).
     static (Dictionary<string, ProcMesh.Section> secs, JsonObject rep, Dictionary<string, string> acrMatClass, bool gameGates) BuildObjects(
         LegacyPackage cell, int e, StageBuild.Ir ir, StageBuild.Placement pl, Toml cfg, Options opt, ObjectColliders.Result objects,
         Func<Splines.V3, bool> inPhysicsBounds, Func<string, bool>? dr2Materials, Func<CUE4Parse.FileProvider.DefaultFileProvider>? openGame,
@@ -41,7 +41,8 @@ internal static partial class Visuals
             // the ground under the gantries' legs: the sections so far but the dummy, posts and gates (Visuals.Build:
             // dummy, terrain, road, posts, gates, then the ground tiles and road looks)
             bool gameGates = byRef is not null && GameGatesOn(cfg) &&
-                             AddGameGates(byRef, ir, pl, cfg, objRep, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList());
+                             (ir.Drives is { } drives ? AddDriveGates(drives, () => new GameMeshInstances(Game) { Cull = byRef.Cull }, pl, cfg, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()) :   // fork extension: Variants.cs
+                             AddGameGates(byRef, ir, pl, cfg, objRep, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()));
             if (byRef is { Count: > 0 } && objRep["by_reference"] is JsonObject brep)
                 foreach (var (k, v) in byRef.Write(cell, Game().MappingsForGame!)) brep[k] = v?.DeepClone();
             if (byRef?.WriteKnockOver(cell, Game().MappingsForGame!, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()) is { } knocked) objRep["knock_over"] = knocked;   // fork extension: GameMeshInstances.KnockOver.cs

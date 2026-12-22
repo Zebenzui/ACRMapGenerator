@@ -25,7 +25,7 @@ Every image field of a track / variant / location row is a `DBReference {Table, 
 
 All are UI textures: TEXTUREGROUP_UI, sRGB, NeverStream, inline mips (one, except the T_Rally* logos, which have a full chain).
 Numbers on the info panel come from the variant row: `Length` (km), `Elevation` (Vector2D min / max m), `ElevationAtStart`,
-`Sectors[] {Length km, SurfaceType, DegradationLevel}`, `DifficultyLevel` (fork extension: an IR stage's own, spec `Variants[].DifficultyLevel`, `MenuDifficulty.cs`), `SurfaceTypes`, `StartLocation` (`GeoCoordinates`, int64 lat / long in degrees x 360000; fork extension: an IR stage's own start, spec `Variants[].Start`, `MenuInfo.cs`; DR2-ported stages, `gen-stage-specs.ps1`, have no `Start` and keep Hafren South's 52°27'N 3°41'W).
+`Sectors[] {Length km, SurfaceType, DegradationLevel}`, `DifficultyLevel` (fork extension: an IR stage's own, spec `Variants[].DifficultyLevel`, `MenuDifficulty.cs`), `AverageRoadWidness` (float, metres; fork extension: an IR stage's own, spec `Variants[].RoadWidth`, `MenuRoadWidth.cs`), `SurfaceTypes`, `StartLocation` (`GeoCoordinates`, int64 lat / long in degrees x 360000; fork extension: an IR stage's own start, spec `Variants[].Start`, `MenuInfo.cs`; DR2-ported stages, `gen-stage-specs.ps1`, have no `Start` and keep Hafren South's 52°27'N 3°41'W).
 
 ## What the build does (`menu_images = true`, set for every stage in `config/stages.toml`)
 
@@ -53,6 +53,8 @@ Spec block `"Menu": { "Images": true, "Art": "<DR2 loading tpk>", "ElevationOffs
 - Locations (`[locations.*]` in `config/stages.toml`; Wales and Greece stages join the vanilla rows, the others are new rows cloned from Wales):
   - `country` = a vanilla DT_Countries row (flag via its Icon -> DT_CountryFlags, and the "Nation" text). There is no Scotland row, so
     Scotland uses UnitedKingdom; Monte Carlo uses Monaco like ACR's own. Note the row spellings `FinlAnd` / `PolAnd`.
+  - `Discipline` (fork extension, ACRMG #419): Rally (DT_Disciplines) for every new location, whatever it is cloned from. The game's
+    one circuit is Livigno, the Snow template, whose clone was listed as a circuit; `verify` checks it.
   - `surface` = Gravel / Tarmac / Snow: the location's SurfaceTypesData (info-box surface %) comes from Wales / Alsace / Livigno, and every
     variant's SurfaceTypes, CarSetupDefaultSurfaceType and TireCompounds from WelesS4HafrenSouth / AlsaceS2Munster / LivignoTestTrack01
     (GravelOnly / TarmacSnow / FullSnow). Matches `config/surface-map.toml` (tarmac: Germany, Spain, Monte Carlo; snow: Sweden).
@@ -117,6 +119,11 @@ Spec block `"Menu": { "Images": true, "Art": "<DR2 loading tpk>", "ElevationOffs
     Hard 8-10), the rule that gives all six of the game's locations. Without any: the template's (Hafren South 7;
     Wales 6, Alsace 5 or Livigno 3 Medium / Easy). The encoding is checked first by a round trip of the templates' own
     values; `verify` checks each variant's level, each new location's value and band, and the bands against the game's.
+  - Road width (fork extension, `MenuRoadWidth.cs`, #418): a variant with `RoadWidth` (metres, 0-50; `gen-ir-spec.ps1`
+    takes the IR's `difficulty.width_m` to 0.1 m) gets it in `AverageRoadWidness`, the stage selection's "Road Width".
+    Without one: the template's (Hafren South 4.5). The game's own values are set by hand per location (Alsace 4.3,
+    Wales 4.5, Monte Carlo 5.5 / 7.1, Greece 6 / 8, Sweden 5.5 / 6.5, Livigno 18); a measured one is often below them.
+    The float is checked first by a round trip of the template's own value; `verify` checks each variant's width.
 - `verify`: DT_TracksTextures / Backgrounds / Logos keep every vanilla row identical; each stage texture row resolves to a Texture2D of the
   expected format / size in exactly that stage's container and not in vanilla; the track / variant fields point at them (or at the template's
   when there is no art); sectors add up to the stage length; variant surface fields equal the vanilla surface variant's. Per new location:

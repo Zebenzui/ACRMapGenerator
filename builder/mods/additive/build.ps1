@@ -153,6 +153,15 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
         if ($s.Marshals) { $sbArgs += @('--marshals-legacy', $legacy) }
         # fork extension: the spec's ReplayCameras (gen-ir-spec.ps1 -ReplayCameras): the replay's TV cameras along this road (ReplayCameras.cs)
         if ($s.ReplayCameras) { $sbArgs += @('--replay-cameras', '1') }
+        # fork extension: the spec's OwnLayers, [{Asset, Cells} or {Asset, Drive}]: the own data layers of the stage and of
+        # each variant (acr-ref DataLayers.cs, Variants.cs), copies of Hafren's forward gameplay layer asset; the spec's
+        # DataLayers rows point the menu at them
+        if ($s.OwnLayers) {
+            $ownFile = Join-Path $work "ownlayers-$idLower.json"
+            ConvertTo-Json -Depth 5 -InputObject @($s.OwnLayers) | Set-Content -Encoding utf8 $ownFile
+            $sbArgs += @('--own-layers', $ownFile, '--own-layers-template',
+                (Join-Path $legacy 'acr\Content\Environments\WalesS4HafrenSouth\DataLayers\DL_HafrenSouthFullForwardGameplayActors.uasset'))
+        }
         # road look: the spec's VisualStyle (gen-ir-spec.ps1: gravel_fine for a mostly GravelFine stage), else by the menu
         # surface: [textured.<style>] in config/visuals.toml (e.g. Tarmac -> Alsace asphalt, gravel_fine -> Loutraki gravel)
         if ($s.VisualStyle) { $sbArgs += @('--visuals-style', ([string]$s.VisualStyle).ToLowerInvariant()) }
@@ -279,6 +288,8 @@ if (@($specs | ? { $_.Location.Template -and $_.Location.Plates })) {
 foreach ($s in $specs) {
     # fork extension: the service park level of an IR spec, for stage-build's copy
     if ($s.IrDir -and $s.ServicePark) { $filters += "Levels/$($s.ServicePark)" }
+    # fork extension: the template of the stage's own data layer assets (OwnLayers)
+    if ($s.OwnLayers) { $filters += 'Environments/WalesS4HafrenSouth/DataLayers/DL_HafrenSouthFullForwardGameplayActors' }
     if (-not $s.Clone -or -not $s.Clone.Packages) { continue }
     foreach ($p in $s.Clone.Packages.PSObject.Properties.Name) { $filters += $p.Substring('/Game/'.Length) }
 }

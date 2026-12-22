@@ -78,8 +78,10 @@ comes from `stage.json` and can be overridden:
 | `-LogoRotate` | with `-LogoFrame`: the image turned clockwise about its centre, in degrees (default 0), spec `Location.LogoRotate` |
 | `-LogoBackground` | with `-LogoFrame`: the colour (#rrggbb) behind the image's transparent parts, spec `Location.LogoBackground`; default the style's plate colour (`assets/rally-plate/styles.json`) |
 | `-LogoOffsetX`, `-LogoOffsetY` | with `-LogoFrame`: the image's centre moved right / down by a share of the inside's width / height (default 0), spec `Location.LogoOffsetX` / `LogoOffsetY`; held (by the turned image's bounding box) so that a larger image still covers the inside and a smaller one stays inside it |
-| (difficulty) | from `difficulty.level` (1-10, the app's estimate from the pacenotes): spec `Variants[0].DifficultyLevel`, the menu's `DifficultyLevel`; a new location's `DifficultyLevelData` is the mean of its stages' (fork extension, `MenuDifficulty.cs`); none in the IR: the template's |
-| (start location) | always from `coordinates.start_geo`: spec `Variants[0].Start` {`Latitude`, `Longitude`} in degrees, the menu's `StartLocation` (fork extension, `MenuInfo.cs`); none in the IR: the template's |
+| (difficulty) | from `difficulty.level` (1-10, the app's estimate from the pacenotes): spec `Variants[].DifficultyLevel` (a variant's from its own file), the menu's `DifficultyLevel`; a new location's `DifficultyLevelData` is the mean of its stages' (fork extension, `MenuDifficulty.cs`); none in the IR: the template's |
+| (road width) | from `difficulty.width_m` (the median width of the timed gates), to 0.1 m: spec `Variants[].RoadWidth` (a variant's from its own file), the menu's `AverageRoadWidness` ("Road Width"; fork extension, `MenuRoadWidth.cs`); none in the IR: the template's 4.5 m |
+| (data layers) | always: two data layers of its own for the stage and for each variant (fork extension, acr-ref `DataLayers.cs`): spec `OwnLayers` (`DL_<Id>[_<name>]GameplayActors` with its `Drive`, whose gameplay cell and marshals' cells stage-build puts in it; `DL_<Id>[_<name>]RallyProps`), `DataLayers` (their `DT_DataLayers` rows `<Id>[_<name>]GameplayActors`, `<Id>[_<name>]RallyProps`) and each variant's `DataLayers` (its two rows). See [additive-plan.md](additive-plan.md) (a) and Variants below |
+| (start location) | always from `coordinates.start_geo`: spec `Variants[].Start` {`Latitude`, `Longitude`} in degrees, a variant's from its own file, the menu's `StartLocation` (fork extension, `MenuInfo.cs`); none in the IR: the template's |
 | `-SkySection` | a `config/sky.toml` section; default: the sun of the stage's own place, from `coordinates.start_geo` (spec `Sky`: a local summer afternoon; none in the IR: the host sky as shipped) |
 | `-SkyTimeZone` | that sun's UTC offset in force there on its date (ACRMG passes the legal one); default: the longitude's hour |
 | `-VisualStyle` | a `[textured.<style>]` of `config/visuals.toml` for the road look; default: `gravel_fine` (Loutraki's gravel road) for a gravel stage that is mostly `GravelFine`, the Greek stages' gravel, else by the surface (Tarmac: Monte Carlo's asphalt, Gravel: Hafren's gravel) |
@@ -230,6 +232,33 @@ Then the usual overlay, relocate, menu images and registry. `-Verify` re-reads e
 
 Output: `work\acr\additive\dist\<prefix>_s_<id>_P.*` per stage and `<prefix>_registry_P.*`.
 `-Prefix` overrides `$env:ACRXS_PREFIX` (default `zz_acrxs`).
+
+### Variants
+
+Fork extension. A Stage IR can list other ways to drive the stage (`variants` in `stage.json`, a `variants/<name>/stage.json` each).
+`gen-ir-spec.ps1` writes a spec variant for each after the full stage's (`Ir` is its name, `<Id>_<name>` its row), and they all end up
+in one level under one track:
+
+- **What is driven** is each variant's own. Each drive (the full stage and each variant) has two data layers of its own, as each of
+  the game's variants has: spec `OwnLayers` `DL_<Id>[_<name>]GameplayActors` (with its `Drive`: `full` or the variant's name) and
+  `DL_<Id>[_<name>]RallyProps` (empty for now), and its row in `DT_TracksVariants` names those two (`DataLayers`). Its gameplay cell, for its splines,
+  sectors, triggers, respawn walls and gantries, is one of Hafren's cells under that cell's name, in its GameplayActors layer
+  alone: first Hafren's four that are not spatially loaded, then cells of Hafren's grid, taken off it as the marshals' are
+  (`tools/acr-ref/Variants.cs`). stage-build's report has each one's cell and layer (`variant_layout`). With `ReplayCameras`, its replay cameras are there too,
+  from its own `variants/<name>/replay/cameras.json` (without the file: placed by the ground alone, along its road). Its pace notes are a table of its own, `DT_Pacenote_<name>`.
+- **What is seen** is shared, in a level that is always loaded (`StageVisuals`, held by the actor `AcrMgStage`): the road, the ground and the
+  objects. Without variants it all stays in the gameplay cell, as before.
+- **Hafren's other cells** go to one of Hafren's own layers (reverse RallyProps), which no row loads.
+- **The menu** has a route map, an elevation profile, sectors and surfaces per variant.
+
+- **Marshals** (`-Marshals`) stand at each drive's own start and finish. Hafren's two groups are moved to each drive's road, and each
+  group is saved as one of Hafren's cells, none of which the stage loads. Hafren's cells are loaded by distance to their square of its
+  grid, which a longer stage lies mostly outside of, so the cell is taken off it: it goes to the grid's top level, not spatially
+  loaded, with the drive's GameplayActors layer alone, as the gameplay cells are. The report has each group's cell (`marshals.drives`).
+
+The service park stays at the full stage's start. stage-build checks every variant as it checks the
+full stage; `-Verify` follows each menu row to its data layer, its cell and its pace notes, and its marshals' cells, which no other drive loads. Write the spec again
+when the IR's variants change: the registry refuses one that does not match.
 
 ## 3. Install
 
