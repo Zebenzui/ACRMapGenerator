@@ -102,7 +102,7 @@ pwsh -File mods\additive\build.ps1 -Stages work\acr\specs-ir -Verify
 
 For each spec with `IrDir`, `stage-build` runs with `--ir-producer 1` (fork extension: the rules for IRs from other
 producers only, e.g. the road's codes taken under the centreline itself) and without the DR2-only options (no DR2
-render ground, canopies or default sky), and adds what the IR carries: the vista ring when `render/vista.glb` exists, pace notes when
+render ground, canopies or default sky), and adds what the IR carries: the vista ring when `render/vista.glb` exists, pacenotes when
 `pacenotes.tokens` is non-empty, object collision when `objects` is set (drawn from the IR's object render meshes;
 with a ground bake, each wall class with an `object_<class>_texture` in `[textured]` of `config/visuals.toml` gets
 that game texture as a new MIC, box-mapped every `object_<class>_tile_m`; a template with `acr_render` {`mesh`,
@@ -263,7 +263,7 @@ in one level under one track:
   loaded, with the drive's GameplayActors layer alone, as the gameplay cells are. The report has each group's cell (`marshals.drives`).
 
 The service park stays at the full stage's start. stage-build checks every variant as it checks the
-full stage; `-Verify` follows each menu row to its data layer, its cell and its pace notes, and its marshals' cells, which no other drive loads. Write the spec again
+full stage; `-Verify` follows each menu row to its data layer, its cell and its pacenotes, and its marshals' cells, which no other drive loads. Write the spec again
 when the IR's variants change: the registry refuses one that does not match.
 
 ## 3. Install

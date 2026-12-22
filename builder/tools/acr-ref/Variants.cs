@@ -50,7 +50,7 @@ internal static class Variants
         /// Whether its cell is one of Hafren's grid, taken off it (Stream).
         public bool OffGrid => index >= SlotCells.Length;
         internal void Set(string cell, string layer) => (CellName, Layer) = (cell, layer);
-        /// Its gameplay cell and pace note table under a legacy root.
+        /// Its gameplay cell and pacenote table under a legacy root.
         public string Cell => $@"acr\Content\Levels\{World}\_Generated_\{CellName}";
         public string Pacenote => Full ? HostPaths.Pacenote : $@"acr\Content\Levels\{World}\{TableName}";
         string TableName => Full ? Table : "DT_Pacenote_" + Name;
@@ -70,7 +70,7 @@ internal static class Variants
         /// Hafren's cells that hold its marshals (Marshals.BuildDrives), each with the box they stand in (UE cm).
         public readonly Dictionary<string, (V3 lo, V3 hi)> MarshalCells = [];
 
-        /// The pace note table's package and object under this variant's name (below the level's folder: relocated with it).
+        /// The pacenote table's package and object under this variant's name (below the level's folder: relocated with it).
         public void NameTable(LegacyPackage pkg)
         {
             if (Full) return;
@@ -80,7 +80,7 @@ internal static class Variants
             pkg.SetPackageName(to);
         }
 
-        /// The host gameplay cell as this variant's: its pace note table, its gantries, the cell's own name.
+        /// The host gameplay cell as this variant's: its pacenote table, its gantries, the cell's own name.
         public void Finish(LegacyPackage cell, string usmap, JsonObject report)
         {
             if (Gates is { Count: > 0 })
