@@ -894,7 +894,7 @@ rally.duplicate = function () {
   if (planting.hl !== null) return terrain.startAdd(`tree_${planting.trees[planting.hl].kind}`);
   setStatus(t("props.status.noPicked"));
 };
-// Shift and the wheel: what the tool puts next, or the one picked, 15° a step, with Ctrl too 5° (Q and E 1°). Not Ctrl
+// Shift and the wheel: what the tool puts next, or the one picked, 15° a step, with Ctrl too 5° (Q and E 1°, with Shift 15°: no wheel needed). Not Ctrl
 // alone: a touchpad's pinch comes as Ctrl and the wheel, and zooms. Chromium sends Shift's as a sideways one; a trackpad
 // sends many small ones, which add up to a step
 const WHEEL_TURN = 15; // degrees
@@ -938,12 +938,12 @@ addEventListener("keydown", (e) => {
   const next = rally.placing();
   if ((e.code === "KeyQ" || e.code === "KeyE") && (next || rally.hl !== null)) {
     e.preventDefault();
-    const by = e.code === "KeyQ" ? -1 : 1;
+    const by = (e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? WHEEL_TURN : 1);
     if (next) rally.turnNext(by);
     else rally.nudge(by);
   }
 });
-// Q and E turn the one picked 1° left and right (held, on), Shift and the wheel 15°, with Ctrl 5°: shown at once, made
+// Q and E turn the one picked 1° left and right (with Shift 15°; held, on), Shift and the wheel 15°, with Ctrl 5°: shown at once, made
 // one change (one undo) once they rest, or before anything else is done (rally.settle)
 rally.nudge = function (by) {
   const i = rally.hl;
