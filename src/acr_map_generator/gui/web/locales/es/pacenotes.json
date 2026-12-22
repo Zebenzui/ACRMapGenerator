@@ -33,7 +33,7 @@
   "pacenotes.unsaved": "cambios sin guardar: Guardar (Ctrl+S)",
   "pacenotes.saved": "guardado: Build usa estas notas",
   "pacenotes.variant": "Notas de",
-  "pacenotes.variant.title": "Las variantes del tramo (1 · Ruta, bajo el tramo) tienen sus propias notas: aquí se elige cuáles se muestran, se recorren y se cambian",
+  "pacenotes.variant.title": "Las variantes del tramo (1 · Route, bajo el tramo) tienen sus propias notas: aquí se elige de cuáles se muestran, se recorren y se cambian",
   "pacenotes.variant.full": "el tramo completo",
   "pacenotes.variant.noDrive": "Una variante en sentido contrario no se recorre en 3D: el recorrido va en el sentido del tramo completo. El 3D muestra sus notas",
   "pacenotes.versions": "Versiones",

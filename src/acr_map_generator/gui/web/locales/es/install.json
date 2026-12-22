@@ -129,7 +129,7 @@
   "install.failed.kept": "El juego sigue teniendo el que estaba instalado antes.",
   "install.failed.notIn": "No entró nada de él en el juego.",
   "install.narrow": "La carretera en la salida tiene {{width}} m de ancho: por debajo de 4.5 m el juego puede no iniciar el tramo. Ensánchala en Route (W) o mueve la salida, luego Update.",
-  "install.narrow.variant": "La carretera en la salida de {{variant}} tiene {{width}} m de ancho: por debajo de 4.5 m el juego puede no iniciarla. Ensancha la carretera ahí en Route (W) o mueve la salida de esa variante, luego Update.",
+  "install.narrow.variant": "La carretera en la salida de {{variant}} tiene {{width}} m de ancho: por debajo de 4.5 m el juego puede no iniciar esa variante. Ensancha la carretera ahí en Route (W) o mueve la salida de esa variante, luego Update.",
   "install.narrow.confirm": "La carretera en la salida tiene menos de 4.5 m de ancho:\n{{lines}}\n\nEl juego puede no iniciar estos tramos. ¿Hacer Install de todos modos?",
   "install.on.heading": "Tramos instalados con sus nombres antiguos",
   "install.on.what_one": "{{count}} tramo está en el juego con su nombre antiguo: {{stages}}.",
