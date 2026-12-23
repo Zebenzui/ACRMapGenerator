@@ -32,7 +32,7 @@
   "pacenotes.noCalls": "Sin notas: {{error}}",
   "pacenotes.unsaved": "cambios sin guardar: Guardar (Ctrl+S)",
   "pacenotes.saved": "guardado: Build usa estas notas",
-  "pacenotes.variant.noDrive": "Una variante en sentido contrario no se recorre en 3D: el recorrido va en el sentido del tramo completo. El 3D muestra sus notas",
+  "pacenotes.variant.noDrive": "Una variante en sentido contrario se recorre en 3D una vez construida (6 · Build): hasta entonces el recorrido va en el sentido del tramo completo. El 3D muestra sus notas",
   "pacenotes.versions": "Versiones",
   "pacenotes.versions.title": "Las versiones de las notas del tramo: la elegida se muestra, se recorre y, una vez guardada, se incluye en el Build",
   "pacenotes.versions.first": "Mis notas",

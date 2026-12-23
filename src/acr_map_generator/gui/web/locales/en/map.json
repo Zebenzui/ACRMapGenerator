@@ -296,5 +296,6 @@
   "map.box.rally": "rally items: {{n}}",
   "map.box.rally.title": "The rally day's items (changed in Props): signs, tape, barriers, vehicles, marshals, spectators. Show or hide them on the map and in the 3D view",
   "map.v3.rally": "rally items",
-  "map.v3.rally.title": "The rally day's items the Stage IR places: signs, tape, barriers, vehicles, marshals, spectators (simple stand-ins)"
+  "map.v3.rally.title": "The rally day's items the Stage IR places: signs, tape, barriers, vehicles, marshals, spectators (simple stand-ins)",
+  "map.v3.driveNotBuilt": "This variant is not built yet: Build first (Update makes it)."
 }

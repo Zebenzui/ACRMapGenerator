@@ -32,7 +32,7 @@
   "pacenotes.noCalls": "No calls: {{error}}",
   "pacenotes.unsaved": "changes not saved: Save (Ctrl+S)",
   "pacenotes.saved": "saved: Build uses these",
-  "pacenotes.variant.noDrive": "A variant driven the other way is not driven in 3D: the drive goes the full stage's way. 3D shows its calls",
+  "pacenotes.variant.noDrive": "A variant driven the other way is driven in 3D once it is built (6 · Build): until then the drive goes the full stage's way. 3D shows its calls",
   "pacenotes.versions": "Versions",
   "pacenotes.versions.title": "The stage's versions of its calls: the one chosen is shown, driven and, once saved, built",
   "pacenotes.versions.first": "My calls",

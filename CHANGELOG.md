@@ -25,11 +25,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes; a
   shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
-  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props and 4 · Pacenotes, and the one clicked
-  there is the one each of them shows, until another is clicked: its start, finish and splits under its row, its road on
-  the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the rally items
-  outside its road, the full stage's and the other variants' own rally items), and its part of the elevation profile.
-  2 · Terrain shows the full stage. The menu
+  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes and 6 · Build, and the
+  one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,
+  its road on the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the
+  rally items outside its road, the full stage's and the other variants' own rally items), and its part of the elevation
+  profile. In 4 · Pacenotes' 3D one built is driven on its own road, either way (one not built yet in the stage's direction only, from its own start to its own end). 6 · Build shows its timed length, heights and start line as the last build made them, its Stage IR, and its
+  road in 3D on the full stage's level; one not built yet says Build first, and Update builds the full stage and every
+  variant. 2 · Terrain shows the full stage. The menu
   shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its
   length, start, sectors, surface split, elevation, difficulty and road width, and whether it is built yet; they share
   the stage's pictures. Build once, then install again.
@@ -43,6 +45,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The 3D view after driving** (Pacenotes, Build): once the car had been on the road, showing another stage (or a
+  variant in Build) stopped with "o.material.map.dispose is not a function" and showed nothing. The car's mirrors have
+  two materials, and clearing the view took them for one.
+- **FINISH stays the last card** (Pacenotes, the drive's cards and the map player's): with a corner close to the
+  finish, the FINISH card came before that corner's, as the finish is read 50 m before the line. The voice had them in
+  order.
 - **7 · Menu's road width is the stage's own** (#418): the table showed the template's 4.5 m for every stage, while
   the game's menu has had the width Build measures since #418. It is in a column of its own now, a stage built before
   #418 still marked as the template's.

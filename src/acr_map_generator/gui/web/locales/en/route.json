@@ -53,7 +53,7 @@
   "route.variants.noFile": "Fetch the stage first",
   "route.variants.most": "at most {{most}} besides the full stage",
   "route.variants.pick": "Show it on the map, and change it",
-  "route.variants.pick.here": "Show this one in Route, Props and Pacenotes",
+  "route.variants.pick.here": "Show this one in Route, Props, Pacenotes and Build",
   "route.variants.remove": "Remove",
   "route.variants.remove.title": "Remove this variant",
   "route.variants.rename": "Rename",

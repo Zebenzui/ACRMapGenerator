@@ -53,7 +53,7 @@
   "route.variants.noFile": "Haz primero el Fetch del tramo",
   "route.variants.most": "como máximo {{most}} además del tramo completo",
   "route.variants.pick": "Mostrarla en el mapa y editarla",
-  "route.variants.pick.here": "Mostrar esta en Ruta, Props y Notas",
+  "route.variants.pick.here": "Mostrar esta en Ruta, Props, Notas y Build",
   "route.variants.remove": "Eliminar",
   "route.variants.remove.title": "Eliminar esta variante",
   "route.variants.rename": "Renombrar",

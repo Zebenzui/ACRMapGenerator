@@ -362,7 +362,7 @@ notes.renameVersion = function (i, row) {
 // (the list, Ctrl+Z) comes here, and the Drive buttons (here and the 3D view's) are off while it shows
 notes.showDrive = function () {
   const v = notes.view || {};
-  const back = !!(v.variant && v.variant.reverse);
+  const back = !!notes.noDrive();
   const drive = document.querySelector('#notes-switch [data-nshow="drive"]');
   if (drive) {
     drive.disabled = back;
@@ -371,12 +371,17 @@ notes.showDrive = function () {
   // driving, the 3D view goes back to orbiting (its onMode puts notes.mode to "3d")
   if (notes.drive && window.viewer3d) window.viewer3d.blockDrive(notes.noDrive());
 };
-// why a 3D drive is not offered now (the button's tip), "": it is
-notes.noDrive = () => (notes.view && notes.view.variant && notes.view.variant.reverse ? t("pacenotes.variant.noDrive") : "");
-// another picked in the list under the stage: its calls (a reverse one is not driven: orbiting then)
+// why a 3D drive is not offered now (the button's tip), "": it is. A variant built is driven on its own road (either
+// way); one not built yet goes on the full stage's line, which a reversed one cannot be driven on
+notes.noDrive = () => {
+  const v = notes.view && notes.view.variant;
+  return v && v.reverse && !notes.view.drive_built ? t("pacenotes.variant.noDrive") : "";
+};
+// the variant whose own road the 3D view loads (built), or null: the full stage's line
+notes.drive3d = () => (notes.view && notes.view.variant && notes.view.drive_built ? notes.view.variant.name : null);
+// another picked in the list under the stage: its calls (a reversed one not built is not driven: orbiting then, as
+// draw's blockDrive has it)
 notes.pickVariant = async function () {
-  const v = variants.chosen();
-  if (v && v.reverse && notes.mode === "drive") await notes.setMode("3d");
   if (state.stage) await notes.select(state.stage, true);
 };
 variants.onChange(({ picked }) => {
@@ -1324,13 +1329,14 @@ notes.playTick = function (t) {
   if (P.view !== v) [P.profile, P.groups, P.view, P.cardKey] = [npProfile(v.line), npGroups(v), v, null]; // a call changed
   P.last = t;
   const i = Math.min(P.profile.length - 1, Math.floor(P.m / 4));
-  const want = P.m > v.finish_m ? Math.sqrt(2 * 3 * Math.max(0, 4 * (v.line.length - 1) - P.m)) : P.profile[i];
+  const end = v.end_m ?? 4 * (v.line.length - 1); // a variant: where its build ends its road
+  const want = P.m > v.finish_m ? Math.sqrt(2 * 3 * Math.max(0, end - P.m)) : P.profile[i];
   P.v += Math.max(-7 * dt, Math.min(4.8 * dt, want - P.v));
   const before = P.m;
   P.m += Math.max(0.5, P.v) * dt;
   for (const g of P.groups)
     if (g.read > before && g.read <= P.m && window.viewer3d && window.viewer3d.voiceOn()) window.viewer3d.speakCall(g.cs);
-  if (P.m >= 4 * (v.line.length - 1) - 1) return notes.playToggle(false);
+  if (P.m >= end - 1) return notes.playToggle(false);
   notes.playDraw();
   requestAnimationFrame(notes.playTick);
 };
@@ -1358,6 +1364,9 @@ notes.playCards = function () {
     }
     return { g, items, at: items[0].at, end: Math.max(...g.cs.map((c) => c.s1_m ?? c.gate_distance)) };
   });
+  // the finish (read 50 m before the line) passed only once the corners before it are: its row stays after theirs
+  const fin = rows.find((r) => r.g.cs[0].kind === "finish");
+  if (fin) fin.end = Math.max(fin.end, ...rows.map((r) => (r === fin ? -Infinity : r.end)));
   const upcoming = rows.filter((r) => r.end > P.m - 2).slice(0, 3);
   const past = rows.filter((r) => r.end <= P.m - 2).pop();
   const shown = past ? [past, ...upcoming] : upcoming;
@@ -1519,8 +1528,8 @@ notes.show3d = async function () {
     notes.mode = m; // the 3D view's own Orbit / Drive
     notes.markMode();
   };
-  window.viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reverse variant stays orbiting
-  await window.viewer3d.show(o.label);
+  window.viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reversed one not built stays orbiting
+  await window.viewer3d.show(o.label, notes.drive3d()); // a variant built: its own road on the full stage's level
   if (!notes.drive || state.stage !== o) return;
   const c = notes.carry;
   if (c) window.viewer3d.goToM(c.m);

@@ -296,5 +296,6 @@
   "map.box.rally": "elementos de rally: {{n}}",
   "map.box.rally.title": "Los elementos del día de rally (se cambian en Elementos): señales, cinta, barreras, vehículos, comisarios, público. Mostrarlos u ocultarlos en el mapa y en la vista 3D",
   "map.v3.rally": "elementos de rally",
-  "map.v3.rally.title": "Los elementos del día de rally que coloca el Stage IR: señales, cinta, barreras, vehículos, comisarios, público (sustitutos sencillos)"
+  "map.v3.rally.title": "Los elementos del día de rally que coloca el Stage IR: señales, cinta, barreras, vehículos, comisarios, público (sustitutos sencillos)",
+  "map.v3.driveNotBuilt": "Esta variante aún no está construida: construye primero (Actualizar la hace)."
 }
