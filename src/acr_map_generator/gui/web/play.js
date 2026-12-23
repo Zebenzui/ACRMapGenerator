@@ -10,6 +10,9 @@ const playView = {
   game: "closed", // closed, open, stuck (install/gamewatch.py)
   shown: null, // the last job of the step, its lines shown until the choice changes or the game closes
   ending: false, // ending a stuck game
+  untried: false, // the game was updated since the direct entry was checked, and it may be tried
+  trying: false, // the job started tries it
+  ask: false, // it was tried: was the session as chosen?
   asking: false, // pollPlayGame waits for its answer
 };
 
@@ -51,11 +54,25 @@ playView.refresh = async function () {
     fitWeather();
   }
   drawPlay();
+  readPlayCars(s);
 };
+// the installed game's own cars, once read (the first time, and after an update: some seconds)
+async function readPlayCars(s) {
+  let cars;
+  try {
+    cars = await api("play_cars");
+  } catch (e) {
+    reportError(e.message);
+    return;
+  }
+  if (playView.s !== s || JSON.stringify(cars) === JSON.stringify(s.cars)) return;
+  s.cars = cars;
+  drawPlay();
+}
 
 const playRow = (o) => (playView.s && playView.s.stages && playView.s.stages[o.label]) || null;
 const playStage = () => (playView.choice && state.outlines.find((o) => o.stage_id === playView.choice.stage)) || null;
-const playCar = () => playView.s.cars.find((c) => c.id === playView.choice.car);
+const playCar = () => playView.s.cars.find((c) => c.id === playView.choice.car) || playView.s.cars[0];
 const isSnow = (w) => playView.s.snow.includes(w);
 // in the game, or with a Stage IR to install from
 const inGame = (r) => !!r && (r.state === "installed" || r.state === "outdated");
@@ -115,7 +132,7 @@ function pickButton(on, onclick, props, ...children) {
 function drawPlay() {
   const s = playView.s;
   const has = !!(state.file && s && s.stages && playView.choice);
-  $("play-no-file").hidden = has || !s;
+  $("play-no-file").hidden = !!state.file || !s; // one just opened: its stages come in a moment
   $("play-body").hidden = !has;
   if (!has) return;
   drawPlayStages();
@@ -152,7 +169,7 @@ function drawPlayStages() {
 
 function drawPlayCars() {
   const cars = playView.s.cars;
-  const groups = ["all", ...new Set(cars.map((c) => c.group))];
+  const groups = ["all", ...new Set(cars.map((c) => c.group).filter(Boolean))]; // a class the app does not know has none
   $("play-groups").replaceChildren(
     ...groups.map((g) => {
       const b = el("button", { type: "button", className: g === playView.group ? "on" : "", textContent: t(`play.group.${g}`) });
@@ -169,11 +186,11 @@ function drawPlayCars() {
       .filter((c) => playView.group === "all" || c.group === playView.group)
       .map((c) =>
         pickButton(
-          c.id === playView.choice.car,
+          c === playCar(),
           () => choosePlay({ car: c.id }),
           { title: carName(c) },
           el("b", { textContent: carName(c) }),
-          el("small", { textContent: `${c.year} · ${t("play.power", { hp: c.hp })} · ${t(`play.drive.${c.drive}`)}` })
+          el("small", { textContent: [c.year, t("play.power", { hp: c.hp }), ...(c.drive ? [t(`play.drive.${c.drive}`)] : [])].join(" · ") })
         )
       )
   );
@@ -247,11 +264,24 @@ function drawPlayGo() {
   const o = playStage(), r = o && playRow(o);
   const j = inst.job && inst.job.running ? (inst.job.kind === "play" ? inst.job : null) : playView.shown;
   const running = !!(j && j.running);
-  const opened = !!j && j.state === "done" && playView.game !== "closed";
+  const opened = !!j && j.state === "done" && !playUntried(j) && playView.game !== "closed";
   const stuck = playView.game === "stuck" && !running;
+  const untried = playView.untried && !running && !stuck && playView.game === "closed";
   const missing = playView.s.missing;
   const box = $("play-state");
   const out = [];
+  if (playView.ask && !running) {
+    const answer = (good) => () => answerPlay(good);
+    out.push(
+      el(
+        "div",
+        { className: "play-note" },
+        el("b", { textContent: t("play.tried") }),
+        el("div", { textContent: t("play.tried.why") }),
+        el("div", { className: "play-answers" }, el("button", { type: "button", textContent: t("play.tried.yes"), onclick: answer(true) }), el("button", { type: "button", textContent: t("play.tried.no"), onclick: answer(false) }))
+      )
+    );
+  } else if (untried) out.push(el("div", { className: "play-note" }, el("b", { textContent: t("play.untried") }), el("div", { textContent: t("play.untried.why") })));
   if (stuck) out.push(el("div", { className: "play-note" }, el("b", { textContent: t("play.stuck") }), el("div", { textContent: t("play.stuck.why") })));
   else if (playView.game !== "closed" && !running && !opened) out.push(el("div", { className: "play-note", textContent: t("play.open") }));
   if (missing.length && !running) {
@@ -267,14 +297,14 @@ function drawPlayGo() {
     out.push(
       el("ul", { className: "play-steps" }, ...at.map(([k, st]) => el("li", { className: st }, el("span", { textContent: PLAY_MARKS[st] }), t(`play.step.${k}`))))
     );
-    if (opened) out.push(el("p", { textContent: t(playMenus(j) ? "play.openedMenus" : "play.opened") }));
+    if (opened) out.push(el("p", { textContent: t(j.exit_code === 4 ? "play.openedMenus.changed" : playMenus(j) ? "play.openedMenus" : "play.opened") }));
     if (j.state === "failed") out.push(el("p", { className: "error", textContent: failReasons(j) }));
   }
   box.replaceChildren(...out);
 
   const put = !!r && !inGame(r);
   const go = $("play-go"), update = $("play-update"), cancel = $("play-cancel");
-  go.textContent = running ? t("play.go.running") : stuck ? t("play.go.stuck") : t(put ? "play.go.install" : "play.go");
+  go.textContent = running ? t("play.go.running") : stuck ? t("play.go.stuck") : t(untried ? "play.go.try" : put ? "play.go.install" : "play.go");
   const can = !anyJob() && !missing.length && !!o && playable(r) && !playView.ending;
   go.disabled = !can || playView.game === "open";
   update.hidden = running || !(r && r.state === "outdated" && !r.error && !r.renamed);
@@ -282,9 +312,11 @@ function drawPlayGo() {
   update.title = r && r.why ? r.why.join(", ") : "";
   cancel.hidden = !running;
   $("play-menus").classList.toggle("off", anyJob() || playView.game !== "closed");
+  $("play-note").hidden = untried; // "no time is uploaded" was not checked with this version of the game
   $("play-note").textContent = running || opened ? t("play.nextTime") : t(put ? "play.note.install" : "play.note");
 }
 // opened with its menus: asked for, or the game changed since the direct entry was checked (exit code 4, install/jobs.py)
+const playUntried = (j) => j.kind === "play" && j.exit_code === 5; // not opened: the player is asked whether to try
 const playMenus = (j) => j.exit_code === 4 || !j.steps.some((x) => x.step === "prepare");
 
 // --- the job ---
@@ -305,12 +337,23 @@ async function startPlay(putIn) {
       drawPlayGo();
     }
   }
-  await runPlay("play", o.label, playView.choice, putIn);
+  await runPlay("play", o.label, { ...playView.choice, car: playCar().id }, putIn, playView.untried);
+}
+// whether the session tried with an updated game was as chosen: kept, or asked again the next time
+async function answerPlay(good) {
+  playView.ask = false;
+  if (good) {
+    playView.untried = false;
+    await api("play_found_good").catch((e) => reportError(e.message));
+  }
+  drawPlayGo();
 }
 async function runPlay(call, ...args) {
   try {
     const job = await api(call, ...args);
     playView.shown = null;
+    playView.ask = false;
+    playView.trying = call === "play" && playView.untried;
     watchInstallJob(job, []); // install.js
   } catch (e) {
     playView.shown = { kind: "play", state: "failed", steps: [], error: e.message, reasons: [] };
@@ -322,7 +365,12 @@ async function runPlay(call, ...args) {
 playView.onJob = function (j) {
   if (!j.running) {
     playView.shown = j;
-    if (j.state === "done") playView.game = "open";
+    if (j.state === "done" && !playUntried(j)) playView.game = "open";
+    if (j.state === "done" && j.steps.some((x) => x.step === "prepare")) {
+      playView.ask = playView.trying && j.exit_code === 0;
+      playView.untried = playView.ask || playUntried(j); // until it is found good
+    }
+    playView.trying = false;
   }
   if (playView.s && playView.choice && state.stepNo === STEP.play) drawPlayGo();
 };

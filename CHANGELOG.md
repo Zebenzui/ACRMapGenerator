@@ -31,8 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   weather, the start time and how wet (or snowy) the road is, and press Play; the choice is kept for the project. It
   opens the full stage (its variants are in the game's menus). A stage not in the game yet is installed first, and one
   out of date can be updated first. The session is offline: no time is uploaded. Nothing of it stays in the game: the
-  next start from Steam is the normal one, and the game can be opened with its menus from here too. After a game
-  update that changes what this relies on, the game opens with its menus.
+  next start from Steam is the normal one, and the game can be opened with its menus from here too. The cars are read
+  from the installed game. After a game update that changes what this relies on, Play says so: when its changes still
+  fit, it can be tried anyway and remembers it once it went well; else the game opens with its menus.
 - **A game left running in the background** (9 · Play): when its window closed but its process did not end, so that Steam
   opens no other game, Play says so and can end it.
 

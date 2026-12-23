@@ -13,14 +13,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 import time
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
 from .. import weather
 from ..core import paths
+from ..core.files import run_text, write_atomic
 from ..job import check_cancelled
 from . import folders, gamewatch, jobs, needs, status
 
@@ -32,7 +36,7 @@ OPEN_TIMEOUT_S = 120  # Steam may have to start first
 NEEDS = ("game", "pwsh", "dotnet", "work", "retoc")
 
 # The game's cars as its table has them (game 1.0, DT_Cars): row, make, name, year, hp, driven wheels, and the group the
-# page lists them by (its classes put together: H1-H3; B1, B2 and S; A8; K11; WR20; Rally2 and Rally4)
+# page lists them by. Shown until the installed game's own are read (read_cars), and when they cannot be.
 CARS = [
     dict(zip(("id", "make", "name", "year", "hp", "drive", "group"), c))
     for c in (
@@ -58,6 +62,18 @@ CARS = [
         ("VWPoloGTIR5", "Volkswagen", "Polo GTI R5", 2018, 272, "four", "rally2"),
     )
 ]
+CARS_TABLE = "/Game/Data/Database/Main/CarSelection/DT_Cars"
+MAKES = {"AlfaRomeo": "Alfa Romeo", "Citroen": "Citroën", "Skoda": "Škoda"}  # the table has the makes' row names
+DRIVES = {"Rear": "rear", "Front": "front", "Four": "four"}
+# the game's car classes put together; a car of another class has no group: it is listed with them all
+GROUPS = (
+    (r"H\d", "historic"),
+    (r"WR\d", "wrc"),
+    (r"Rally\d", "rally2"),
+    (r"B\d|S$", "groupB"),
+    (r"A\d", "groupA"),
+    (r"K\d", "kitCar"),
+)
 # The game's weather types (EWeatherType), by the names the page has for them
 WEATHERS = {
     "clear": 0,
@@ -83,6 +99,80 @@ def weathers(region: str | None) -> list[str]:
     return [w for w in WEATHERS if snows or w not in SNOW]
 
 
+# --- the cars, read from the installed game ---
+
+
+def _cars_file() -> Path | None:
+    work = folders.work_dir()
+    return work / "acr" / "play" / "cars.json" if work else None
+
+
+def _kept_cars() -> dict:
+    """The cars read last, {"game": the build they are of, "cars": [...]}; empty when none were."""
+    f = _cars_file()
+    try:
+        kept = json.loads(f.read_text(encoding="utf-8")) if f else {}
+        return kept if all(set(CARS[0]) <= set(c) for c in kept["cars"]) and kept["cars"] else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def cars() -> list[dict]:
+    """The game's cars: those read from it last, else the ones known (CARS)."""
+    return _kept_cars().get("cars") or CARS
+
+
+def cars_of(rows: dict) -> list[dict]:
+    """The cars of the game's table (DT_Cars' rows as acr-ref exports them), by make and year. One without a name is left
+    out; a make, class or drive that is not known yet does not stop the others."""
+    out = []
+    for row, r in rows.items():
+        try:
+            make = r["Manufacturer"]["Row"]
+            name = (r["Name"].get("LocalizedString") or r["Name"].get("SourceString") or "").strip()
+            year, hp = int(r["ModelYear"]), int(r["Power"])
+            drive, of = (r.get("WheelDrive") or {}).get("Row"), str((r.get("Class") or {}).get("Row"))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if not name:
+            continue
+        make = MAKES.get(make, make)
+        group = next((g for pattern, g in GROUPS if re.match(pattern, of)), None)
+        name = name.removeprefix(f"{make} ")  # "Mini Cooper S", of Mini
+        out.append(dict(zip(CARS[0], (row, make, name, year, hp, DRIVES.get(drive), group))))
+
+    def plain(s: str) -> str:
+        return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().casefold()
+
+    return sorted(out, key=lambda c: (plain(c["make"]), c["year"], c["name"]))
+
+
+def read_cars() -> list[dict]:
+    """The installed game's cars, read from its table with acr-ref and kept until the game's build changes. It needs what
+    installing a stage leaves in the work folder (acr-ref, the usmap of this build): without them, or when the table cannot
+    be read, the cars there are (cars). A few seconds the first time: asked for apart from play_states."""
+    game, work = folders.game_dir(), folders.work_dir()
+    tool = work / "bin" / "acr-ref" / "acr-ref.exe" if work else None
+    if game is None or not tool or not tool.is_file():
+        return cars()
+    usmap, _ = needs.usmap(game, work)
+    if usmap is None or _kept_cars().get("game") == usmap.stem:
+        return cars()
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "cars.json"
+        args = [str(tool), "export", CARS_TABLE, "--game", str(game), "--usmap", str(usmap), "--out", str(out)]
+        try:
+            run_text(args, timeout=60, check=True, creationflags=needs.NO_WINDOW)
+            rows = json.loads(out.read_text(encoding="utf-8-sig"))[0]["Rows"]
+        except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError):
+            return cars()
+    found = cars_of(rows) if isinstance(rows, dict) else []
+    if found:
+        _cars_file().parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(_cars_file(), json.dumps({"game": usmap.stem, "cars": found}, indent=1, ensure_ascii=False))
+    return cars()
+
+
 # --- the session chosen, kept per project in the app's settings ---
 
 
@@ -100,7 +190,7 @@ def clean_choice(choice: dict | None) -> dict:
 
     return {
         "stage": c["stage"] if isinstance(c["stage"], str) else None,
-        "car": c["car"] if c["car"] in {x["id"] for x in CARS} else DEFAULT["car"],
+        "car": c["car"] if c["car"] in {x["id"] for x in cars()} else DEFAULT["car"],
         "weather": c["weather"] if c["weather"] in WEATHERS else DEFAULT["weather"],
         "hour": number("hour", 23.99),
         "wet": number("wet", 1.0),
@@ -149,6 +239,30 @@ def installed(stage_dir: Path, work: Path | None, game: Path | None) -> dict | N
 def missing(reqs: list[dict]) -> list[dict]:
     """Of the builder's requirements, those a session needs and are not there."""
     return [r for r in reqs if r["key"] in NEEDS and not r["ok"]]
+
+
+# --- a game updated since the session was checked ---
+
+
+def _version() -> str | None:
+    """What stands for the game's files a session changes, as they were at the last one (the script writes it)."""
+    work = folders.work_dir()
+    try:
+        return (work / "acr" / "play" / "version.txt").read_text(encoding="utf-8").strip() or None if work else None
+    except OSError:
+        return None
+
+
+def versions_found_good() -> list[str]:
+    return [v for v in paths.load_settings().get("play_versions", []) if isinstance(v, str)]
+
+
+def found_good() -> None:
+    """The player tried a session with the game as it is now and it was as chosen: it is made without asking from here on,
+    until the game changes again."""
+    now, good = _version(), versions_found_good()
+    if now and now not in good:
+        paths.save_settings({**paths.load_settings(), "play_versions": [*good, now]})
 
 
 # --- the start ---
@@ -252,11 +366,17 @@ def menus_job(log: Callable[[str], None]) -> jobs.InstallJob:
 
 
 def play_job(
-    stage_id: str, stage_dir: Path, choice: dict, log: Callable[[str], None], install: jobs.InstallJob | None = None
+    stage_id: str,
+    stage_dir: Path,
+    choice: dict,
+    log: Callable[[str], None],
+    install: jobs.InstallJob | None = None,
+    try_it: bool = False,
 ) -> jobs.InstallJob:
     """The session's pak made, then the game opened with it. `install`: the job that puts the stage into the game first
     (jobs.install_job, not started), its steps run before. When the game's files are not the ones the session was checked
-    with (jobs.NOT_CHECKED, after a game update), the game is opened as always: the job's exit_code says so."""
+    with, after a game update, the job's exit_code says so: jobs.NOT_FITTING, and the game is opened as always; or
+    jobs.UNTRIED, and it is not opened: `try_it` makes the session all the same, asked for by the player (found_good)."""
     game, work = _ready(), folders.require_work()
     lacking = missing(needs.requirements())
     if lacking:
@@ -279,9 +399,14 @@ def play_job(
             *("-Track", stage["row"], "-Car", choice["car"], "-Weather", str(WEATHERS[choice["weather"]])),
             *("-Hour", f"{choice['hour']:.4f}", "-Wetness", f"{0 if snow else choice['wet']:.3f}"),
             *("-Snow", f"{choice['wet'] if snow else 0:.3f}", "-Out", str(out)),
+            *(("-Accept", ",".join(good)) if (good := versions_found_good()) else ()),
+            *(("-Try",) if try_it else ()),
         )
 
     def open_it() -> None:
+        if job.exit_code == jobs.UNTRIED:
+            log("  the game has changed since the direct entry was checked: it may be tried")
+            return
         pak = out if (out / f"{PAK}.utoc").is_file() else None
         if pak is None:
             log("  the game has changed since the direct entry was checked: opened with its menus")
@@ -290,7 +415,8 @@ def play_job(
 
     env = install.env if install else jobs.environment(game, work, None)
     steps = [*(install.plan if install else []), (stage_id, "prepare", prepare), (stage_id, "open", open_it)]
-    return jobs.InstallJob("play", steps, env=env, cwd=folders.BUILDER, log=log)
+    job = jobs.InstallJob("play", steps, env=env, cwd=folders.BUILDER, log=log)
+    return job
 
 
 def states(stages: list[tuple[str, str]], rows: dict, stage_dir: Callable[[str], Path | None]) -> dict:

@@ -1762,7 +1762,7 @@ class Api:
         from ..install import gamewatch, play
 
         out: dict = {
-            "cars": play.CARS,
+            "cars": play.cars(),
             "weathers": list(play.WEATHERS),
             "snow": list(play.SNOW),
             "missing": play.missing(install.requirements()),
@@ -1790,9 +1790,23 @@ class Api:
         return play.write_choice(self._play_project(), choice)
 
     @_safe
-    def play(self, key: str, choice: dict, put_in: bool = False) -> dict:
+    def play_cars(self) -> list:
+        """The installed game's cars, read from it when they were not yet (install.play.read_cars)."""
+        from ..install import play
+
+        return play.read_cars()
+
+    @_safe
+    def play_found_good(self) -> None:
+        """The session just tried with an updated game was as chosen (install.play.found_good)."""
+        from ..install import play
+
+        play.found_good()
+
+    @_safe
+    def play(self, key: str, choice: dict, put_in: bool = False, try_it: bool = False) -> dict:
         """Open the game at this stage's service park with the session chosen (in the background; see install_status);
-        put_in: install the stage first, as Install does."""
+        put_in: install the stage first, as Install does; try_it: also with an updated game it was not checked with."""
         from ..core.stage import stage_file_for
         from ..install import play
 
@@ -1804,7 +1818,7 @@ class Api:
         first = self._install_job([key]) if put_in else None
         play.write_choice(self._play_project(), choice)
         folder = stage_file_for(st.stage_id, s.location["id"]).parent
-        self._install = play.play_job(st.stage_id, folder, choice, s.log.append, first).start()
+        self._install = play.play_job(st.stage_id, folder, choice, s.log.append, first, try_it).start()
         return self._install.snapshot()
 
     @_safe

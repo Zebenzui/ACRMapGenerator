@@ -99,8 +99,100 @@ def test_the_page_has_a_word_for_every_car_group_drive_and_weather():
 def test_the_script_and_the_app_agree():
     script = (ROOT / "builder" / "scripts" / "play-session.ps1").read_text(encoding="utf-8")
     assert f"'{play.PAK}.utoc'" in script
-    assert f"exit {jobs.NOT_CHECKED}" in script
+    assert f"-in {jobs.NOT_FITTING}, {jobs.UNTRIED})" in script
+    program = (ROOT / "builder" / "tools" / "acr-play" / "Program.cs").read_text(encoding="utf-8")
+    assert all(f"return {code};" in program for code in (jobs.NOT_FITTING, jobs.UNTRIED))
+    page = (WEB / "play.js").read_text(encoding="utf-8")
+    assert f"j.exit_code === {jobs.UNTRIED};" in page and f"j.exit_code === {jobs.NOT_FITTING} " in page
     assert len({c["id"] for c in play.CARS}) == len(play.CARS) == 20
+
+
+# --- the game's cars ---
+
+
+def _row(make: str, name: str, year: int, hp: int, drive: str, of: str) -> dict:
+    """A row of the game's car table as acr-ref exports it, what the app reads of it."""
+    return {
+        "Manufacturer": {"Table": "Manufacturers", "Row": make},
+        "Name": {"Key": "x", "SourceString": name, "LocalizedString": name},
+        "ModelYear": year,
+        "Power": hp,
+        "WheelDrive": {"Table": "WheelDrives", "Row": drive},
+        "Class": {"Table": "CarsClasses", "Row": of},
+    }
+
+
+CLASS = {"historic": "H2", "wrc": "WR20Evo1", "rally2": "Rally4", "groupB": "S", "groupA": "A8_Evo3", "kitCar": "K11"}
+
+
+def _table() -> dict:
+    """The table of the game the known cars are from (CARS), in another order."""
+    makes = {v: k for k, v in play.MAKES.items()}
+    drives = {v: k for k, v in play.DRIVES.items()}
+    return {
+        c["id"]: _row(
+            makes.get(c["make"], c["make"]), c["name"], c["year"], c["hp"], drives[c["drive"]], CLASS[c["group"]]
+        )
+        for c in reversed(play.CARS)
+    }
+
+
+def test_the_cars_of_the_game_known_come_out_as_they_are_written_here():
+    assert play.cars_of(_table()) == play.CARS
+
+
+def test_a_car_new_in_the_game_is_listed_whatever_is_not_known_of_it():
+    rows = {**_table(), "New": _row("Lada", "Lada VFTS", 1983, 160, "Six", "Z1"), "Bad": {"Name": None}, "None": None}
+    new = [c for c in play.cars_of(rows) if c["id"] not in {x["id"] for x in play.CARS}]
+    assert new == [
+        {"id": "New", "make": "Lada", "name": "VFTS", "year": 1983, "hp": 160, "drive": None, "group": None},
+    ]
+
+
+@pytest.fixture
+def table(tmp_path, game, monkeypatch):
+    """acr-ref in the work folder, put in its place: writes the table it is given and counts its calls."""
+    tool = tmp_path / "work" / "bin" / "acr-ref" / "acr-ref.exe"
+    tool.parent.mkdir(parents=True)
+    tool.write_bytes(b"")
+    t = {"rows": _table(), "build": "100", "calls": 0}
+
+    def export(args, **kw):
+        t["calls"] += 1
+        if t["rows"] is None:
+            raise subprocess.CalledProcessError(2, args)
+        Path(args[args.index("--out") + 1]).write_text(json.dumps([{"Rows": t["rows"]}]), encoding="utf-8")
+
+    monkeypatch.setattr(play, "run_text", export)
+    monkeypatch.setattr(play.needs, "usmap", lambda g, w: (Path(f"{t['build']}.usmap") if t["build"] else None, True))
+    return t
+
+
+def test_the_cars_are_read_once_for_each_version_of_the_game(table):
+    table["rows"]["New"] = _row("Lada", "VFTS", 1983, 160, "Rear", "B2")
+    assert "New" not in {c["id"] for c in play.cars()}  # not read yet
+    assert "New" in {c["id"] for c in play.read_cars()}
+    assert play.read_cars() == play.cars() and table["calls"] == 1
+    assert play.clean_choice({"car": "New"})["car"] == "New"
+    table["build"] = "101"
+    del table["rows"]["New"]
+    assert play.read_cars() == play.CARS and table["calls"] == 2
+
+
+@pytest.mark.parametrize("gone", ["table", "usmap", "tool", "kept"])
+def test_cars_that_cannot_be_read_leave_those_there_are(tmp_path, table, gone):
+    if gone == "table":
+        table["rows"] = None
+    elif gone == "usmap":  # after an update, until the mappings of the new version are made
+        table["build"] = None
+    elif gone == "tool":
+        (tmp_path / "work" / "bin" / "acr-ref" / "acr-ref.exe").unlink()
+    else:
+        table["rows"] = None
+        kept = tmp_path / "work" / "acr" / "play" / "cars.json"
+        kept.parent.mkdir(parents=True)
+        kept.write_text('{"game": "100", "cars": [{"id": "Half"}]}', encoding="utf-8")
+    assert play.read_cars() == play.CARS
 
 
 # --- the stages ---
@@ -170,13 +262,44 @@ def test_a_session_is_prepared_with_what_was_chosen_then_opened(tmp_path, game, 
 @windows
 def test_a_changed_game_is_opened_with_its_menus(tmp_path, game, monkeypatch):
     stage, seen, lines = _put_in(tmp_path), _steps(monkeypatch), []
-    refused = [sys.executable, "-c", f"import sys; sys.exit({jobs.NOT_CHECKED})"]
+    refused = [sys.executable, "-c", f"import sys; sys.exit({jobs.NOT_FITTING})"]
     monkeypatch.setattr(jobs, "pwsh", lambda *a: refused)
     job = play.play_job("p_ss4", stage, {}, lines.append).start()
     job.wait(30)
     snap = job.snapshot()
-    assert (snap["state"], snap["exit_code"], seen["pak"]) == ("done", jobs.NOT_CHECKED, None)
+    assert (snap["state"], snap["exit_code"], seen["pak"]) == ("done", jobs.NOT_FITTING, None)
     assert any("opened with its menus" in ln for ln in lines)
+
+
+@windows
+def test_an_updated_game_that_still_fits_is_opened_only_when_asked_to_try(tmp_path, game, monkeypatch):
+    stage, seen, lines = _put_in(tmp_path), _steps(monkeypatch), []
+    record = jobs.pwsh
+    monkeypatch.setattr(jobs, "pwsh", lambda *a: [sys.executable, "-c", f"import sys; sys.exit({jobs.UNTRIED})"])
+    job = play.play_job("p_ss4", stage, {}, lines.append).start()
+    job.wait(30)
+    snap = job.snapshot()
+    assert (snap["state"], snap["exit_code"], "pak" in seen) == ("done", jobs.UNTRIED, False)
+    called = []
+    monkeypatch.setattr(jobs, "pwsh", lambda *a: called.append(a) or record(*a[:1]))
+    play.play_job("p_ss4", stage, {}, print).plan[0][2]()
+    play.play_job("p_ss4", stage, {}, print, try_it=True).plan[0][2]()
+    assert ["-Try" in a for a in called] == [False, True]
+
+
+@windows
+def test_a_version_of_the_game_found_good_is_not_asked_about_again(tmp_path, game, monkeypatch):
+    stage, seen = _put_in(tmp_path), _steps(monkeypatch)
+    play.found_good()  # nothing was made yet
+    assert play.versions_found_good() == []
+    version = tmp_path / "work" / "acr" / "play" / "version.txt"
+    version.parent.mkdir(parents=True)
+    for v in ("aa", "aa", "bb"):
+        version.write_text(v, encoding="utf-8")
+        play.found_good()
+    assert play.versions_found_good() == ["aa", "bb"]
+    play.play_job("p_ss4", stage, {}, print).plan[0][2]()
+    assert seen["args"]["-Accept"] == "aa,bb"
 
 
 @windows

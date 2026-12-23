@@ -497,6 +497,7 @@ async function pollInstall() {
   if (j.kind === "check" && j.state === "done") msg = t(j.exit_code === 3 ? "install.check.outdated" : "install.check.current");
   const error = failureText(j, inst.states); // the states as they were before the job: refresh reads them again
   setStatus(error ? t("install.status.doneError", { what: msg, seconds: j.seconds, error }) : t("install.status.done", { what: msg, seconds: j.seconds }));
+  if (playUntried(j)) setStatus(t("play.untried")); // nothing was opened (play.js)
   $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : "";
   $("inst-error").hidden = !error;
   if (j.kind === "install" && j.state === "done") creditsNote();

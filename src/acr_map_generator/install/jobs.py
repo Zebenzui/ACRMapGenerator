@@ -22,10 +22,11 @@ ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in it
 # a line of ~ under it, then the message on lines of "     | ...".
 PS_ERROR = re.compile(r"^(?:[A-Za-z.]*Exception|Write-Error|[A-Za-z]*Error): ")
 PS_LINE = re.compile(r"^\s*(?:Line|\d+)?\s*\|(?: (.*))?$")
-# a step's exit code that is an answer, not a failure (the job's exit_code has it): the check's "out of date", and Play's
-# "the game's files are not the ones the session was checked with" (scripts/play-session.ps1)
-OUT_OF_DATE, NOT_CHECKED = 3, 4
-ANSWERS = {("check", "check"): OUT_OF_DATE, ("play", "prepare"): NOT_CHECKED}
+# a step's exit codes that are an answer, not a failure (the job's exit_code has it): the check's "out of date", and Play's
+# when the game's files are not the ones the session was checked with (scripts/play-session.ps1): it does not fit them,
+# or it does and may be tried
+OUT_OF_DATE, NOT_FITTING, UNTRIED = 3, 4, 5
+ANSWERS = {("check", "check"): (OUT_OF_DATE,), ("play", "prepare"): (NOT_FITTING, UNTRIED)}
 
 
 def failure_reasons(lines: list[str]) -> list[str]:
@@ -206,7 +207,7 @@ class InstallJob(Job):
                         self.exit_code = code
                 if self._cancel.is_set() and code != 0:
                     raise Cancelled()
-                ok = code == 0 or code == ANSWERS.get((self.kind, name))
+                ok = code == 0 or code in ANSWERS.get((self.kind, name), ())
                 with self._lock:
                     self.steps[i]["status"] = "done" if ok else "failed"
                 if not ok:

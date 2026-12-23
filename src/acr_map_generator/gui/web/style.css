@@ -553,6 +553,7 @@ body.step-install aside, body.step-install #splitter, body.step-install #toml-pa
 #play-menus.off { pointer-events: none; opacity: .5; }
 .play-kept { margin: 12px 0 0; padding: 8px 16px; border-top: 1px solid var(--line); }
 .play-note { border-left: 3px solid var(--warn); background: var(--panel); padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+.play-answers { display: flex; gap: 8px; }
 .play-steps { font-size: 13px; }
 .play-steps li { display: flex; gap: 8px; padding: 3px 0; }
 .play-steps li span { width: 16px; text-align: center; }
