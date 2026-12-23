@@ -30,7 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the rally items
   outside its road, the full stage's and the other variants' own rally items), and its part of the elevation profile.
   2 · Terrain shows the full stage. The menu
-  shows each one's own difficulty and road width. Build once, then install again.
+  shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its
+  length, start, sectors, surface split, elevation, difficulty and road width, and whether it is built yet; they share
+  the stage's pictures. Build once, then install again.
 
 ### Changed
 
@@ -41,6 +43,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **7 · Menu's road width is the stage's own** (#418): the table showed the template's 4.5 m for every stage, while
+  the game's menu has had the width Build measures since #418. It is in a column of its own now, a stage built before
+  #418 still marked as the template's.
 - **A variant's start, finish and splits are its own in 1 · Route** (#529): with a variant open, the map showed the full
   stage's splits (3, 2, 1 on a reversed one; those inside a shorter one as if its own), while the build splits one with
   none of its own at 1/3 and 2/3; and a split added on the road went to the full stage. Now each row of the variants'

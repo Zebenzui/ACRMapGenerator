@@ -1,8 +1,9 @@
 // 7 · Menu: what the game's menu will carry for the open project, read only (menu_preview, install/menu_preview.py).
 // The location (its name, flag, surface split and info box text), then its logo (logo.js), then each stage (name,
-// length, start, sectors, surface split, elevation) and the pictures: the location's tile and each stage's art, chosen
-// and placed here (pictures.js). A value that still comes from the template the builder copies (road width, a picture
-// not given; the difficulty of a Stage IR built before its estimate) is marked as the template's. A stage's difficulty
+// length, start, sectors, surface split, elevation, difficulty, road width), each of its variants in a row of its own
+// under it, and the pictures: the location's tile and each stage's art, chosen and placed here (pictures.js), one set
+// for the stage and its variants. A value that still comes from the template the builder copies (a picture not given;
+// the difficulty and road width of a Stage IR built before its estimate) is marked as the template's. A stage's difficulty
 // is estimated from its pacenotes (export/difficulty.py): ±1, its inputs in the tooltip; the location's is the mean of
 // its stages'.
 "use strict";
@@ -104,41 +105,47 @@ menuView.render = function () {
       )
     )
   );
-  const head = ["stage", "length", "start", "sectors", "split", "elevation", "difficulty"].map((k) => el("th", { textContent: t(`menu.preview.col.${k}`) }));
-  const rows = d.stages.map((s) => {
+  const head = ["stage", "length", "start", "sectors", "split", "elevation", "difficulty", "width"].map((k) => el("th", { textContent: t(`menu.preview.col.${k}`) }));
+  // a stage's row, then its variants' (v: one of them: its arrow, the way it is driven, before its name)
+  const row = (s, v = false) => {
     const name = el(
       "td",
-      {},
-      el("b", { textContent: s.name || s.label }),
-      s.name && s.name !== s.label ? el("span", { className: "muted", textContent: ` ${s.label}` }) : "",
+      { className: v ? "menu-variant" : "" },
+      v ? el("span", { className: "muted", textContent: s.reverse ? "← " : "→ " }) : "",
+      el(v ? "span" : "b", { textContent: s.name || s.label }),
+      !v && s.name && s.name !== s.label ? el("span", { className: "muted", textContent: ` ${s.label}` }) : "",
       // built before it was renamed: the game would list the old name, a stage the project no longer has
-      s.built_name ? el("div", { className: "warn small", textContent: t("menu.preview.renamed", { name: s.built_name }) }) : ""
+      s.built_name ? el("div", { className: "warn small", textContent: t("menu.preview.renamed", { name: s.built_name }) }) : "",
+      s.removed ? el("div", { className: "warn small", textContent: t("menu.preview.variantRemoved") }) : ""
     );
     if (s.no_ir) {
       const why = s.error ? el("span", { className: "error", textContent: s.error }) : t("menu.preview.atBuild");
-      return el("tr", {}, name, el("td", { colSpan: 6, className: "muted" }, why));
+      return el("tr", { className: v ? "menu-variant-row" : "" }, name, el("td", { colSpan: 7, className: "muted" }, why));
     }
     const km = s.length_km != null ? `${s.length_km.toFixed(3)} km` : "—";
     const sectors = s.sectors.map((x, i) => el("div", { textContent: t("menu.preview.sector", { n: i + 1, km: x.km.toFixed(1), kind: t(`menu.preview.kind.${x.kind}`, { defaultValue: x.kind }) }) }));
     const split = s.split_own ? menuSplit(s.split) : el("span", {}, menuSplit(s.split), " ", el("span", { className: "muted small", textContent: t("menu.preview.oneKind") }));
     const elev = s.elevation ? t("menu.preview.elev", s.elevation) : "—";
+    const w = s.road_width;
+    const width = !w ? "—" : w.own ? `${w.m.toFixed(1)} m` : menuTemplate(t("menu.preview.widthTemplate", { m: w.m, template: w.template }), w.template);
     return el(
       "tr",
-      {},
+      { className: v ? "menu-variant-row" : "" },
       name,
       el("td", { textContent: km }),
       el("td", { textContent: s.start || "—" }),
       el("td", {}, ...sectors),
       el("td", {}, split),
       el("td", { textContent: elev }),
-      el("td", {}, menuStageLevel(s.difficulty))
+      el("td", {}, menuStageLevel(s.difficulty)),
+      el("td", {}, width)
     );
-  });
-  const width = d.stages.find((s) => s.road_width);
+  };
+  const rows = d.stages.flatMap((s) => [row(s), ...(s.variants || []).map((v) => row(v, true))]);
   stages.replaceChildren(
     el("h3", { textContent: t("menu.preview.stages") }),
     el("table", { className: "inst-table menu-table" }, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),
-    width ? el("p", { className: "muted small" }, menuTemplate(t("menu.preview.width", { m: width.road_width.m, template: width.road_width.template }), width.road_width.template)) : ""
+    d.stages.some((s) => (s.variants || []).length) ? el("p", { className: "muted small", textContent: t("menu.preview.variants") }) : ""
   );
   const pic = (k) => t(`menu.preview.picture.${k}`);
   const template = d.pictures.template;

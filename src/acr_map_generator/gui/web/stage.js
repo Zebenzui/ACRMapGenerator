@@ -6,6 +6,11 @@ async function selectStage(o, keepView = false) {
   edgeEdit.showFor(o); // its road's edges drawn (those of the stage before go)
   if (state.stepNo === STEP.notes) return notes.select(o, keepView);
   if (state.stepNo === STEP.replay) return replay.select(o, keepView);
+  if (state.stepNo === STEP.menu) {
+    // no map here: the table shows every stage and its variants (menu.js); Route's preview is not asked for
+    state.stage = o;
+    return markSelected();
+  }
   if (state.stepNo === STEP.install) {
     // no map here: the stage is picked for Install stage / Uninstall stage
     state.stage = o;

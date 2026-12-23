@@ -10,7 +10,11 @@
   its sectors (StageRoute.SectorEnds in MenuArt.cs, km to 0.1 as Registry.AddMenu) with the kind of most of each
   (MenuSurfaces.SectorKinds), its surface split (surface_mix, two kinds or more; else 100 % of its surface), its
   elevation (the route's heights, ElevationOffset 0), its difficulty (the Stage IR's estimate, export/difficulty.py; an
-  older IR without one: Hafren South's) and, from the template (Hafren South), its road width;
+  older IR without one: Hafren South's) and its road width (the estimate's width_m to 0.1 m, MenuRoadWidth.cs; an
+  older IR without one: Hafren South's);
+- each variant of a stage ([[variants]], a row of its own under the stage's track, gen-ir-spec.ps1): the same from its
+  own Stage IR (variants/<name>/stage.json), but its surface split: its own, one kind too, when the stage's is mixed,
+  else the template's (MenuSurfaces.Of). The location's values are worked out from the full stages alone;
 - the pictures: the route map, the track map and the elevation drawn from the route; the location's tile and each
   stage's backdrop, banner and lobby picture from the project's own pictures (menu_pictures.py, #457), else the
   template's (Wales).
@@ -36,7 +40,7 @@ STAGE_DIFFICULTY = 7  # Hafren South's
 STAGE_TEMPLATE = (
     "Hafren South"  # gen-ir-spec.ps1 Track.Template WalesS4HafrenSouth: its variant's difficulty, road width
 )
-TEMPLATE_ROAD_WIDTH_M = 4.5  # Hafren South's AverageRoadWidness (stage_spec.start_min_width)
+TEMPLATE_ROAD_WIDTH_M = 4.5  # Hafren South's AverageRoadWidness (stage_spec.start_min_width): without the IR's own
 GENERATED_PICTURES = ("route_map", "track_map", "elevation")  # MenuArt.cs, from the route
 TEMPLATE_PICTURES = ("backdrop", "banner", "lobby", "tile")  # the template's (Wales) without the project's own (#457)
 ART_PICTURES = ("backdrop", "banner", "lobby")  # cropped from a stage's own art
@@ -143,7 +147,7 @@ def elevation(ir: dict) -> dict | None:
     return {"min": round(min(ys)), "max": round(max(ys)), "start": round(ys[0])}
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=128)  # a stage, and up to core.stage.MAX_VARIANTS variants each
 def _stage(path: str, mtime: float) -> dict:
     d = json.loads(Path(path).read_text(encoding="utf-8"))
     surface = str((d.get("location") or {}).get("surface") or "")
@@ -170,6 +174,8 @@ def _stage(path: str, mtime: float) -> dict:
     ]
     diff = d.get("difficulty")
     out["estimate"] = diff if isinstance(diff, dict) and diff.get("level") is not None else None
+    # its variants as built (export/variants.py): {name, label, reverse, file}
+    out["variants"] = [v for v in d.get("variants") or [] if isinstance(v, dict) and v.get("file")]
     return out
 
 
@@ -223,10 +229,74 @@ def pictures(rows: list[dict], tile: dict) -> dict:
     return {"generated": list(GENERATED_PICTURES), "tile": tile, "template": template, "slots": menu_pictures.SLOTS}
 
 
+def _measured(row: dict) -> None:
+    """A stage's or a variant's difficulty and road width as the builder gives them: its Stage IR's estimate, else
+    (an IR built before it) the template's (gen-ir-spec.ps1)."""
+    est = row.pop("estimate", None)
+    if est:  # the Stage IR's estimate from its pacenotes, with its inputs (gen-ir-spec.ps1 passes it)
+        row["difficulty"] = {"own": True, **est}
+    else:  # an IR built before the estimate: the template's until Build makes it again
+        row["difficulty"] = {"own": False, "level": STAGE_DIFFICULTY, "template": STAGE_TEMPLATE, "old_ir": True}
+    width = (est or {}).get("width_m")
+    row["road_width"] = (
+        {"own": True, "m": round(float(width), 1)}
+        if width is not None
+        else {"own": False, "m": TEMPLATE_ROAD_WIDTH_M, "template": STAGE_TEMPLATE}
+    )
+
+
+def _variants(row: dict, ir: Path, saved: dict) -> list[dict]:
+    """The rows of a stage's variants: those its Stage IR has (built), each as the menu shows it, then those its stage
+    file has that are not built yet (saved: {name: StageVariant}). One built and since removed from the stage file, or
+    built under another name than it now has, says so: Build makes it again."""
+    out = []
+    for v in row.get("variants") or []:
+        menu = stage_menu((ir / v["file"]).parent)
+        vr: dict = {"variant": v["name"], "reverse": bool(v.get("reverse"))}
+        if not menu:
+            out.append({**vr, "name": v.get("label") or v["name"], "no_ir": True})
+            continue
+        vr.update(menu)
+        _measured(vr)
+        if row.get("split_own"):  # the stage mixed: its own split, of one kind too (MenuSurfaces.Of)
+            mix = sorted(((k, p) for k, p in (vr.get("mix") or {}).items() if p > 0), key=lambda x: -x[1])
+            if mix:
+                vr["split"], vr["split_own"] = [{"kind": k, "pct": round(p, 1)} for k, p in mix], True
+        else:  # the template's (its surface's 100 %)
+            vr["split"], vr["split_own"] = surface_split({}, row.get("surface") or vr.get("surface") or "")
+        sv = saved.get(v["name"])
+        if sv is None:
+            vr["removed"] = True
+        else:
+            name = sv.label.strip() or f"{row.get('name')} ({sv.title})"  # export/variants.py
+            if vr["name"] != name:
+                vr["built_name"], vr["name"] = vr["name"], name
+        out.append(vr)
+    built = {v["name"] for v in row.get("variants") or []}
+    for name, sv in saved.items():
+        if name not in built:
+            title = sv.label.strip() or f"{row.get('name') or row['label']} ({sv.title})"
+            out.append({"variant": name, "reverse": sv.reverse, "name": title, "no_ir": True})
+    for vr in out:
+        for k in ("mix", "length_m", "description", "variants", "surface"):
+            vr.pop(k, None)
+    return out
+
+
+def _saved_variants(stage_id: str) -> dict:
+    """The stage file's variants by name; none without a stage file that loads."""
+    from ..core.stage import load_stage, stage_exists
+
+    try:
+        return {v.name: v for v in load_stage(stage_id).config.variants} if stage_exists(stage_id) else {}
+    except Exception:  # noqa: BLE001 - a stage file that does not load: its error is the stage row's
+        return {}
+
+
 def preview(stages: list[tuple[str, str]], location: dict, options: dict) -> dict:
     """The menu for a project's stages [(label, stage id)] under its location (options: stage_spec.spec_options):
-    {location, stages, pictures}. A stage without a Stage IR has only its label: measured at Build. The pictures are as
-    7 · Menu shows them, its changes not saved yet too."""
+    {location, stages, pictures}, each stage with its variants (`variants`, _variants). A stage without a Stage IR has
+    only its label: measured at Build. The pictures are as 7 · Menu shows them, its changes not saved yet too."""
     from ..core.stage import is_project, project_dir
 
     project = project_dir(location["id"]) if location.get("id") else None
@@ -245,17 +315,8 @@ def preview(stages: list[tuple[str, str]], location: dict, options: dict) -> dic
             old = stage_spec.renamed(sid, menu["name"])
             if old:  # built before the stage was renamed: the stage's name, not one the project no longer has
                 row["built_name"], row["name"] = old, stage_spec.stage_name(sid)
-            est = row.pop("estimate", None)
-            if est:  # the Stage IR's estimate from its pacenotes, with its inputs (gen-ir-spec.ps1 passes it)
-                row["difficulty"] = {"own": True, **est}
-            else:  # an IR built before the estimate: the template's until Build makes it again
-                row["difficulty"] = {
-                    "own": False,
-                    "level": STAGE_DIFFICULTY,
-                    "template": STAGE_TEMPLATE,
-                    "old_ir": True,
-                }
-            row["road_width"] = {"own": False, "m": TEMPLATE_ROAD_WIDTH_M, "template": STAGE_TEMPLATE}
+            _measured(row)
+            row["variants"] = _variants(row, ir, _saved_variants(sid))
         else:
             row["no_ir"] = True
         # its own art (not its Stage IR's copy: Install passes the project's), where it is and where it is cropped
@@ -286,6 +347,7 @@ def preview(stages: list[tuple[str, str]], location: dict, options: dict) -> dic
             level, band = LOCATION_DIFFICULTY[loc["template"]]
             loc["difficulty"] = {"own": False, "level": level, "band": band, "template": loc["template"]}
     for r in rows:  # the values the location row needs only
+        r.setdefault("variants", [])
         r.pop("mix", None)
         r.pop("length_m", None)
         r.pop("description", None)

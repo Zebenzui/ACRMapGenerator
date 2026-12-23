@@ -31,7 +31,13 @@ Install does. It is read only; a stage not built yet says it is measured at Buil
   Generator") and its difficulty (the mean of its stages', rounded half up as the game's own locations are).
 - **Each stage:** its name, its length (km, three places), its start as the game writes it (`52°27'N 3°41'W`), its
   sectors (every split when there are three or more, else the splits nearest a third and two thirds) with the length
-  and the surface of most of each, its surface split, its elevation and its difficulty.
+  and the surface of most of each, its surface split, its elevation, its difficulty and its road width (the median
+  width of its timed road, measured by Build).
+- **Each variant of a stage** (1 · Route, under the stage): a row of its own under the stage's, as the game's menu lists
+  it, with the same values from its own Stage IR. Its surface split is its own only when the stage's is mixed (one kind
+  too), else the template's, as the builder does. A variant in the stage file and not built yet says it is measured at
+  Build; one built and since removed says Build leaves it out. The location's split and difficulty are worked out
+  from the full stages alone. A variant shows the stage's pictures.
 - **The difficulty** (1-10) is estimated from the stage's pacenotes when Build makes its Stage IR: tight corners
   (severity 1 and 2, hairpins, squares) and corners per km, more on snow, on a road whose surface changes and on a road
   narrower than 4 m. Fitted on the game's own stages, it gives seven of nine exact and all within one step, so it is
@@ -39,8 +45,8 @@ Install does. It is read only; a stage not built yet says it is measured at Buil
   and a long stage, so length plays no part. The snow, surface change and width terms are not yet checked against the
   game's gravel or snow stages.
 - **The template's values** are in grey italics: the difficulty of a stage whose Stage IR was built before the
-  estimate (Hafren South's 7; its location Alsace's 5, Wales' 6 or Livigno's 3, by its surface), the average road width
-  (4.5 m) and, until the project gives its own, the backdrop, banner, lobby picture and tile (Wales'). The route map,
+  estimate (Hafren South's 7; its location Alsace's 5, Wales' 6 or Livigno's 3, by its surface) and its road width
+  (4.5 m), and, until the project gives its own, the backdrop, banner, lobby picture and tile (Wales'). The route map,
   the track map and the elevation are drawn from the route.
 
 ## Your own tile and stage pictures
