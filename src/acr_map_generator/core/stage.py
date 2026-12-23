@@ -1821,12 +1821,17 @@ def save_terrain(stage_id: str) -> bool:
 
 def load_stage_terrain(stage_id: str) -> Stage:
     """load_stage with the Terrain step's choices not saved yet (its draft's tables), for the step's own views."""
+    return with_terrain_draft(load_stage(stage_id))
+
+
+def with_terrain_draft(st: Stage) -> Stage:
+    """A stage already read (load_stage) with the Terrain step's choices not saved yet (its draft's tables); itself
+    without a draft."""
     from dataclasses import replace as _replace
 
-    st = load_stage(stage_id)
-    if not terrain_draft_path(stage_id).is_file():
+    if not terrain_draft_path(st.name).is_file():
         return st
-    cfg = parse_stage_file(terrain_text(stage_id), st.path)
+    cfg = parse_stage_file(terrain_text(st.name), st.path)
     update = {k: getattr(cfg, k) for k in TERRAIN_TABLES}
     return _replace(st, config=st.config.model_copy(update=update))
 

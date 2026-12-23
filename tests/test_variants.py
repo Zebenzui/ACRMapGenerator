@@ -802,3 +802,24 @@ def test_the_export_writes_each_drives_own_items_into_its_own_file(tmp_path, cap
     assert "none of its own" not in capsys.readouterr().out
     objects, doc, files = export("", tmp_path / "without")
     assert "drive_objects" not in doc and {"start", "finish", "canopy_tent"} <= _ids(objects["instances"])
+
+
+def test_pacenotes_read_the_stage_once_and_list_a_variant_not_saved_yet(example_location, monkeypatch):
+    """4 · Pacenotes (#552): its calls and its variants from the one stage read; a variant added in 1 · Route and not
+    saved yet (the Terrain draft) is listed, read from the draft's text."""
+    from acr_map_generator import builds
+    from acr_map_generator.builds import pacenotes as bp
+    from acr_map_generator.core import stage as stage_mod
+
+    folder = example_location()
+    _with_centreline(folder, monkeypatch)
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    assert builds.pacenote_view("x_t")["variants"] == []
+    bp.pacenote_guess("x_t", (0.0, 0.0))
+    assert len(reads) == 2  # once each
+    text = stage_mod.terrain_text("x_t") + '\n[[variants]]\nname = "reverse"\nreverse = true\n'
+    stage_mod.edit_terrain("x_t", lambda _: text)
+    del reads[:]
+    assert [v["name"] for v in builds.pacenote_view("x_t")["variants"]] == ["reverse"]
+    assert len(reads) == 2  # the stage file, then the draft's text
