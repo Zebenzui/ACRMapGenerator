@@ -478,7 +478,12 @@ function set3d(on) {
   if (on) {
     $("legend").hidden = true;
     $("profile").hidden = true;
-    // a variant picked: its road on the full stage's level (#530)
+    // a variant picked: its road on the full stage's level (#530); no calls here, and the drive not blocked as
+    // Pacenotes blocks it for a reversed variant (it drives the variant's own line here)
+    if (window.viewer3d) {
+      window.viewer3d.setNotes(null);
+      window.viewer3d.blockDrive("");
+    }
     if (window.viewer3d) window.viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label), state.stage ? variants.name() : null);
     refreshStates(); // is it as the stage is now (note3d)
   } else if (window.viewer3d) window.viewer3d.hide();

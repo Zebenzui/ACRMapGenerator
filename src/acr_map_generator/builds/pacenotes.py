@@ -145,6 +145,9 @@ def pacenote_view(stage_id: str, variant: str | None = None) -> dict:
         # the stop zone's place (the stage file's stop placemark), where the car stops after the finish; None: none
         "stop_m": round(float(stop), 1) if stop is not None else None,
         "stop": ll(stop)[0] if stop is not None else None,
+        # a variant: where its road ends, as its build cuts it (its finish or stop and the run-out after it), the 3D
+        # drive's end on the full stage's line; None for the full stage (its Stage IR's line ends there)
+        "end_m": None if mine is None else round(min(float(s[-1]), (finish if stop is None else stop) + ir.RUN_OUT), 1),
         "calls": calls,
         "edits": [{**e.model_dump(), "index": k} for k, e in enumerate(in_use)],
         "words": PACENOTE_WORDS,

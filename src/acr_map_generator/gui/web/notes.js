@@ -1324,13 +1324,14 @@ notes.playTick = function (t) {
   if (P.view !== v) [P.profile, P.groups, P.view, P.cardKey] = [npProfile(v.line), npGroups(v), v, null]; // a call changed
   P.last = t;
   const i = Math.min(P.profile.length - 1, Math.floor(P.m / 4));
-  const want = P.m > v.finish_m ? Math.sqrt(2 * 3 * Math.max(0, 4 * (v.line.length - 1) - P.m)) : P.profile[i];
+  const end = v.end_m ?? 4 * (v.line.length - 1); // a variant: where its build ends its road
+  const want = P.m > v.finish_m ? Math.sqrt(2 * 3 * Math.max(0, end - P.m)) : P.profile[i];
   P.v += Math.max(-7 * dt, Math.min(4.8 * dt, want - P.v));
   const before = P.m;
   P.m += Math.max(0.5, P.v) * dt;
   for (const g of P.groups)
     if (g.read > before && g.read <= P.m && window.viewer3d && window.viewer3d.voiceOn()) window.viewer3d.speakCall(g.cs);
-  if (P.m >= 4 * (v.line.length - 1) - 1) return notes.playToggle(false);
+  if (P.m >= end - 1) return notes.playToggle(false);
   notes.playDraw();
   requestAnimationFrame(notes.playTick);
 };

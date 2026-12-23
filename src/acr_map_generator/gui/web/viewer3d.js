@@ -28,6 +28,8 @@ const v3 = {
   line: null, // { pts: Vector3[], s: number[] } the centre line with distances
   drive: { on: false, playing: false, s: 0, speed: "auto", v: 0 }, // speed: km/h, or "auto" (the bends'); v: m/s now
   many: false, // several stages shown together (the location): no drive
+  ir: null, // the shown stage's {start, finish} (distances on the line), stage id and drive: runOn starts from them
+  endS: null, // where the drive stops, when not at the end of the line (a variant's stop, runOn)
   noDrive: "", // why the drive is not offered now (its button's tip), from the one showing it; "": it is
   profile: null, // auto: the speed the road allows at each centre-line point (m/s)
   notes: { view: null, group: null, calls: [], groups: [], key: "", voice: localStorage.getItem("acrmg.voice.on") === "1" }, // the calls (Pacenotes)
@@ -154,13 +156,15 @@ async function show(keys, drive = null) {
     v3.startS = st ? project([(st.left[0] + st.right[0]) / 2, (st.left[2] + st.right[2]) / 2]) : null;
     const fin = scs[0].timing.find((t) => t.type === "finish");
     v3.finishS = fin ? project([(fin.left[0] + fin.right[0]) / 2, (fin.left[2] + fin.right[2]) / 2], v3.line.s[v3.line.s.length - 1], 400) : null;
-    v3.drive.s = v3.startS ?? 0;
+    v3.endS = null;
+    v3.ir = { start: v3.startS, finish: v3.finishS, stage: scs.length === 1 ? scs[0].stage_id : null, drive };
     const route = ribbon(0, v3.line.s[v3.line.s.length - 1], "#ffffff", 3.5, 2, 2.5);
     route.material.opacity = 0.75;
     route.layers.set(1);
     route.renderOrder = 4;
     v3.root.add(route);
-    applyNotes();
+    applyNotes(); // a variant's calls (Pacenotes): its start, finish and stop on this line (runOn)
+    v3.drive.s = v3.startS ?? 0;
     showPlayer();
     placeCar(false); // the car at the start, the view as placed
   }
@@ -255,6 +259,8 @@ function clear() {
     });
   }
   v3.root = null;
+  v3.ir = null; // its timing (runOn)
+  v3.endS = null;
   v3.car = null; // with the scene
   v3.line = null;
   v3.profile = null;
@@ -1213,6 +1219,8 @@ const COUNT_KEY = "acrmg.countdown";
 function togglePlay() {
   if (v3.count) return stopCountdown();
   if (v3.drive.playing) return setPlaying(false);
+  // at a variant's end (Pacenotes, its road on the full stage's line): from its start again
+  if (v3.endS != null && v3.drive.s >= v3.endS - 3) v3.drive.s = v3.startS ?? 0;
   // on the start line, or before it (the stage's start, the run-up): to the line, count down, go
   const atStart = v3.startS != null && v3.drive.s <= v3.startS + 5;
   if (atStart && localStorage.getItem(COUNT_KEY) !== "0") return startCountdown();
@@ -1359,8 +1367,19 @@ function project([x, z], hint = null, win = 60) {
 }
 
 function setNotes(view) {
+  const was = [v3.startS, v3.endS];
   v3.notes.view = view;
   applyNotes();
+  // another variant's calls on the same line (no reload): the car to its start when it is outside its road
+  if (!v3.line || !v3.root || (was[0] === v3.startS && was[1] === v3.endS)) return;
+  const end = v3.endS ?? v3.line.s[v3.line.s.length - 1];
+  if (v3.drive.s > end || (v3.startS != null && v3.drive.s < v3.startS - 100)) {
+    if (v3.count) stopCountdown();
+    setPlaying(false);
+    v3.drive.s = v3.startS ?? 0;
+    v3.drive.v = 0;
+    placeCar();
+  }
 }
 
 function applyNotes() {
@@ -1381,7 +1400,10 @@ function applyNotes() {
   N.groups = [];
   N.key = "";
   const view = N.view;
-  if (!view || !view.calls || !v3.line || !v3.root || !(view.line_xz || []).length) return showCards();
+  if (!view || !view.calls || !v3.line || !v3.root || !(view.line_xz || []).length) {
+    runOn(null);
+    return showCards();
+  }
   N.group = new THREE.Group();
   v3.root.add(N.group);
   // the calls' distances are along the line they come from (a point every 4 m in line_xz); the drive's line may start
@@ -1392,6 +1414,7 @@ function applyNotes() {
   shifts.sort((a, b) => a - b);
   const shift = shifts[Math.floor(shifts.length / 2)] || 0;
   N.shift = shift; // the drive's distance = the calls' line distance + shift
+  runOn(view, shift);
   const near = (xz, m) => project(xz, m != null ? m + shift : null);
   for (const c of view.calls) {
     const x = { c, read: c.read_xz ? near(c.read_xz, c.gate_distance) : null };
@@ -1430,6 +1453,23 @@ function applyNotes() {
   N.groups.sort((a, b) => isFin(a) - isFin(b) || a.at - b.at);
   for (const g of N.groups) if (isFin(g)) g.end = Math.max(g.end, ...N.groups.map((o) => (isFin(o) ? -Infinity : o.end)));
   showCards();
+}
+
+// where the drive starts, finishes and stops: the IR's timing, or a forward variant's own (Pacenotes shows a variant's
+// calls on the full stage's line: its start, finish and stop there, the calls' line distance + shift)
+function runOn(view, shift = 0) {
+  const ir = v3.ir || {};
+  v3.startS = ir.start ?? null;
+  v3.finishS = ir.finish ?? null;
+  v3.endS = null;
+  const own = view && view.variant && !view.variant.reverse && !ir.drive && ir.stage && view.stage_id === ir.stage;
+  if (!own || !v3.line) return;
+  const L = v3.line.s[v3.line.s.length - 1];
+  const at = (m) => Math.max(0, Math.min(L, m + shift));
+  v3.startS = at(view.start_m);
+  v3.finishS = at(view.finish_m);
+  // the end of its road, as its build cuts it (its finish or stop, the run-out after it): it stops there
+  v3.endS = at(view.end_m ?? 4 * (view.line_xz.length - 1));
 }
 
 // a strip on the road over a corner, in its grade's colour
@@ -1898,7 +1938,7 @@ function tick(t) {
   v3.last = t;
   if (!v3.visible) return;
   if (v3.drive.playing && v3.line) {
-    const end = v3.line.s[v3.line.s.length - 1];
+    const end = v3.endS ?? v3.line.s[v3.line.s.length - 1];
     let want = v3.drive.speed === "auto" && v3.profile ? speedAt(v3.drive.s) : (+v3.drive.speed * 1000) / 3600;
     // past the finish line: slow down to a stop at the end of the road (the stop control)
     if (v3.finishS != null && v3.drive.s > v3.finishS) want = Math.min(want, Math.sqrt(2 * 3 * Math.max(0, end - 3 - v3.drive.s)));
@@ -2128,7 +2168,7 @@ function goToM(m) {
   if (!v3.line) return;
   if (v3.count) stopCountdown();
   setPlaying(false);
-  v3.drive.s = Math.max(0, Math.min(v3.line.s[v3.line.s.length - 1], m + (v3.notes.shift || 0)));
+  v3.drive.s = Math.max(0, Math.min(v3.endS ?? v3.line.s[v3.line.s.length - 1], m + (v3.notes.shift || 0)));
   v3.drive.v = 0;
   placeCar(); // orbiting, the view moves over there at the same distance
 }
