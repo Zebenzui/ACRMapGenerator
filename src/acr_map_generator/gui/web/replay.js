@@ -4,6 +4,7 @@
 // which goes into the stage's Terrain draft ([replay]) until the project's Save (Build saves first); the panel says
 // whether the changes are saved and in the last build. The camera shown is always the one in use
 // where the car is, so choosing a camera moves the car to it. From the camera: the 3D view through its lens (viewer3d.js tv).
+// A variant picked in the list under the stage (#530): its own cameras along its own road ([[variants]] replay, #537).
 "use strict";
 
 const replay = {
@@ -13,7 +14,8 @@ const replay = {
   m: null, // where the car is along the road
   mode: "map", // or "tv": from the camera
   off: null, // the place turned off that is shown in the panel: its index
-  undo: {}, // stage label -> the cameras set by hand before each change (Ctrl+Z)
+  undo: {}, // stage label -> [{hand: the cameras set by hand before a change, drive: whose}] (Ctrl+Z)
+  shownDrive: null, // the variant whose cameras are shown (null: the full stage's)
   queue: Promise.resolve(), // the changes, one after the other
   play: { on: false, last: 0, v: 0, speeds: null },
   shot: null, // what moves with the car: {car, sight} on the map
@@ -21,7 +23,18 @@ const replay = {
 };
 const REPLAY_FAR_ZOOM = 14; // further out the cameras are dots
 const REPLAY_LOW = 0.9; // sees less of its road than this: shown in the warning colour
-const replayBuilt = () => !!(replay.view && replay.view.built && replay.view.cameras.length);
+const replayBuilt = () => !!(replay.view && replay.view.built && replay.view.cameras && replay.view.cameras.length);
+// the variant picked in the list under the stage (null: the full stage)
+Object.defineProperty(replay, "drive", { get: () => variants.name() || null });
+variants.onChange(({ picked }) => {
+  if (state.stepNo !== STEP.replay || !state.stage || !picked) return;
+  replay.select(state.stage, true);
+});
+// Ctrl+Z of one removed (1 · Route): its changes here forgotten, as a new one may take its name
+replay.forget = function (o, names) {
+  const list = replay.undo[o.label];
+  if (list) replay.undo[o.label] = list.filter((e) => !e.drive || names.includes(e.drive));
+};
 
 // --- the step ---
 replay.enter = function () {
@@ -53,28 +66,41 @@ replay.none = function (keepView = true) {
   stageLines(replay.layer, replay.select, keepView);
 };
 replay.select = async function (o, keepView = false) {
-  const other = state.stage !== o || !replay.view;
+  const was = state.stage;
+  state.stage = o;
+  markSelected(); // (the list under it: another stage's picked one is not this one's)
+  const drive = replay.drive;
+  const other = was !== o || !replay.view || replay.shownDrive !== drive;
   if (other) {
     replay.setMode("map");
     Object.assign(replay, { view: null, off: null });
-    if (replay.label !== o.label) Object.assign(replay, { label: o.label, m: null }); // the same one opened again (a save): the car stays
+    // the same one opened again (a save): the car stays; another road (a variant): from its start
+    if (replay.label !== o.label || replay.shownDrive !== drive) Object.assign(replay, { label: o.label, m: null });
+    replay.shownDrive = drive;
     replay.draw();
   }
-  state.stage = o;
-  markSelected();
   $("replay-title").textContent = shown(o);
   if (other) replay.say(t("cameras.placing"));
   // whether the stage changed since its build: said once known (it can wait for a download), the cameras do not wait for it
   refreshStates().then(() => state.stage === o && state.stepNo === STEP.replay && replayBuilt() && replay.panel());
   let v;
   try {
-    v = await api("replay_view", o.label);
+    v = await api("replay_view", o.label, drive);
   } catch (e) {
+    if (drive && /no variant/.test(e.message) && state.stage === o && replay.drive === drive) return variants.pick(null); // removed meanwhile
     reportError(e.message);
     if (state.stage === o && state.stepNo === STEP.replay) replay.say(e.message, "error");
     return;
   }
-  if (state.stage !== o || state.stepNo !== STEP.replay) return;
+  if (state.stage !== o || state.stepNo !== STEP.replay || replay.drive !== drive) return; // asked again since
+  if (v.drive_built === false) {
+    // a variant the last build did not make: its road is not there yet
+    replay.view = null;
+    replay.draw();
+    replay.say(t("cameras.variant.notBuilt", { name: (variants.chosen() || { title: drive }).title }), "warning");
+    boxes.load(o);
+    return;
+  }
   replay.show(v);
   boxes.load(o);
   if (!v.built && !keepView && o.trace.length) map.fitBounds(L.latLngBounds(o.trace.map(ll)).pad(0.08));
@@ -429,22 +455,28 @@ replay.stripCar = () => {};
 
 // --- changes: the cameras set by hand, as they are to be; the app places the others round them ---
 replay.change = function (fn, what) {
-  const o = state.stage;
+  const o = state.stage,
+    drive = replay.drive;
   setStatus(t("cameras.status.placing"));
   replay.queue = replay.queue.then(async () => {
-    if (state.stage !== o || !replay.view || !replay.view.built) return;
+    if (state.stage !== o || replay.drive !== drive || !replay.view || !replay.view.built) return;
     const before = replay.view.by_hand,
       hand = structuredClone(before);
     fn(hand);
-    if (await replay.put_(o, hand, t("cameras.status.changed", { stage: shown(o), what }))) (replay.undo[o.label] = replay.undo[o.label] || []).push(before);
+    if (await replay.put_(o, hand, t("cameras.status.changed", { stage: shown(o), what }), drive)) (replay.undo[o.label] = replay.undo[o.label] || []).push({ hand: before, drive });
   });
   return replay.queue;
 };
-replay.put_ = async function (o, hand, said) {
+// drive: whose cameras (a variant's, null: the full stage's)
+replay.put_ = async function (o, hand, said, drive = null) {
   let v = null;
   try {
-    v = await api("set_replay", o.label, hand);
-    if (v.built && v.ir !== (replay.view && replay.view.ir)) v = await api("replay_view", o.label); // built again since: its line too
+    v = await api("set_replay", o.label, hand, drive);
+    // the list under the stage keeps a variant's as they are now: Route's Ctrl+Z of its removal brings them back
+    const mine = drive && variants.list.find((x) => x.name === drive);
+    if (mine) mine.replay = v.by_hand;
+    // built again since: its line too
+    if (v.built && (v.ir !== (replay.view && replay.view.ir) || replay.shownDrive !== drive)) v = await api("replay_view", o.label, drive);
     else if (v.built) v.line = replay.view.line;
     terrain.markUnsaved(o);
     setStatus(said);
@@ -452,7 +484,7 @@ replay.put_ = async function (o, hand, said) {
     setStatus("");
     reportError(e.message);
   }
-  if (state.stage !== o || state.stepNo !== STEP.replay) return !!v;
+  if (state.stage !== o || state.stepNo !== STEP.replay || replay.drive !== drive) return !!v;
   if (v) replay.show(v);
   else replay.draw(); // a marker dragged goes back
   return !!v;
@@ -510,7 +542,9 @@ replay.undoLast = function () {
   replay.queue = replay.queue.then(async () => {
     const list = (o && replay.undo[o.label]) || [];
     if (!list.length || state.stage !== o) return setStatus(t("cameras.status.noUndo"));
-    if (await replay.put_(o, list[list.length - 1], t("cameras.status.undone", { stage: shown(o) }))) list.pop();
+    const e = list[list.length - 1];
+    if (await replay.put_(o, e.hand, t("cameras.status.undone", { stage: shown(o) }), e.drive)) list.pop();
+    if (replay.drive !== e.drive) variants.pick(e.drive); // its cameras shown (onChange reads them)
   });
   return replay.queue;
 };
@@ -562,7 +596,7 @@ replay.setMode = async function (mode) {
     map.closePopup();
     $("legend").hidden = true;
     replay.film();
-    await window.viewer3d.show(o.label);
+    await window.viewer3d.show(o.label, replay.shownDrive); // a variant: its road on the full stage's level
     return;
   }
   if (window.viewer3d) {

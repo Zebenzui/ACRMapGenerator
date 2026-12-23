@@ -102,7 +102,8 @@ With [`[[variants]]`](stage-format.md#variants-optional-written-by-the-app) in t
 driving it needs, as in the main `stage.json` and in the same frame: `centreline`, `gates`, `timing`, `pacenotes`, `triggers`, `length_m`,
 `surface_mix`, `surface_segments`, `coordinates.start_geo`, `validation`, `difficulty` (its own, from its calls and gates); and `variant` (`{name, label, reverse, of, road_m}`, the last its road's two ends on the full
 stage's `gates[].distance`, from past to when it is reversed). The `replay_cameras` step writes each one's own replay cameras beside it,
-`variants/<name>/replay/cameras.json`, along the road it drives and in its direction. A reversed one's gates and
+`variants/<name>/replay/cameras.json`, along the road it drives and in its direction, round its own set by hand (its
+`replay`; without, the full stage's `[replay]`). A reversed one's gates and
 distances run the way it is driven, so its `left` is the full stage's `right`. The collision, the render data and the objects are the main file's
 only, but for each drive's own rally day items. With the rally day on, the control signs with the canopy tent, the
 radio and medical points, the vehicles, the course marking and the chicanes (the kinds of `core.rally.DRIVE_KINDS`) are each drive's

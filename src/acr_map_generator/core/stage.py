@@ -648,6 +648,9 @@ class StageVariant(_Strict):
     # the chicanes),
     # as [rally] objects has the full stage's; None: none placed yet, []: all of them taken away (3 · Props)
     rally: list[RallyObject] | None = Field(default=None, max_length=MAX_OBJECTS)
+    # its own replay cameras set by hand and places turned off (5 · Cameras), as [replay] has the full stage's: taken
+    # from the full stage's beside its road when it is made (#537); None (a stage file from before): the full stage's
+    replay: ReplayConfig | None = None
 
     @field_validator("rally")
     @classmethod

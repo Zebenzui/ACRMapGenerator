@@ -21,11 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   on the Chicanes row, takes the full stage's chicanes beside its road, turned round and left for right on a reversed
   one), and 6 · Build uses them as they are; a new one has none until they are placed, and Build says so. The tape, the
   barriers, the parked vehicles and the spectators stand once for every one, changed with the full stage chosen; the
-  marshals stand at the start and finish of the one chosen, and the replay's cameras follow the one driven (5 · Cameras shows
-  the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes; a
+  marshals stand at the start and finish of the one chosen. Each one has its own replay cameras: when it is made it
+  takes the full stage's beside its road (those the last build placed and those set by hand, and the places turned
+  off), and from then on they are its own, moved, turned off or placed again in 5 · Cameras with it picked (#537). Each one's calls are changed in 4 · Pacenotes; a
   shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
-  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes and 6 · Build, and the
+  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes, 5 · Cameras and 6 · Build, and the
   one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,
   its road on the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the
   rally items outside its road, the full stage's and the other variants' own rally items), and its part of the elevation
