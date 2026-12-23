@@ -114,6 +114,30 @@ def test_the_canopy_is_the_surface_minus_the_ground(tmp_path, monkeypatch):
     assert np.allclose(cells(f)[0], 10, atol=0.01)
 
 
+def test_the_canopy_of_many_tiles_in_one_request(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(pl, "get", wcs(asked))
+    boxes = [((X + i * 64 - 2, Y + j * 64 - 2, X + i * 64 + 66, Y + j * 64 + 66), tmp_path / f"{i}_{j}.tif")
+             for i in range(3) for j in range(4)]  # fmt: skip
+    chm.PolandCanopy().fetch_bboxes(boxes, 1.0, "EPSG:2180")
+    assert [p["COVERAGE"][:3] for p in asked] == ["DSM", "DTM"]
+    for box, f in boxes:
+        a, x, y = cells(f)
+        assert a.shape == (68, 68) and np.allclose(a, 10, atol=0.01)
+        assert (x.min(), y.min()) == (box[0] + 0.5, box[1] + 0.5)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(f.name for _, f in boxes)  # nothing else left
+
+
+def test_blocks_stay_within_the_window():
+    boxes = [
+        ((i * 256.0, j * 256.0, i * 256.0 + 260, j * 256.0 + 260), i * 100 + j) for i in range(2) for j in range(20)
+    ]
+    got = chm.blocks(boxes, 1990)
+    assert sorted(f for _, held in got for _, f in held) == sorted(f for _, f in boxes)
+    assert all(b[2] - b[0] <= 1990 and b[3] - b[1] <= 1990 for b, _ in got)
+    assert len(got) == 3  # 20 rows of 256 m, both columns together
+
+
 def test_servers_that_do_not_answer_say_so(monkeypatch):
     calls = []
 
@@ -139,7 +163,7 @@ def test_a_request_without_an_answer_is_asked_again_longer_and_named(monkeypatch
     params = {"COVERAGE": pl.NMPT[1], "WIDTH": 264, "HEIGHT": 264, "BBOX": "1,2,3,4"}
     with pytest.raises(RuntimeError, match="after 3 tries: DSM_PL-KRON86-NH 264 x 264 at 1,2,3,4"):
         pl.get("https://example.invalid/", params)
-    assert reads == [120, 240, 240]
+    assert reads == [240, 240, 240]
     log = capsys.readouterr().out
     assert "DSM_PL-KRON86-NH" in log and "try 1 of 3 failed" in log and "try 3 of 3 failed" in log
 

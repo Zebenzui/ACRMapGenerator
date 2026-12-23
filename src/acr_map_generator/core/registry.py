@@ -159,7 +159,10 @@ class GridProvider(Provider, Protocol):
         self, bbox: tuple[float, float, float, float], res: float, out: Path, crs: str, quiet: bool = True
     ) -> Path:
         """Write `out`: the grid over bbox (minx, miny, maxx, maxy; a multiple of res) at res m in `crs`, nodata where
-        the source has none. Corridor, vista and canopy steps call it tile by tile."""
+        the source has none. Corridor, vista and canopy steps call it tile by tile.
+
+        Optional, for a canopy provider whose server is slow for each request: fetch_bboxes(boxes, res, crs), the files of
+        several boxes [(bbox, out)] at once (process/canopy.py)."""
         ...
 
 

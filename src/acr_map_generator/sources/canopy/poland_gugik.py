@@ -1,5 +1,6 @@
 """GUGiK canopy height of Poland, 1 m: its surface model (NMPT: tree tops, roofs) minus its terrain model (NMT). Terms, and
-where it is used: sources/terrain/poland_gugik.py."""
+where it is used: sources/terrain/poland_gugik.py. The surface model's server can take minutes for each request, however
+small (#550): the tiles of a stage are asked for together (fetch_bboxes)."""
 
 from __future__ import annotations
 
@@ -9,7 +10,24 @@ from pathlib import Path
 from ...core import warp
 from ...core.area import Area
 from ...core.registry import SourceInfo, register
-from ..terrain.poland_gugik import ATTRIBUTION, ENVELOPE, HOSTS, LICENCE, NMPT, NMT, PAGE, grid
+from ..terrain.poland_gugik import ATTRIBUTION, ENVELOPE, HOSTS, LICENCE, NMPT, NMT, PAGE, WINDOW, grid
+
+Box = tuple[float, float, float, float]
+MARGIN = 10  # cells: what grid() asks for around a box, and more
+
+
+def blocks(boxes: list[tuple[Box, Path]], side: float) -> list[tuple[Box, list[tuple[Box, Path]]]]:
+    """The boxes put together, each block's own box at most `side` m a side (one box alone may be larger)."""
+    out: list[tuple[Box, list[tuple[Box, Path]]]] = []
+    for box, f in boxes:
+        for i, (b, held) in enumerate(out):
+            u = (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3]))
+            if u[2] - u[0] <= side and u[3] - u[1] <= side:
+                out[i] = (u, [*held, (box, f)])
+                break
+        else:
+            out.append((box, [(box, f)]))
+    return out
 
 
 class PolandCanopy:
@@ -39,6 +57,21 @@ class PolandCanopy:
             surface = grid(NMPT, bbox, res, crs, Path(tmp) / "nmpt.tif")
             ground = grid(NMT, bbox, res, crs, Path(tmp) / "nmt.tif")
             return warp.difference(surface, ground, out)
+
+    def fetch_bboxes(self, boxes: list[tuple[Box, Path]], res: float, crs: str) -> None:
+        """The files of several boxes, asked for in as few requests as the window allows. A block's files are written once
+        it is all there."""
+        found = blocks(boxes, (WINDOW - MARGIN) * max(res, 1.0))
+        for n, (around, held) in enumerate(found, 1):
+            w, h = around[2] - around[0], around[3] - around[1]
+            print(
+                f"  canopy: asking for {w:.0f} x {h:.0f} m at once ({n}/{len(found)}): can take several minutes",
+                flush=True,
+            )
+            with tempfile.TemporaryDirectory(dir=held[0][1].parent) as tmp:
+                whole = self.fetch_bbox(around, res, Path(tmp) / "block.tif", crs)
+                for box, f in held:
+                    warp.write_grid([whole], box, res, crs, f)
 
 
 register(PolandCanopy())

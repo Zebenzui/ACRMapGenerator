@@ -77,7 +77,7 @@ src/acr_map_generator/
     corridor.py    0.5 m DTM tiles around the route
     shafts.py      the false shafts in the terrain data, filled (end of the terrain and corridor steps)
     junctions.py   junctions along the route: the side roads that leave it, their first 40 m (OSM)
-    canopy.py      canopy height tiles along the route (road under trees)
+    canopy.py      canopy height tiles along the route (road under trees); from the point cloud where the server fails
     pointcloud.py  ground intensity of the LiDAR point cloud along the route (0.5 m tiles)
     surface.py     road surface as an area: grown from the OSM lines over the point cloud (first cut)
     vista.py       25 m DTM ~5 km around the route

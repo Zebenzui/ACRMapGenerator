@@ -13,7 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   buildings. The terrain and the canopy height are checked on one real
   500 m square, the point cloud not yet: the servers seem to answer only from the EU (#548). Where they do not answer, a
   stage there is built from the worldwide terrain as before, and the Log says so. A request they are slow to answer is
-  waited for up to 240 s, three tries in all, and the Log names it.
+  waited for up to 240 s, three tries in all, and the Log names it. The canopy height is asked for in as few requests as
+  can be: its server can take minutes for each.
+- **The canopy made from the point cloud where the canopy model's server fails** (#550): the Fetch goes on instead of
+  stopping, if a point cloud with ground and vegetation covers the stage.
 - **A country's servers are asked whether they answer from here** when the map is zoomed in there (from zoom 9) or a stage
   there needs them, for the sources that name theirs (now Poland's). The Log says what was found.
 - **Variants of a stage: a shorter one, and the other direction** (1 · Route, under the stage chosen in Stages): listed

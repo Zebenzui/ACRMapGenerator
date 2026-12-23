@@ -46,8 +46,8 @@ NATIVE = 1.0  # m: the models' own cell
 WINDOW = 2000  # cells a side asked for at once
 LOWEST = -500.0  # m: anything lower is the service's "no data"
 
-# The read timeout of each try (s): a tester in Poland got no answer to a small canopy window in 120 s, three times (#550)
-READS = (120, 240, 240)
+# The read timeout of each try (s): in Poland a surface window of 264 x 264 cells came after 216 s, and not in 120 s (#550)
+READS = (240, 240, 240)
 SLOW = 10.0  # s: an answer that took longer is named in the Log
 CONNECT = 10  # s: a blocked connection is never refused, it only times out
 UNREACHABLE = (
