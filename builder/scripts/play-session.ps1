@@ -9,7 +9,10 @@
      game's files change).
   3. The changed assets, packed as <Out>\zz_acrmg_play_9_P.*.
 
-  Exit code 4: the game's assets are not the ones acr-play was checked with (after a game update): no pak is made.
+  Exit codes when the game's assets are not the ones acr-play was checked with (after a game update), no pak made:
+    4  the session cannot be made with them
+    5  every change still fits: it may work, and is tried with -Try
+  <work>\acr\play\version.txt is what stands for the assets as they are now (-Accept takes it).
 
 .PARAMETER Track    the stage's DT_TracksVariants row
 .PARAMETER Car      a DT_Cars row
@@ -18,6 +21,8 @@
 .PARAMETER Wetness  how wet the road is at the start, 0-1
 .PARAMETER Snow     how much snow lies at the start, 0-1
 .PARAMETER Out      the pak's folder (made new)
+.PARAMETER Accept   versions of the assets tried before and found good (version.txt), with commas between
+.PARAMETER Try      make the pak from assets not checked, when every change fits
 #>
 param(
     [Parameter(Mandatory)][string]$Track,
@@ -27,6 +32,8 @@ param(
     [string]$Wetness = '0',
     [string]$Snow = '0',
     [Parameter(Mandatory)][string]$Out,
+    [string]$Accept = '',
+    [switch]$Try,
     [string]$Game = $(if ($env:ACR_GAME_DIR) { $env:ACR_GAME_DIR } else { 'C:\Program Files (x86)\Steam\steamapps\common\Assetto Corsa Rally' }),
     [string]$Retoc
 )
@@ -81,8 +88,12 @@ if (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw) -ne $containers) {
 $mod = Join-Path $play 'mod'
 Remove-Item $mod, $Out -Recurse -Force -ErrorAction SilentlyContinue
 if (Test-Path $Out) { throw "$Out is in use" }
-& $tool session --legacy $legacy --out $mod --track $Track --car $Car --weather $Weather --hour $Hour --wetness $Wetness --snow $Snow 2>&1 | Out-Host
-if ($LASTEXITCODE -eq 4) { exit 4 }
+$version = Join-Path $play 'version.txt'
+Remove-Item $version -Force -ErrorAction SilentlyContinue
+$more = @(if ($Accept) { '--accept', $Accept }) + @(if ($Try) { '--try', '1' })
+& $tool session --legacy $legacy --out $mod --track $Track --car $Car --weather $Weather --hour $Hour --wetness $Wetness --snow $Snow @more 2>&1 |
+    % { if ("$_" -match '^version: (\w+)$') { Set-Content $version $Matches[1] -NoNewline }; $_ } | Out-Host
+if ($LASTEXITCODE -in 4, 5) { exit $LASTEXITCODE }
 if ($LASTEXITCODE -ne 0) { throw "acr-play failed ($LASTEXITCODE)" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 Run $Retoc to-zen --version UE5_6 $mod (Join-Path $Out 'zz_acrmg_play_9_P.utoc')

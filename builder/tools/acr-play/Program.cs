@@ -1,14 +1,17 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using AcrPlay;
 using AcrRef;
 
 // acr-play session: the five game assets that start one session straight at its service park (docs/play-session.md).
-// Exit codes: 0 done; 1 an error; 4 the game's assets are not the ones this was checked with (nothing is written).
+// Exit codes: 0 done; 1 an error; and with the game's assets not the ones this was checked with, nothing written: 4 it
+// cannot be done with them, 5 every edit still fits, so it may be tried (--try).
+// The version printed stands for the five assets together: one tried and found good is let through with --accept.
 if (args.Length == 0 || args[0] != "session")
 {
     Console.Error.WriteLine("usage: acr-play session --legacy <retoc to-legacy root> --out <root> --track <DT_TracksVariants row> --car <DT_Cars row>\n" +
-                            "                        --weather <EWeatherType, 0-10> --hour <0-24> [--wetness <0-1>] [--snow <0-1>]");
+                            "                        --weather <EWeatherType, 0-10> --hour <0-24> [--wetness <0-1>] [--snow <0-1>] [--accept <version,...>] [--try 1]");
     return 1;
 }
 var opt = new Dictionary<string, string>();
@@ -26,17 +29,34 @@ try
     var s = new Session(Need("--track"), Need("--car"), (byte)Number("--weather", 0, 10), Number("--hour", 0, 24),
                         Number("--wetness", 0, 1, 0), Number("--snow", 0, 1, 0));
 
-    // The edits rely on what each state machine does, not only on its layout, so only the assets they were tested on are
-    // changed. The .uexp alone: it is the game's own data as cooked, the .uasset's header is written by retoc.
-    foreach (var (asset, known) in Session.Assets)
+    // The edits rely on what each state machine does, not only on its layout, so without being asked only the assets they
+    // were tested on are changed.
+    var packages = new Dictionary<string, LegacyPackage>();
+    var changed = new List<string>();
+    var all = new StringBuilder();
+    bool known = false;   // whether these are the assets it was checked with: then what goes wrong is an error of ours
+    try
     {
-        var got = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(legacy, asset + ".uexp"))));
-        if (known.Contains(got)) continue;
-        Console.WriteLine($"{asset}: not a version this was checked with ({got})");
+        foreach (var (asset, checkedWith) in Session.Assets)
+        {
+            var got = Session.Fingerprint(asset, legacy, packages[asset] = new LegacyPackage(Path.Combine(legacy, asset + ".uasset")));
+            all.Append(got);
+            if (checkedWith.Contains(got)) continue;
+            Console.WriteLine($"{asset}: not a version this was checked with ({got})");
+            changed.Add(asset);
+        }
+        known = changed.Count == 0;
+        s.Apply(packages);
+    }
+    catch (Exception e) when (!known && e is not UnauthorizedAccessException)
+    {
+        Console.WriteLine($"the session does not fit this version of the game: {e.Message}");
         return 4;
     }
-    var packages = Session.Assets.Keys.ToDictionary(a => a, a => new LegacyPackage(Path.Combine(legacy, a + ".uasset")));
-    s.Apply(packages);
+    var version = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(all.ToString())));
+    Console.WriteLine($"version: {version}");
+    if (changed.Contains(Session.Login)) return 4;
+    if (changed.Count > 0 && !opt.ContainsKey("--try") && !opt.GetValueOrDefault("--accept", "").Split(',').Contains(version)) return 5;
     foreach (var (asset, p) in packages)
     {
         var f = Path.Combine(dst, asset + ".uasset");

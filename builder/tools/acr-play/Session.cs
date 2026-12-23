@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using AcrRef;
 
 namespace AcrPlay;
@@ -17,10 +18,11 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
     const string Main = "acr/Content/Data/Fsm/Templates/Main/";
     const string Selection = Main + "FSM_UserSelection", Setup = Main + "FSM_UserSetup", Client = Main + "FSM_MainPCClient",
         Event = Main + "FSM_SetupRaceEventClient", Rows = "acr/Content/Data/Database/Main/Common/DT_RaceEventConfigurations";
-    const string Row = "AcrmgStage";   // our row
+    const string Row = "AcrmgStage", Copied = "DefaultSingleStage";   // our row, and the game's it is a copy of
 
-    /// The assets changed, with the SHA-256 of each .uexp this was tested on in the game. A game update that changes one
-    /// needs the session tried again (builder/docs/play-session.md) before its hash is added.
+    /// The assets changed, with the fingerprints this was tested on in the game: a state machine's is the SHA-256 of its
+    /// .uexp, the table's that of the one row copied (EventRow.Fingerprint), so other events may come and go. A game update
+    /// that changes one needs the session tried again (builder/docs/play-session.md) before its fingerprint is added.
     public static readonly Dictionary<string, string[]> Assets = new()
     {
         // game 1.0, Steam build 26756580
@@ -28,8 +30,17 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
         [Setup] = ["8a483fe21e8218065a6f6f8620a9c20c13cdf8089ca9957f9d93a2f654903499"],
         [Client] = ["528d5391aa2c6a17588795a380f3a7f0c632a4021ce57b63139fb1ab0692af0f"],
         [Event] = ["8d7ddd2526f7b498829fb37e99474053b3ec6234ab72c802f3029b90b94eed48"],
-        [Rows] = ["75ed952f45614fe9585323a099beac8661dbb5ec0ba3bad1be5f96178c90a3f8"],
+        [Rows] = ["ba716f697c5f49fe3605ce34f0351f70402b0b13248fc9a089b24a6bc6df26d1"],
     };
+
+    /// Without the online login no time is uploaded: a game that changed this one is never entered untested, not even when
+    /// asked to try.
+    public const string Login = Setup;
+
+    /// The .uexp alone for a state machine: it is the game's own data as cooked, the .uasset's header is written by retoc.
+    public static string Fingerprint(string asset, string legacy, LegacyPackage p) => asset == Rows
+        ? new EventRow(p, Copied).Fingerprint()
+        : Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(legacy, asset + ".uexp"))));
 
     // the parameters of the game's functions, by their property guids
     static readonly byte[] InAutoFlow = StateMachine.Guid("04CD2595-4AA2A2B7-B4D407B5-F08B245B");
@@ -87,20 +98,14 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
     {
         byte[] N(string s) => StateMachine.Name(t, s);
         static byte[] F(float v) => BitConverter.GetBytes(v);
-        var d = t.GetExportData(0);
-        byte[] first = [.. N("DefaultSingleStage"), 0, 3], second = [.. N("DefaultTimeAttack"), 0, 3];
-        int a = d.AsSpan().IndexOf(first), b = d.AsSpan().IndexOf(second), rows = StateMachine.ReadInt(d, 10);
-        if (a != 14 || b < 0) throw new InvalidOperationException("the event configurations are not laid out as expected");
-        var r = d[(a + 8)..b];                                               // the row, its values after their size
-        int start = r.AsSpan().IndexOf((byte[])[0x80, 0x13, 0x80, 1]);
-        if (start < 4 || StateMachine.ReadInt(r, start - 4) != r.Length - start) throw new InvalidOperationException("DefaultSingleStage's size is not where expected");
-        var v = r[start..];
+        var row = new EventRow(t, Copied);
+        byte[] d = t.GetExportData(0), v = row.Values;
         int track = v.AsSpan().IndexOf(N("TracksVariants")) + 8, weather = track + 8, end = weather + 32;
         if (v[weather] != 0x80 || v[weather + 1] != 0x17 || v[end] != 0 || v[end + 1] != 5) throw new InvalidOperationException("DefaultSingleStage's weather options are not where expected");
         byte[] preset = [0, 7, Weather, .. F(0.5f), 0];                       // type, its strength within the type, not random
         byte[] options = [0, 0x17, .. preset, .. preset, 1, 2, 0, 0, 3, .. F(Hour * 3600), 1, .. StateMachine.Int(1234), .. F(Wetness), .. F(Snow), 4];
         byte[] values = [.. v[..track], .. N(Track), .. options, .. v[end..]];
-        t.SetExportData(0, [.. d[..10], .. StateMachine.Int(rows + 1), .. N(Row), .. r[..(start - 4)], .. StateMachine.Int(values.Length), .. values, .. d[14..]]);
+        t.SetExportData(0, [.. d[..10], .. StateMachine.Int(row.Count + 1), .. N(Row), .. row.Head, .. StateMachine.Int(values.Length), .. values, .. d[14..]]);
     }
 
     public override string ToString() => FormattableString.Invariant($"{Track}, {Car}, weather {Weather} at {Hour:0.00} h, wetness {Wetness:0.00}, snow {Snow:0.00}");
