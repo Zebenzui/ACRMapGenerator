@@ -9,9 +9,8 @@ import subprocess
 from pathlib import Path
 
 from ..core.files import run_text
-from . import folders
+from . import folders, gamewatch
 
-GAME_EXES = ("acr.exe", "acr-win64-shipping.exe")  # Assetto Corsa Rally running: the install is refused
 LEGACY_MARK = Path(
     "acr/legacy-vanilla/acr/Content/Environments/WalesS4HafrenSouth/DataAssets/DA_WalesS4HafrenSouthBakedData.uasset"
 )
@@ -26,11 +25,7 @@ def _run(args: list[str]) -> subprocess.CompletedProcess | None:
 
 
 def game_running() -> bool:
-    r = _run(["tasklist", "/FO", "CSV", "/NH"])
-    if r is None:
-        return False
-    names = {line.split('","')[0].strip('"').lower() for line in r.stdout.splitlines() if line}
-    return any(n in names for n in GAME_EXES)
+    return bool(gamewatch.pids())
 
 
 def usmap(game: Path | None, work: Path) -> tuple[Path | None, bool]:
@@ -84,7 +79,7 @@ def requirements() -> list[dict]:
         out.append({"key": key, "ok": bool(ok), "title": title, "detail": detail, **more})
 
     def add_closed() -> None:
-        running = game_running()  # asked once: tasklist takes 0.25 s
+        running = game_running()
         add("closed", not running, "The game closed", "Assetto Corsa Rally is running" if running else "")
 
     add(

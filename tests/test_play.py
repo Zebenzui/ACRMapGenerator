@@ -12,7 +12,7 @@ import pytest
 
 from acr_map_generator import install
 from acr_map_generator.core import paths
-from acr_map_generator.install import gamewatch, jobs, play
+from acr_map_generator.install import gamewatch, jobs, needs, play
 from acr_map_generator.job import Cancelled
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -486,3 +486,9 @@ def test_a_stage_not_in_the_game_is_installed_first(tmp_path, game, monkeypatch)
     assert job.snapshot()["state"] == "done"
     assert (done, job.env) == (["install"], {"A": "b"})
     assert seen["args"]["-Track"] == "AcrMgPerafortSS4FullForward"
+
+
+@pytest.mark.parametrize("running", [[], [7]])
+def test_install_and_play_see_the_same_game(monkeypatch, running):
+    monkeypatch.setattr(gamewatch, "pids", lambda: running)
+    assert needs.game_running() is bool(running)

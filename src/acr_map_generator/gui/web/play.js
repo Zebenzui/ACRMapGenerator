@@ -89,7 +89,10 @@ function choosePlay(change, keep = true) {
   Object.assign(playView.choice, change);
   fitWeather();
   if (!anyJob()) playView.shown = null;
-  drawPlay();
+  if ("hour" in change || "wet" in change) {
+    drawPlaySliders(); // while one moves: the stages and cars stay as they are
+    drawPlaySummary();
+  } else drawPlay();
   if (keep) api("set_play", playView.choice).catch((e) => reportError(e.message));
 }
 
@@ -315,8 +318,9 @@ function drawPlayGo() {
   $("play-note").hidden = untried; // "no time is uploaded" was not checked with this version of the game
   $("play-note").textContent = running || opened ? t("play.nextTime") : t(put ? "play.note.install" : "play.note");
 }
-// opened with its menus: asked for, or the game changed since the direct entry was checked (exit code 4, install/jobs.py)
+// exit codes 4 and 5: the game changed since the direct entry was checked (install/jobs.py NOT_FITTING, UNTRIED)
 const playUntried = (j) => j.kind === "play" && j.exit_code === 5; // not opened: the player is asked whether to try
+// opened with its menus: asked for, or the session does not fit the game
 const playMenus = (j) => j.exit_code === 4 || !j.steps.some((x) => x.step === "prepare");
 
 // --- the job ---

@@ -39,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **8 · Install opens sooner**: whether the game is running is asked of Windows directly, without starting a program for
+  it (about half a second each time).
 - **Each stage has its own data layers** (the builder; groundwork for variants of a stage, #428): its route, timing and
   start are in a layer of its own instead of Hafren South's, with a second, empty one for its rally props, the pair each
   of the game's own variants has. Nothing changes in the game; stages built before keep working, and get their own

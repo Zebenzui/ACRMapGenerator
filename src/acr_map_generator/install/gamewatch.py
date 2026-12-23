@@ -1,4 +1,4 @@
-"""The game as Windows sees it, for Play: whether it runs, whether it still has a window, and whether it holds a file
+"""The game as Windows sees it: whether it runs, whether it still has a window, and whether it holds a file
 open. Nothing here reads or changes the game's memory. Away from Windows: never running."""
 
 from __future__ import annotations
@@ -8,8 +8,7 @@ import os
 import time
 from pathlib import Path
 
-from .needs import GAME_EXES
-
+GAME_EXES = ("acr.exe", "acr-win64-shipping.exe")
 WINDOWLESS_S = 12.0  # without a window for this long: the game was closed and its process did not end
 STARTING_S = 60.0  # a game just started has no window yet
 

@@ -54,6 +54,7 @@ from .folders import (
     work_dir,
     work_problem,
 )
+from .gamewatch import GAME_EXES
 from .jobs import (
     OLD_NAMED,
     InstallJob,
@@ -71,7 +72,7 @@ from .jobs import (
     uninstall_job,
     write_credits,
 )
-from .needs import GAME_EXES, LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
+from .needs import LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
 from .stage_spec import (
     AUTO_STYLE,
     SKY_DAY,
