@@ -1049,3 +1049,43 @@ def test_the_stages_built_before_the_prefix_are_taken_out_together(builder, monk
     assert (install.specs_dir(work) / "acrmgperafortss1.json").exists()
     assert api.old_named_stages() is None
     assert "no stage" in api.remove_old_named()["error"]
+
+
+def _count_reads(monkeypatch) -> list[str]:
+    from acr_map_generator.core import stage as stage_mod
+
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    return reads
+
+
+def test_a_stage_is_read_once_for_its_state_and_an_edit_is_seen_the_next_time(example_location, monkeypatch):
+    f = example_location() / "t.toml"
+    reads = _count_reads(monkeypatch)
+    state = lambda: install.stage_states([("T", "x_t")], "x", {})["T"]  # noqa: E731
+    assert state()["road_looks"] == {}
+    assert reads == ["t.toml"]
+    install.set_road_look("x_t", "Tarmac", "greece")
+    del reads[:]
+    assert state()["road_looks"] == {"Tarmac": "greece"}
+    assert reads == ["t.toml"]
+    f.write_text("nonsense", encoding="utf-8")
+    assert "TOML syntax" in state()["error"]
+
+
+def test_stages_are_read_once_only_while_it_is_asked_for(example_location, monkeypatch):
+    from acr_map_generator.core.stage import load_stage, read_once
+
+    example_location()
+    reads = _count_reads(monkeypatch)
+    with read_once():
+        first = load_stage("x_t")
+        with read_once():  # part of the one around it
+            assert load_stage("x_t") is first
+        assert load_stage("x_t") is first
+    assert len(reads) == 1
+    assert load_stage("x_t") is not first and load_stage("x_t") is not first
+    assert len(reads) == 3
+    with pytest.raises(RuntimeError), read_once():
+        raise RuntimeError
+    assert load_stage("x_t") is not load_stage("x_t")  # closed after an error too

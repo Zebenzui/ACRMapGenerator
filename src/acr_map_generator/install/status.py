@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .. import logo_style, menu_pictures, weather
 from .. import native_terrain_texturing as ntt
+from ..core.stage import read_once
 from . import folders, stage_spec
 
 
@@ -293,6 +294,7 @@ def logo_changed(loc: dict, own: Path | None, options: dict | None = None) -> bo
         return True
 
 
+@read_once()
 def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict) -> dict:
     """Per stage (label, stage id): its ACR id, its Stage IR and whether it is installed:
     - "no_ir": no Stage IR yet (6 · Build makes it);
