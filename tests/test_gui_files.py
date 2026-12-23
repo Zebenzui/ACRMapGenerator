@@ -116,12 +116,12 @@ def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monk
 
     from acr_map_generator.gui import app
 
-    class Now:  # the thread run at once
-        def __init__(self, target, args, daemon):
-            self.run = lambda: target(*args)
+    Real = threading.Thread
 
-        def start(self):
-            self.run()
+    def Now(target, args=(), daemon=None):  # confirm_close's thread run at once; the page's own as it is
+        if target is not app._ask_page:
+            return Real(target=target, args=args, daemon=daemon)
+        return SimpleNamespace(start=lambda: target(*args))
 
     monkeypatch.setattr(threading, "Thread", Now)
     scripts, closed = [], []
@@ -154,6 +154,11 @@ def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monk
     assert "askClose(" in scripts[0] and '"terrain": ["ss1"]' in scripts[0] and closed == []
     page[0] = None  # the page cannot ask (not loaded, or broken): the system's box, then the window closes
     assert app.confirm_close(api) is False and closed == [1]
+    import time
+
+    monkeypatch.setattr(app, "PAGE_ANSWERS_S", 0.05)
+    monkeypatch.setattr(Window, "evaluate_js", lambda self, script: time.sleep(1) or True)  # a page that hangs
+    assert app.confirm_close(api) is False and closed == [1, 1]  # not waited for: the system's box asks
     api._may_close = True  # answered: closes
     assert app.confirm_close(api) is True
 

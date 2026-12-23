@@ -128,6 +128,7 @@
   "map.close.build": "Hay un Build en marcha: cerrar lo detiene donde está (lo descargado hasta ahora se conserva y la próxima actualización sigue desde ahí).",
   "map.close.install": "Hay una instalación en marcha: cerrar ahora puede dejarla sin terminar (instala el tramo de nuevo la próxima vez).",
   "map.close.anyway": "¿Cerrar de todos modos?",
+  "map.close.close": "Cerrar",
   "map.log.copied_one": "Registro copiado ({{count}} línea)",
   "map.log.copied_other": "Registro copiado ({{count}} líneas)",
   "map.look.builders": "el del constructor",

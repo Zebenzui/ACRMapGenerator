@@ -159,6 +159,7 @@ class Api:
         self._initial = initial_file
         self._job = None  # the running or last BuildJob
         self._may_close = False  # the page answered the close question: the window closes without asking again
+        self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
         self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
@@ -248,7 +249,7 @@ class Api:
         return self.open_file(str(saved))
 
     @_safe
-    def open_file(self, path: str) -> dict:
+    def open_file(self, path: str, ask_left: bool = True) -> dict:
         """Open a project (its folder or its .acrmg file), or a route file. A route file whose location is a project opens
         that project instead: the edits saved before are there (the file given is only read). A project outside the
         projects folder is remembered."""
@@ -281,8 +282,9 @@ class Api:
             info["opened_instead_of"] = instead
         # changes not saved left from a session that did not end as it should (a crash, the app stopped): closing
         # and leaving a project save or drop them, so the page asks whether to restore them (#542)
-        drafts = self._drafts()
-        if drafts["pacenotes"] or drafts["terrain"] or drafts["menu"]:
+        # (ask_left=False: the project open reopened where it moved, its drafts this session's own)
+        drafts = self._drafts() if ask_left else {}
+        if drafts.get("pacenotes") or drafts.get("terrain") or drafts.get("menu"):
             info["left_unsaved"] = drafts
         return info
 
@@ -479,7 +481,7 @@ class Api:
         info.update(r)
         for old, now in done:  # the project open went too: open it where it is now
             if open_project and old.resolve() == open_project.resolve():
-                info["file"] = self.open_file(str(stage_mod.project_route_file(now)))
+                info["file"] = self.open_file(str(stage_mod.project_route_file(now)), False)
         return info
 
     def old_projects(self) -> dict | None:
@@ -564,9 +566,10 @@ class Api:
 
     @_safe
     def discard_unsaved(self) -> dict:
-        """Drop the open project's changes not saved that are kept in files (#542): each stage's pacenote and Terrain
-        drafts and 7 · Menu's; the project shows again as last saved. 1 · Route's edits are in memory: they go with
-        the project closed."""
+        """Drop the open project's changes not saved (#542): 1 · Route's (the project read again from its file),
+        then each stage's pacenote and Terrain drafts and 7 · Menu's; the project shows again as last saved. Read
+        again first: a rename not saved has the stages' ids, and the location's, changed already, their drafts still
+        under the old ones."""
         from .. import menu_pictures
         from ..builds import discard_pacenote_draft
         from ..core import stage as stage_mod
@@ -574,6 +577,8 @@ class Api:
         s = self._session
         if s is None:
             return {"file": None}
+        if s.edited or s.location_edited or s.planned_moves():
+            s = self._session = Session(s.trace_file, roads_file=s.roads_file)
         for st in s.stages:
             if stage_exists(st.stage_id):
                 discard_pacenote_draft(st.stage_id)

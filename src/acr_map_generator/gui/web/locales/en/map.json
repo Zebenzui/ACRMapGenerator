@@ -128,6 +128,7 @@
   "map.close.build": "A build is running: closing stops it where it is (what it fetched so far is kept, and the next Update goes on from there).",
   "map.close.install": "An install is running: closing now may leave it unfinished (install the stage again next time).",
   "map.close.anyway": "Close anyway?",
+  "map.close.close": "Close",
   "map.log.copied_one": "Log copied ({{count}} line)",
   "map.log.copied_other": "Log copied ({{count}} lines)",
   "map.look.builders": "the builder's",

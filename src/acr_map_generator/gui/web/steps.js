@@ -137,8 +137,10 @@ function routeUnsaved() {
 }
 
 // Save, Don't save or Cancel (#542): "save" once saved (Save asked what it asks: a rename, a file there), "discard"
-// once dropped (Pacenotes', Terrain's and 7 · Menu's temporary files too), else "cancel" (nothing changed)
-async function askSave(heading, drafts, note = "") {
+// once dropped (Pacenotes', Terrain's and 7 · Menu's temporary files too, Route's edits read again from the file),
+// else "cancel" (nothing changed). refresh: the page shows the project as dropped (another project may not open
+// after all: a name taken, a file that does not open)
+async function askSave(heading, drafts, note = "", refresh = false) {
   const d = $("leave-dialog");
   if (d.open) return "cancel"; // asked already
   $("lv-heading").textContent = heading;
@@ -156,7 +158,8 @@ async function askSave(heading, drafts, note = "") {
   }
   if (choice !== "discard") return "cancel";
   try {
-    await api("discard_unsaved");
+    const r = await api("discard_unsaved");
+    if (refresh && r.file) await openFile(r.file, true);
     return "discard";
   } catch (e) {
     reportError(e.message);
@@ -170,7 +173,7 @@ async function leaveOk() {
   const f = state.file;
   if (!f || !anyEdits()) return true;
   const drafts = { pacenotes: f.pacenotes_unsaved, terrain: f.terrain_unsaved, menu: f.menu_unsaved };
-  return (await askSave(t("map.leave.heading", { name: f.location.name || f.location.id }), drafts)) !== "cancel";
+  return (await askSave(t("map.leave.heading", { name: f.location.name || f.location.id }), drafts, "", true)) !== "cancel";
 }
 
 // the window's close button, asked by app.confirm_close (the window closes once answered, Api.close_app): need is
@@ -182,7 +185,17 @@ function askClose(need) {
     const unsaved = anyEdits() || need.edited.length || d.pacenotes.length || d.terrain.length || d.menu;
     if (unsaved) {
       if ((await askSave(t("map.close.heading"), d, note)) === "cancel") return;
-    } else if (!confirm(`${note}\n\n${t("map.close.anyway")}`)) return;
+    } else {
+      const c = $("close-dialog");
+      if (c.open) return; // asked already
+      $("cl-note").textContent = note;
+      c.returnValue = "cancel";
+      const choice = await new Promise((done) => {
+        c.addEventListener("close", () => done(c.returnValue), { once: true });
+        c.showModal();
+      });
+      if (choice !== "close") return;
+    }
     await api("close_app");
   })().catch((e) => reportError(e.message));
   return true;

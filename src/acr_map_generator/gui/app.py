@@ -109,7 +109,8 @@ def confirm_close(api) -> bool:
     need = closing_need(api)
     if need is None:
         return True
-    if getattr(api, "_window", None) is None:
+    if getattr(api, "_window", None) is None or getattr(api, "_ask_natively", False):
+        api._ask_natively = False
         return confirm_close_natively(api, need)
     import threading
 
@@ -118,16 +119,32 @@ def confirm_close(api) -> bool:
     return False
 
 
-def _ask_page(api, need: dict) -> None:
-    """The page asks (askClose returns true once its dialog is up); else the system's box, then the window closes
-    as answered."""
-    import json
+PAGE_ANSWERS_S = 5.0  # a page that has not put its close dialog up by then is taken as not answering
 
-    try:
-        shown = api._window.evaluate_js(f"typeof askClose === 'function' && askClose({json.dumps(need)})")
-    except Exception:  # noqa: BLE001 - the page cannot ask: the system's box does
-        shown = False
-    if shown is True:
+
+def _ask_page(api, need: dict) -> None:
+    """The page asks (askClose returns true once its dialog is up). A page that cannot (not loaded, broken, or not
+    answering within PAGE_ANSWERS_S: evaluate_js has no time limit of its own): on Windows the system's box asks
+    now, the window closing as answered; elsewhere (Qt: its boxes only on the GUI thread) the next click on close
+    asks with it (confirm_close)."""
+    import json
+    import threading
+
+    got = []
+
+    def run():
+        try:
+            got.append(api._window.evaluate_js(f"typeof askClose === 'function' && askClose({json.dumps(need)})"))
+        except Exception:  # noqa: BLE001 - the page cannot ask: the system's box does
+            got.append(False)
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(PAGE_ANSWERS_S)
+    if got and got[0] is True:
+        return
+    if sys.platform != "win32":
+        api._ask_natively = True
         return
     if confirm_close_natively(api, need):
         api.close_app()

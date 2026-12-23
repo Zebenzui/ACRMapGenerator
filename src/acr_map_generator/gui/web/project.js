@@ -5,7 +5,7 @@ async function openFile(result, keepView = false) {
   if (result.left_unsaved && (await askRestore(result)) === "drop") {
     try {
       const r = await api("discard_unsaved");
-      result = { ...r.file, opened_instead_of: result.opened_instead_of };
+      result = { ...r.file, opened_instead_of: result.opened_instead_of, notice: result.notice }; // the notice is said once
     } catch (e) {
       reportError(e.message); // kept: shown as not saved
     }
