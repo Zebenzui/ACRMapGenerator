@@ -1149,51 +1149,50 @@ class Session:
         `surfaces`: its road's ACR categories as far as the stage file tells ([] without one); `placed`: how many of
         each kind the stage file places ([roadside] runs: {kind: n}), None when the build places them by the rules;
         `error`: why its stage file does not read (the defaults shown), else None."""
-        out = {}
-        for st in self.stages:
-            row = dict(stage_mod.LOOK_DEFAULTS)
-            has = stage_exists(st.stage_id)
-            surfaces: list[str] = []
-            placed = None
-            error = None
-            if has:
-                f = stage_file_for(st.stage_id)
-                try:  # one stage file that does not read leaves the others shown (it shows why)
-                    text = stage_mod.terrain_text(st.stage_id)  # with the Terrain edits not saved yet
-                    row |= stage_mod.read_look(text)
-                    surfaces = self._categories(text, f)
-                    placed = self._placed(text, f)
-                except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
-                    error = f"{f.name}: {e}"
-            with self._lock:
-                kept = dict(self._looks.get(st.label, {}))
-            adv = kept.pop("advanced", None)  # only the ones changed: over the defaults
-            row |= kept
-            if adv:
-                row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
-            out[st.label] = row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
-        return out
+        return {st.label: self._look_row(st) for st in self.stages}
+
+    def _look_row(self, st) -> dict:
+        """looks()' row of one stage: its stage file (with the Terrain edits not saved yet) read and checked once."""
+        row = dict(stage_mod.LOOK_DEFAULTS)
+        has = stage_exists(st.stage_id)
+        surfaces: list[str] = []
+        placed = None
+        error = None
+        if has:
+            f = stage_file_for(st.stage_id)
+            try:  # one stage file that does not read leaves the others shown (it shows why)
+                text = stage_mod.terrain_text(st.stage_id)  # with the Terrain edits not saved yet
+                row |= stage_mod.read_look(text)
+                try:
+                    cfg = stage_mod.parse_stage_file(text, f)  # once: its surfaces and its runs
+                except StageError:
+                    cfg = None
+                surfaces, placed = self._categories(cfg), self._placed(cfg)
+            except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
+                error = f"{f.name}: {e}"
+        with self._lock:
+            kept = dict(self._looks.get(st.label, {}))
+        adv = kept.pop("advanced", None)  # only the ones changed: over the defaults
+        row |= kept
+        if adv:
+            row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
+        return row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
 
     @staticmethod
-    def _placed(text: str, f) -> dict[str, int] | None:
-        """How many of each roadside kind a stage file places ([roadside] runs: {kind: n}, every kind); None
-        without runs (the build places them by the rules) or when the file does not load."""
-        try:
-            runs = stage_mod.parse_stage_file(text, f).roadside.runs
-        except StageError:
-            return None
+    def _placed(cfg) -> dict[str, int] | None:
+        """How many of each roadside kind a stage file places ([roadside] runs: {kind: n}, every kind; cfg: the file
+        as read, None when it does not load); None without runs (the build places them by the rules) or without cfg."""
+        runs = cfg.roadside.runs if cfg is not None else None
         if runs is None:
             return None
         return {k: sum(r.kind == k for r in runs) for k in stage_mod.ROADSIDE_KINDS}
 
     @staticmethod
-    def _categories(text: str, f) -> list[str]:
-        """The ACR menu categories (Tarmac, Gravel, Snow) of a stage file's road surfaces: the project's location
-        surface when it sets one, else the start surface's and its changes' (the build picks the longest); [] when
-        the file does not load."""
-        try:
-            cfg = stage_mod.parse_stage_file(text, f)
-        except StageError:
+    def _categories(cfg) -> list[str]:
+        """The ACR menu categories (Tarmac, Gravel, Snow) of a stage file's road surfaces (cfg: the file as read, None
+        when it does not load): the project's location surface when it sets one, else the start surface's and its
+        changes' (the build picks the longest); [] without cfg."""
+        if cfg is None:
             return []
         if cfg.location.surface:
             return [cfg.location.surface]
@@ -1224,7 +1223,7 @@ class Session:
                 if "advanced" in look:
                     look["advanced"] = stage_mod.merge_advanced(kept.get("advanced", {}), look["advanced"])
                 self._looks[st.label] = kept | look
-        return self.looks()[st.label]
+        return self._look_row(st)  # this stage's only: the others did not change
 
     @staticmethod
     def _write_look(stage_id: str, look: dict) -> None:

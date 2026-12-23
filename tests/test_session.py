@@ -1137,3 +1137,22 @@ def test_a_stage_file_left_behind_is_put_right_on_any_save(tmp_path):
     text = ss3.read_text(encoding="utf-8")
     assert 'name = "Chambon"' in text and 'title = "SS3 Chambon"' in text
     assert (p / "ss1" / "ss1.toml").read_bytes() == ss1
+
+
+def test_the_looks_read_each_stage_file_once_and_a_change_answers_for_its_stage(tmp_path, monkeypatch):
+    """2 · Terrain (#552): looks() checks each stage file once; set_look answers with that stage's row only (its file
+    checked as it is written, then read once), not every stage's again."""
+    from acr_map_generator.core import stage as stage_mod
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    s.looks()
+    assert len(reads) == len(s.stages)
+    del reads[:]
+    row = s.set_look("SS1 Test", {"guardrails": True})
+    assert len(reads) == 2  # the write's check, then its row: whatever the other stages
+    assert row["guardrails"] is True and row == s.looks()["SS1 Test"]
