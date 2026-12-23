@@ -163,7 +163,7 @@ def test_a_request_without_an_answer_is_asked_again_longer_and_named(monkeypatch
     params = {"COVERAGE": pl.NMPT[1], "WIDTH": 264, "HEIGHT": 264, "BBOX": "1,2,3,4"}
     with pytest.raises(RuntimeError, match="after 3 tries: DSM_PL-KRON86-NH 264 x 264 at 1,2,3,4"):
         pl.get("https://example.invalid/", params)
-    assert reads == [240, 240, 240]
+    assert reads == [480, 480, 480]
     log = capsys.readouterr().out
     assert "DSM_PL-KRON86-NH" in log and "try 1 of 3 failed" in log and "try 3 of 3 failed" in log
 

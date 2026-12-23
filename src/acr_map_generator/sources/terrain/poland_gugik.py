@@ -5,7 +5,8 @@ area needed is downloaded; for a stage in another CRS it is warped (core/warp.py
 same way, gives the canopy: sources/canopy/poland_gugik.py. The classified point cloud: sources/pointcloud/poland_gugik.py.
 
 The servers seem to answer only from the EU (connections from elsewhere time out, checked 2026-12-23, #548), and this was
-written without reaching them, from how public projects ask them (#550). So the three name their servers (HOSTS): used
+written without reaching them, from how public projects ask them; a stage near Krakow was then made with them by a user
+in Poland (2026-12-24, #550). So the three name their servers (HOSTS): used
 where they answer, else the worldwide terrain (core/reach.py). A stage file's [terrain] sources goes back to that where
 they do: sources = { terrain = "copernicus_dem30" }.
 
@@ -46,8 +47,9 @@ NATIVE = 1.0  # m: the models' own cell
 WINDOW = 2000  # cells a side asked for at once
 LOWEST = -500.0  # m: anything lower is the service's "no data"
 
-# The read timeout of each try (s): in Poland a surface window of 264 x 264 cells came after 216 s, and not in 120 s (#550)
-READS = (240, 240, 240)
+# The read timeout of each try (s): in Poland the surface model came after 216 s (264 x 264 cells) and 238 s (1544 x 776),
+# and once not in 240 s (#550)
+READS = (480, 480, 480)
 SLOW = 10.0  # s: an answer that took longer is named in the Log
 CONNECT = 10  # s: a blocked connection is never refused, it only times out
 UNREACHABLE = (

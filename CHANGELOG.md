@@ -9,11 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Poland's own terrain, canopy height and point cloud, to be tested** (GUGiK, #550): 1 m terrain, and trees and
-  buildings. The terrain and the canopy height are checked on one real
-  500 m square, the point cloud not yet: the servers seem to answer only from the EU (#548). Where they do not answer, a
+- **Poland's own terrain, canopy height and point cloud** (GUGiK, #550): 1 m terrain, and trees and buildings. Tried on
+  one real stage, 1.7 km near Kraków. The servers seem to answer only from the EU (#548). Where they do not answer, a
   stage there is built from the worldwide terrain as before, and the Log says so. A request they are slow to answer is
-  waited for up to 240 s, three tries in all, and the Log names it. The canopy height is asked for in as few requests as
+  waited for up to 480 s, three tries in all, and the Log names it. The canopy height is asked for in as few requests as
   can be: its server can take minutes for each.
 - **The canopy made from the point cloud where the canopy model's server fails** (#550): the Fetch goes on instead of
   stopping, if a point cloud with ground and vegetation covers the stage.
