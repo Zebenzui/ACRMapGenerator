@@ -125,21 +125,26 @@ function unsavedItems(drafts, route = []) {
   ].map((s) => el("li", { textContent: s }));
 }
 
-// another project replaces the one open (Open, New project, Import): its changes not saved are saved or dropped
-// first, asked (#542): Save, Don't save (Pacenotes', Terrain's and 7 · Menu's temporary files go too) or Cancel
-async function leaveOk() {
+// 1 · Route's changes not saved, as list items' text: stages' edits, the location, a route file not in the project
+function routeUnsaved() {
   const f = state.file;
-  if (!f || !anyEdits()) return true;
   const edited = state.outlines.filter((x) => x.edited).map(shown);
-  const route = [
+  return [
     ...(edited.length ? [t("map.leave.route", { stages: edited.join(", ") })] : []),
-    ...(f.location_edited ? [t("map.leave.location")] : []),
-    ...(!f.saved ? [t("map.leave.routeFile")] : []),
+    ...(f && f.location_edited ? [t("map.leave.location")] : []),
+    ...(f && !f.saved ? [t("map.leave.routeFile")] : []),
   ];
-  const drafts = { pacenotes: f.pacenotes_unsaved, terrain: f.terrain_unsaved, menu: f.menu_unsaved };
+}
+
+// Save, Don't save or Cancel (#542): "save" once saved (Save asked what it asks: a rename, a file there), "discard"
+// once dropped (Pacenotes', Terrain's and 7 · Menu's temporary files too), else "cancel" (nothing changed)
+async function askSave(heading, drafts, note = "") {
   const d = $("leave-dialog");
-  $("lv-heading").textContent = t("map.leave.heading", { name: f.location.name || f.location.id });
-  $("lv-what").replaceChildren(...unsavedItems(drafts, route));
+  if (d.open) return "cancel"; // asked already
+  $("lv-heading").textContent = heading;
+  $("lv-note").textContent = note;
+  $("lv-note").hidden = !note;
+  $("lv-what").replaceChildren(...unsavedItems(drafts, routeUnsaved()));
   d.returnValue = "cancel";
   const choice = await new Promise((done) => {
     d.addEventListener("close", () => done(d.returnValue), { once: true });
@@ -147,16 +152,40 @@ async function leaveOk() {
   });
   if (choice === "save") {
     await saveFile();
-    return !anyEdits(); // not saved (cancelled or failed): stays
+    return anyEdits() ? "cancel" : "save"; // not saved (cancelled or failed): stays
   }
-  if (choice !== "discard") return false;
+  if (choice !== "discard") return "cancel";
   try {
     await api("discard_unsaved");
-    return true;
+    return "discard";
   } catch (e) {
     reportError(e.message);
-    return false;
+    return "cancel";
   }
+}
+
+// another project replaces the one open (Open, New project, Import): its changes not saved are saved or dropped
+// first, asked
+async function leaveOk() {
+  const f = state.file;
+  if (!f || !anyEdits()) return true;
+  const drafts = { pacenotes: f.pacenotes_unsaved, terrain: f.terrain_unsaved, menu: f.menu_unsaved };
+  return (await askSave(t("map.leave.heading", { name: f.location.name || f.location.id }), drafts)) !== "cancel";
+}
+
+// the window's close button, asked by app.confirm_close (the window closes once answered, Api.close_app): need is
+// {running, installing, edited, drafts}. True: asked (the page shows its dialog)
+function askClose(need) {
+  (async () => {
+    const note = [need.installing ? t("map.close.install") : "", need.running ? t("map.close.build") : ""].filter(Boolean).join(" ");
+    const d = need.drafts;
+    const unsaved = anyEdits() || need.edited.length || d.pacenotes.length || d.terrain.length || d.menu;
+    if (unsaved) {
+      if ((await askSave(t("map.close.heading"), d, note)) === "cancel") return;
+    } else if (!confirm(`${note}\n\n${t("map.close.anyway")}`)) return;
+    await api("close_app");
+  })().catch((e) => reportError(e.message));
+  return true;
 }
 function wireProjects() {
   const np = $("new-project-dialog");

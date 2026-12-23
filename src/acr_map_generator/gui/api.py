@@ -158,6 +158,7 @@ class Api:
         self._session: Session | None = None
         self._initial = initial_file
         self._job = None  # the running or last BuildJob
+        self._may_close = False  # the page answered the close question: the window closes without asking again
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
         self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
@@ -554,6 +555,12 @@ class Api:
         if self._session is None:
             return {"pacenotes": [], "terrain": [], "menu": False}
         return {"pacenotes": self._unsaved_notes(), "terrain": self._unsaved_terrain(), "menu": self._unsaved_menu()}
+
+    def close_app(self) -> None:
+        """The page's answer to closing (app.confirm_close asks it): saved or dropped, the window closes now."""
+        self._may_close = True
+        if self._window is not None:
+            self._window.destroy()
 
     @_safe
     def discard_unsaved(self) -> dict:

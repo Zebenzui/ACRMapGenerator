@@ -74,16 +74,11 @@ def wait_for_port(port: int, seconds: float = 3.0) -> bool:
         time.sleep(0.1)
 
 
-def confirm_close(api) -> bool:
-    """On closing: with changes not saved, Save, Don't save or Cancel (#542): Save puts them all in the project
-    (Api.save), Don't save drops them, the temporary files too (Api.discard_unsaved), so the next open shows the
-    project as last saved. A build or an install running is said too (a build stops where it is; what it fetched so
-    far stays, and the next Update goes on from there); with nothing unsaved that is OK / Cancel. False keeps the
-    window open."""
+def closing_need(api) -> dict | None:
+    """What closing would stop or lose (#542): {"running", "installing": a build or an install going on, "edited":
+    1 · Route's edits not saved, "drafts": {"pacenotes", "terrain": stage ids, "menu"}}; None when nothing."""
     job = getattr(api, "_job", None)
-    running = bool(job and job.running)
     inst = getattr(api, "_install", None)
-    installing = bool(inst and inst.running)
     session = getattr(api, "_session", None)
     edited = list(session.edited) if session else []
     if session is not None and getattr(session, "location_edited", False):
@@ -92,30 +87,76 @@ def confirm_close(api) -> bool:
         drafts = api._drafts() if session else {}
     except Exception:  # noqa: BLE001 - never stop the window closing over this
         drafts = {}
-    notes, terrain, menu = drafts.get("pacenotes", []), drafts.get("terrain", []), drafts.get("menu", False)
-    unsaved = bool(edited or notes or terrain or menu)
-    if not running and not installing and not unsaved:
+    need = {
+        "running": bool(job and job.running),
+        "installing": bool(inst and inst.running),
+        "edited": edited,
+        "drafts": {k: drafts.get(k, d) for k, d in (("pacenotes", []), ("terrain", []), ("menu", False))},
+    }
+    d = need["drafts"]
+    if need["running"] or need["installing"] or edited or d["pacenotes"] or d["terrain"] or d["menu"]:
+        return need
+    return None
+
+
+def confirm_close(api) -> bool:
+    """On closing: with nothing to stop or lose it closes. Else the page asks, in the app's own dialog (askClose:
+    Save, Don't save or Cancel, #542; a build or an install running is said too), and closes the window itself
+    (Api.close_app) once answered; this returns False meanwhile. Where the page cannot ask (no window, or it does not
+    answer), the system's box asks instead (confirm_close_natively). False keeps the window open."""
+    if getattr(api, "_may_close", False):
         return True
+    need = closing_need(api)
+    if need is None:
+        return True
+    if getattr(api, "_window", None) is None:
+        return confirm_close_natively(api, need)
+    import threading
+
+    # off the closing handler's thread: evaluate_js waits for the GUI thread, which runs this handler (Qt)
+    threading.Thread(target=_ask_page, args=(api, need), daemon=True).start()
+    return False
+
+
+def _ask_page(api, need: dict) -> None:
+    """The page asks (askClose returns true once its dialog is up); else the system's box, then the window closes
+    as answered."""
+    import json
+
+    try:
+        shown = api._window.evaluate_js(f"typeof askClose === 'function' && askClose({json.dumps(need)})")
+    except Exception:  # noqa: BLE001 - the page cannot ask: the system's box does
+        shown = False
+    if shown is True:
+        return
+    if confirm_close_natively(api, need):
+        api.close_app()
+
+
+def confirm_close_natively(api, need: dict) -> bool:
+    """The close question in the system's message box: Yes (save), No (drop, the temporary files too), Cancel; with
+    nothing unsaved, a build or an install running, OK / Cancel. True: close (saved or dropped)."""
     lines = []
-    if installing:
+    if need["installing"]:
         lines.append("An install is running. Closing now may leave it unfinished: install the stage again next time.")
-    if running:
+    if need["running"]:
         lines.append(
             "A build is running. Closing stops it where it is: what it fetched so far is kept, and the next Update"
             " goes on from there."
         )
-    if not unsaved:
+    d = need["drafts"]
+    what = []
+    if need["edited"]:
+        what.append(f"Route edits: {', '.join(need['edited'])}")
+    if d["pacenotes"]:
+        what.append(f"Pacenotes: {', '.join(d['pacenotes'])}")
+    if d["terrain"]:
+        what.append(f"Terrain: {', '.join(d['terrain'])}")
+    if d["menu"]:
+        what.append("7 · Menu's pictures")
+    if not what:
         lines.append("Close anyway?")
         return ask("ACR Map Generator", "\n\n".join(lines))
-    what = []
-    if edited:
-        what.append(f"Route edits: {', '.join(edited)}")
-    if notes:
-        what.append(f"Pacenotes: {', '.join(notes)}")
-    if terrain:
-        what.append(f"Terrain: {', '.join(terrain)}")
-    if menu:
-        what.append("7 · Menu's pictures")
     lines.append("Changes not saved:\n" + "\n".join(f"  {w}" for w in what))
     lines.append(
         "Save them before closing?\n\nYes: save, then close.\nNo: drop them, then close.\nCancel: keep the window open."

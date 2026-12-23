@@ -108,6 +108,56 @@ def test_closing_with_changes_not_saved_saves_drops_or_stays(monkeypatch):
     assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == []
 
 
+def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monkeypatch):
+    """#542: with a window the page asks in its own dialog (askClose) and closes the window itself (close_app); a page
+    that does not answer leaves it to the system's box. Once answered it closes without asking again."""
+    import threading
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui import app
+
+    class Now:  # the thread run at once
+        def __init__(self, target, args, daemon):
+            self.run = lambda: target(*args)
+
+        def start(self):
+            self.run()
+
+    monkeypatch.setattr(threading, "Thread", Now)
+    scripts, closed = [], []
+    page = [True]
+
+    class Window:
+        def evaluate_js(self, script):
+            scripts.append(script)
+            return page[0]
+
+    class FakeApi:
+        _job = None
+        _install = None
+        _may_close = False
+        _window = Window()
+        _session = SimpleNamespace(edited=["SS1"], location_edited=False)
+
+        def _drafts(self):
+            return {"pacenotes": [], "terrain": ["ss1"], "menu": False}
+
+        def close_app(self):
+            closed.append(1)
+
+        def discard_unsaved(self):
+            return {}
+
+    monkeypatch.setattr(app, "ask_save", lambda title, text: "discard")
+    api = FakeApi()
+    assert app.confirm_close(api) is False  # the page asks: the window stays until it answers
+    assert "askClose(" in scripts[0] and '"terrain": ["ss1"]' in scripts[0] and closed == []
+    page[0] = None  # the page cannot ask (not loaded, or broken): the system's box, then the window closes
+    assert app.confirm_close(api) is False and closed == [1]
+    api._may_close = True  # answered: closes
+    assert app.confirm_close(api) is True
+
+
 def test_a_location_folder_opens_its_route_file(tmp_path):
     from acr_map_generator.gui.app import initial_file
 
