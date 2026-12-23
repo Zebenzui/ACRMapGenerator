@@ -32,11 +32,11 @@ const onBoxStep = (n = state.stepNo) => onTerrainStep(n) || n === STEP.notes || 
 boxes.load = async function (o) {
   if (boxes.label !== o.label) Object.assign(boxes, { label: o.label, props: null, rally: null });
   boxes.draw();
-  // in Pacenotes, the rally items of the variant picked (the list under the stage), with those of every drive (#530)
+  // in Pacenotes and Build, the rally items of the variant picked (the list under the stage), with those of every drive (#530)
   const step = state.stepNo;
-  const drive = step === STEP.notes ? variants.name() : null;
+  const drive = boxes.byDrive(step) ? variants.name() : null;
   const [v, d] = await Promise.all([api("roadside_view", o.label).catch(() => null), api("rally_view", o.label, drive).catch(() => null)]);
-  if (state.stage !== o || state.stepNo !== step || (step === STEP.notes ? variants.name() : null) !== drive) return; // asked again since
+  if (state.stage !== o || state.stepNo !== step || (boxes.byDrive(step) ? variants.name() : null) !== drive) return; // asked again since
   boxes.props = v && v.built ? v : null;
   const any = d && [...(d.objects || []), ...(d.shared || []), ...(d.others || [])].length;
   boxes.rally = d && d.config && d.config.enabled && any ? d : null;
@@ -70,12 +70,14 @@ boxes.rallyItems = function () {
   if (state.stepNo === STEP.props && rally.label === o.label && rally.data) return rally.on() ? rally.data.objects : [];
   return boxes.label === o.label && boxes.rally ? [...boxes.rally.objects, ...(boxes.rally.shared || [])] : [];
 };
-// how much one is seen in Pacenotes with a variant picked: its own and what every drive shares by its road, fully; the
-// rest, the full stage's and the other variants' own, faded (#530)
+// the steps whose boxes show the variant picked: its own rally items, the rest faded (#530)
+boxes.byDrive = (n = state.stepNo) => n === STEP.notes || n === STEP.build;
+// how much one is seen in Pacenotes and Build with a variant picked: its own and what every drive shares by its road,
+// fully; the rest, the full stage's and the other variants' own, faded (#530)
 boxes.seen = function (it) {
   const r = boxes.rally;
   const L_ = boxes.props && boxes.props.line;
-  if (state.stepNo !== STEP.notes || !r || !r.drive || !L_) return 1;
+  if (!boxes.byDrive() || !r || !r.drive || !L_) return 1;
   if ((r.others || []).includes(it)) return 0.3;
   if (!(r.shared || []).includes(it)) return 1;
   const [lon, lat] = it.line ? it.line[it.line.length >> 1] : it.at;
@@ -238,8 +240,8 @@ boxes.draw = function () {
   }
   if (away && boxOn("props")) {
     const { v, runs } = boxes.propRuns();
-    // Pacenotes with a variant picked: those all outside its road faded (#530)
-    const span = n === STEP.notes && v && v.line ? variants.span(v.line) : null;
+    // Pacenotes and Build with a variant picked: those all outside its road faded (#530)
+    const span = boxes.byDrive(n) && v && v.line ? variants.span(v.line) : null;
     for (const r of runs) {
       const kind = ROADSIDE[r.kind];
       const pts = terrain.offsetLineOf(v, r.kind, r.side, r.from_m, r.to_m, r.offset_m);

@@ -229,5 +229,12 @@
   "build.road.lastLine": "지난 빌드의 선",
   "build.road.line": "선: 빌드가 쓰는 도로, 노면별 색",
   "build.road.lastDashed": "흰 점선: 지난 빌드의 선. 업데이트는 지금의 선으로 빌드합니다(가장자리도 그림)",
-  "build.road.edges": "도로 가장자리: LiDAR 폭"
+  "build.road.edges": "도로 가장자리: LiDAR 폭",
+  "build.variant.title": "Variant",
+  "build.variant.length.value": "계측 {{km}} km",
+  "build.variant.notBuilt": "{{name}}은(는) 아직 빌드되지 않았습니다: 먼저 빌드하세요 (Update가 전체 스테이지와 모든 variant를 만듭니다).",
+  "build.variant.road": "아래 도로는 전체 스테이지의 것입니다: 모든 variant가 이 도로 위에 만들어집니다.",
+  "build.variant.start.where": "variant의 출발, 구간, 도착은 1 · 경로에서 옮깁니다.",
+  "build.variant.start.measured": "마지막 빌드가 잰 출발선:",
+  "build.variant.shared": "(전체 스테이지의 것)"
 }

@@ -1762,15 +1762,15 @@ class Api:
         return v
 
     @_safe
-    def ir_view(self, key: str, variant: str | None = None) -> dict:
+    def ir_view(self, key: str, variant: str | None = None, drive: str | None = None) -> dict:
         """The stage's Stage IR on the map: road edges from the gates, timing gates, end trigger, surfaces, steep
-        steps, bridges, pacenote calls, and a summary."""
+        steps, bridges, pacenote calls, and a summary. drive: one of its [[variants]] instead of the full stage."""
         from ..builds import ir_view
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "exists": False}
-        return ir_view(st.stage_id, variant)
+        return ir_view(st.stage_id, variant, drive or None)
 
     @_safe
     def pacenote_view(self, key: str, variant: str | None = None) -> dict:
@@ -1938,14 +1938,15 @@ class Api:
         return self._tiles(key, builds.pointcloud_view)
 
     @_safe
-    def scene3d(self, key: str, variant: str | None = None) -> dict:
-        """The 3D view of the stage's Stage IR: file URLs (served locally) and the lines to draw."""
+    def scene3d(self, key: str, variant: str | None = None, drive: str | None = None) -> dict:
+        """The 3D view of the stage's Stage IR: file URLs (served locally) and the lines to draw; drive: one of its
+        [[variants]], its road on the full stage's level."""
         from ..builds import ir_scene
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "exists": False}
-        sc = ir_scene(st.stage_id, variant)
+        sc = ir_scene(st.stage_id, variant, drive or None)
         if not sc.get("exists"):
             return sc
         base = self._file_server().url(sc.pop("dir"))

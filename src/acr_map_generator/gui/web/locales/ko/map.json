@@ -289,5 +289,6 @@
   "map.box.rally": "랠리 물건: {{n}}",
   "map.box.rally.title": "랠리 데이 물건(소품에서 편집): 표지판, 테이프, 바리케이드, 차량, 마셜, 관중. 지도와 3D 보기에서 보이거나 숨기기",
   "map.v3.rally": "랠리 물건",
-  "map.v3.rally.title": "Stage IR이 놓는 랠리 데이 물건: 표지판, 테이프, 바리케이드, 차량, 마셜, 관중(간단한 대체 모양)"
+  "map.v3.rally.title": "Stage IR이 놓는 랠리 데이 물건: 표지판, 테이프, 바리케이드, 차량, 마셜, 관중(간단한 대체 모양)",
+  "map.v3.driveNotBuilt": "이 variant는 아직 빌드되지 않았습니다: 먼저 빌드하세요 (Update가 만듭니다)."
 }

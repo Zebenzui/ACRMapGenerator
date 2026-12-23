@@ -343,6 +343,12 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 | `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish |
 | `rally` | its own rally day items (3 · Props, with it chosen): the control signs with the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes, as the entries of `[rally] objects` (`rally = [ { kind = "start", at = [lon, lat], heading = 328.5 }, ... ]`, one entry a line). None of the other kinds: those stand once, in `[rally] objects`, for every drive. Without it: none placed yet; `rally = []`: all taken away |
 
+In 6 · Build, with a variant chosen in the list under the stage, the panel shows its timed length, its heights and its
+start line as the last build made them, and its Stage IR (`variants/<name>/stage.json`, with the full stage's terrain
+and credits); the map shows its road and timing with the rest of the road faded, and 3D its road on the full stage's
+level. Its start is moved in 1 · Route, not there. One not built yet says Build first: Update builds the full stage
+and every variant.
+
 A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
 finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.
 
@@ -431,8 +437,8 @@ file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), p
 They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
 edits too (those outside its start and finish left out), its own winning where both change a corner (but a corner the
 full stage deletes stays deleted); a reversed one has only its own. A variant removed in Route keeps its edits here
-under its name, which a new variant is not given. In the app, a reversed variant is seen on the map and in 3D, not
-driven.
+under its name, which a new variant is not given. In 4 · Pacenotes, a reversed variant is seen on the map and in 3D,
+not driven.
 
 ### `[junctions]` (optional, written by `import-route` and the app)
 

@@ -25,11 +25,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes; a
   shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
-  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props and 4 · Pacenotes, and the one clicked
-  there is the one each of them shows, until another is clicked: its start, finish and splits under its row, its road on
-  the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the rally items
-  outside its road, the full stage's and the other variants' own rally items), and its part of the elevation profile.
-  2 · Terrain shows the full stage. The menu
+  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes and 6 · Build, and the
+  one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,
+  its road on the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the
+  rally items outside its road, the full stage's and the other variants' own rally items), and its part of the elevation
+  profile. 6 · Build shows its timed length, heights and start line as the last build made them, its Stage IR, and its
+  road in 3D on the full stage's level; one not built yet says Build first, and Update builds the full stage and every
+  variant. 2 · Terrain shows the full stage. The menu
   shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its
   length, start, sectors, surface split, elevation, difficulty and road width, and whether it is built yet; they share
   the stage's pictures. Build once, then install again.

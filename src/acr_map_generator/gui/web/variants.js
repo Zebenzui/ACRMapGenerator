@@ -7,8 +7,8 @@ const VARIANT_COLOR = "#1a73e8";
 const ROOM_COLOR = "#2e9d4f"; // where a point dragged may go
 const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
 
-// the steps the list shows in, the one picked counting there (6 · Build, 7 · Menu and 5 · Cameras to come: #530)
-variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes;
+// the steps the list shows in, the one picked counting there (5 · Cameras to come: #537; 7 · Menu lists them all: #530)
+variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes || n === STEP.build;
 // a stage as the list knows it: Save reads the stages again, the same one is a new object then
 variants.key = (o) => (o ? o.stage_id || o.label : null);
 variants.mine = () => !!state.stage && variants.key(state.stage) === variants.key(variants.of);

@@ -91,13 +91,15 @@ function status(key, opts) {
 }
 
 // --- loading stages: one (orbit or drive) or several together (the location) ---
-async function show(keys) {
+// drive: one stage's [[variants]] one (by name), its road on the full stage's level (6 · Build, #530)
+async function show(keys, drive = null) {
   keys = [].concat(keys);
+  if (keys.length !== 1) drive = null;
   if (!v3.renderer) init();
   v3.visible = true;
   v3.box.hidden = false;
   resize();
-  const id = keys.join("\n");
+  const id = keys.join("\n") + (drive ? `\n@${drive}` : "");
   if (v3.key === id && v3.root) return showPlayer(); // another step may show it now
   v3.key = id;
   clear();
@@ -106,9 +108,13 @@ async function show(keys) {
   const scs = [];
   for (const k of keys) {
     try {
-      const sc = await window.pywebview.api.scene3d(k);
+      const sc = drive ? await window.pywebview.api.scene3d(k, null, drive) : await window.pywebview.api.scene3d(k);
       if (sc && sc.error) throw new Error(sc.error);
       if (sc.exists) scs.push(sc);
+      else if (sc.drive) {
+        status("map.v3.driveNotBuilt");
+        return;
+      }
     } catch (e) {
       if (keys.length === 1) {
         status("map.v3.cannotShow", { error: e.message });
