@@ -45,6 +45,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The 3D view after driving** (Pacenotes, Build): once the car had been on the road, showing another stage (or a
+  variant in Build) stopped with "o.material.map.dispose is not a function" and showed nothing. The car's mirrors have
+  two materials, and clearing the view took them for one.
 - **7 · Menu's road width is the stage's own** (#418): the table showed the template's 4.5 m for every stage, while
   the game's menu has had the width Build measures since #418. It is in a column of its own now, a stage built before
   #418 still marked as the template's.

@@ -247,9 +247,10 @@ function clear() {
     v3.scene.remove(v3.root);
     v3.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (o.material.map) o.material.map.dispose();
-        o.material.dispose();
+      // a mesh can have several (the car's mirrors: an array, whose .map is the array's own)
+      for (const m of [].concat(o.material || [])) {
+        if (m.map) m.map.dispose();
+        m.dispose();
       }
     });
   }
@@ -1368,9 +1369,10 @@ function applyNotes() {
     N.group.parent && N.group.parent.remove(N.group);
     N.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (o.material.map) o.material.map.dispose();
-        o.material.dispose();
+      // a mesh can have several (the car's mirrors: an array, whose .map is the array's own)
+      for (const m of [].concat(o.material || [])) {
+        if (m.map) m.map.dispose();
+        m.dispose();
       }
     });
   }
