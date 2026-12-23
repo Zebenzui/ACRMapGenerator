@@ -106,21 +106,24 @@ menuView.render = function () {
     )
   );
   const head = ["stage", "length", "start", "sectors", "split", "elevation", "difficulty", "width"].map((k) => el("th", { textContent: t(`menu.preview.col.${k}`) }));
-  // a stage's row, then its variants' (v: one of them: its arrow, the way it is driven, before its name)
-  const row = (s, v = false) => {
-    const name = el(
-      "td",
-      { className: v ? "menu-variant" : "" },
-      v ? el("span", { className: "muted", textContent: s.reverse ? "← " : "→ " }) : "",
-      el(v ? "span" : "b", { textContent: s.name || s.label }),
-      !v && s.name && s.name !== s.label ? el("span", { className: "muted", textContent: ` ${s.label}` }) : "",
-      // built before it was renamed: the game would list the old name, a stage the project no longer has
-      s.built_name ? el("div", { className: "warn small", textContent: t("menu.preview.renamed", { name: s.built_name }) }) : "",
-      s.removed ? el("div", { className: "warn small", textContent: t("menu.preview.variantRemoved") }) : ""
-    );
+  // a stage alone is one row; a stage with variants is its name over a row each for the full stage and its variants,
+  // as 1 · Route's tree lists them (title: the tree's name; the game's own name under it)
+  const warns = (s) => [
+    // built before it was renamed: the game would list the old name, a stage the project no longer has
+    s.built_name ? el("div", { className: "warn small", textContent: t("menu.preview.renamed", { name: s.built_name }) }) : "",
+    s.removed ? el("div", { className: "warn small", textContent: t("menu.preview.variantRemoved") }) : "",
+  ];
+  const stageName = (s) => [el("b", { textContent: s.name || s.label }), s.name && s.name !== s.label ? el("span", { className: "muted", textContent: ` ${s.label}` }) : ""];
+  const driven = (s, title, reverse) => [
+    el("span", { className: "muted", textContent: reverse ? "← " : "→ " }),
+    el("span", { textContent: title }),
+    el("div", { className: "muted small", textContent: s.name || s.label }),
+  ];
+  const row = (s, name, cls = "") => {
+    name = el("td", { className: cls ? "menu-variant" : "" }, ...name, ...warns(s));
     if (s.no_ir) {
       const why = s.error ? el("span", { className: "error", textContent: s.error }) : t("menu.preview.atBuild");
-      return el("tr", { className: v ? "menu-variant-row" : "" }, name, el("td", { colSpan: 7, className: "muted" }, why));
+      return el("tr", { className: cls }, name, el("td", { colSpan: 7, className: "muted" }, why));
     }
     const km = s.length_km != null ? `${s.length_km.toFixed(3)} km` : "—";
     const sectors = s.sectors.map((x, i) => el("div", { textContent: t("menu.preview.sector", { n: i + 1, km: x.km.toFixed(1), kind: t(`menu.preview.kind.${x.kind}`, { defaultValue: x.kind }) }) }));
@@ -130,7 +133,7 @@ menuView.render = function () {
     const width = !w ? "—" : w.own ? `${w.m.toFixed(1)} m` : menuTemplate(t("menu.preview.widthTemplate", { m: w.m, template: w.template }), w.template);
     return el(
       "tr",
-      { className: v ? "menu-variant-row" : "" },
+      { className: cls },
       name,
       el("td", { textContent: km }),
       el("td", { textContent: s.start || "—" }),
@@ -141,7 +144,15 @@ menuView.render = function () {
       el("td", {}, width)
     );
   };
-  const rows = d.stages.flatMap((s) => [row(s), ...(s.variants || []).map((v) => row(v, true))]);
+  const rows = d.stages.flatMap((s) =>
+    !(s.variants || []).length
+      ? [row(s, stageName(s))]
+      : [
+          el("tr", { className: "menu-group-row" }, el("td", { colSpan: 8 }, ...stageName(s), ...warns(s))),
+          row({ ...s, built_name: null }, driven(s, t("route.variants.full"), false), "menu-variant-row"),
+          ...s.variants.map((v) => row(v, driven(v, v.title || v.name, v.reverse), "menu-variant-row")),
+        ]
+  );
   stages.replaceChildren(
     el("h3", { textContent: t("menu.preview.stages") }),
     el("table", { className: "inst-table menu-table" }, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),

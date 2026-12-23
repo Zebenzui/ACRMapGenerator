@@ -1160,6 +1160,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .menu-table td { vertical-align: top; }
 .menu-table td.menu-variant { padding-left: 22px; }
 .menu-table tr.menu-variant-row td { border-bottom-style: dashed; }
+.menu-table tr.menu-group-row td { border-bottom: none; padding-bottom: 0; }
 /* the length, the start, each sector and the elevation on one line: a narrow window wraps the other columns, not these */
 .menu-table td:nth-child(2), .menu-table td:nth-child(3), .menu-table td:nth-child(4) > div, .menu-table td:nth-child(6) { white-space: nowrap; }
 .logo-pick { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 18px; margin-top: 10px; align-items: start; }

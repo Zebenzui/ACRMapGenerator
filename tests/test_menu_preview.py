@@ -219,8 +219,10 @@ def test_each_variant_has_its_own_row_and_the_location_the_full_stages(tmp_path,
     assert short["split"] == [{"kind": "Gravel", "pct": 100.0}] and short["split_own"]
     # its label since the build: the game would list the built name
     assert rev["reverse"] and rev["name"] == "Down" and rev["built_name"] == "Test stage (Reverse)"
-    assert gone["removed"]  # built, no longer in the stage file
+    assert gone["removed"] and "title" not in gone  # built, no longer in the stage file
     assert new["no_ir"] and new["name"] == "Test stage (New)"  # in the stage file, not built yet
+    # the name 1 · Route's tree gives it, its label or not
+    assert (short["title"], rev["title"], new["title"]) == ("Short", "Reverse", "New")
     assert "mix" not in short and "variants" not in short
     # the location's from the full stage alone
     assert out["location"]["difficulty"]["of"] == [6]

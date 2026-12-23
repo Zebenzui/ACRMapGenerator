@@ -268,6 +268,7 @@ def _variants(row: dict, ir: Path, saved: dict) -> list[dict]:
         if sv is None:
             vr["removed"] = True
         else:
+            vr["title"] = sv.title  # as 1 · Route's tree names it
             name = sv.label.strip() or f"{row.get('name')} ({sv.title})"  # export/variants.py
             if vr["name"] != name:
                 vr["built_name"], vr["name"] = vr["name"], name
@@ -276,7 +277,7 @@ def _variants(row: dict, ir: Path, saved: dict) -> list[dict]:
     for name, sv in saved.items():
         if name not in built:
             title = sv.label.strip() or f"{row.get('name') or row['label']} ({sv.title})"
-            out.append({"variant": name, "reverse": sv.reverse, "name": title, "no_ir": True})
+            out.append({"variant": name, "reverse": sv.reverse, "name": title, "title": sv.title, "no_ir": True})
     for vr in out:
         for k in ("mix", "length_m", "description", "variants", "surface"):
             vr.pop(k, None)

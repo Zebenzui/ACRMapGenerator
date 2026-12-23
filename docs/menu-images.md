@@ -33,8 +33,9 @@ Install does. It is read only; a stage not built yet says it is measured at Buil
   sectors (every split when there are three or more, else the splits nearest a third and two thirds) with the length
   and the surface of most of each, its surface split, its elevation, its difficulty and its road width (the median
   width of its timed road, measured by Build).
-- **Each variant of a stage** (1 · Route, under the stage): a row of its own under the stage's, as the game's menu lists
-  it, with the same values from its own Stage IR. Its surface split is its own only when the stage's is mixed (one kind
+- **Each variant of a stage** (1 · Route, under the stage): a stage with variants is its name over a row for the full
+  stage and one for each variant, named as 1 · Route's tree names them, with the name the game's menu lists under it;
+  a variant has the same values from its own Stage IR. Its surface split is its own only when the stage's is mixed (one kind
   too), else the template's, as the builder does. A variant in the stage file and not built yet says it is measured at
   Build; one built and since removed says Build leaves it out. The location's split and difficulty are worked out
   from the full stages alone. A variant shows the stage's pictures.
