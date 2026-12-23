@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from conftest import fake_stage
 
 from acr_map_generator import install
 from acr_map_generator import native_terrain_texturing as ng
@@ -259,8 +260,9 @@ def builder(tmp_path, monkeypatch):
     install.specs_dir(work).mkdir(parents=True)
     monkeypatch.setattr(install.folders, "game_dir", lambda: game)
     monkeypatch.setattr(install.folders, "work_dir", lambda: work)
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: tmp_path / "ir" / sid)
-    monkeypatch.setattr(install.stage_spec, "road_look", lambda sid: {})
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: tmp_path / "ir" / st.name)
+    monkeypatch.setattr(install.stage_spec, "road_look", lambda st: {})
     return tmp_path
 
 
@@ -299,7 +301,7 @@ def _installed(root: Path, native: dict | None) -> None:
 )
 def test_a_stage_installed_with_another_ground_is_out_of_date(builder, monkeypatch, installed, now, why):
     _installed(builder, ng.spec_entry(ng.builder_value(installed)) if installed else None)
-    monkeypatch.setattr(ng, "stage_value", lambda sid: ng.builder_value(now))
+    monkeypatch.setattr(ng, "stage_value", lambda st: ng.builder_value(now))
     row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {"location_row": "AcrMgPerafort"})["SS1"]
     assert (why in row.get("why", [])) if why else "the ground's look changed" not in row.get("why", [])
 

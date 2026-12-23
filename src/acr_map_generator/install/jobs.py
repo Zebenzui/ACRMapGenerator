@@ -350,9 +350,12 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
         raise RuntimeError(gone)
     steps: list = []
     for i, (sid, ir, acr) in enumerate(stages):
+        st, error = stage_spec.read_stage(sid)  # once: what the spec takes of the stage file
+        if st is None:
+            raise RuntimeError(f"{sid}: {error or 'no stage file'}")
         sky = stage_spec.stage_sky(ir, options.get("country"))
         tz = sky["utc_offset"] if sky else None
-        looks = stage_spec.road_look(sid)
+        looks = stage_spec.road_look(st)
         style = stage_spec.road_style(ir, looks)
         spec = folders.pending_dir(work) / f"{acr.lower()}.json"
         args = stage_spec.spec_args(
@@ -363,9 +366,9 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
             style,
             out_dir=folders.pending_dir(work),
             styles=stage_spec.road_styles(ir, looks),
-            native=ntt.stage_value(sid),
-            marshals=stage_spec.marshals(sid),
-            art=menu_pictures.for_stage(sid),
+            native=ntt.stage_value(st),
+            marshals=stage_spec.marshals(st),
+            art=menu_pictures.for_stage(st),
         )
         steps.append((sid, "spec", pwsh("scripts/gen-ir-spec.ps1", *args)))
         build = ["-Stages", str(spec), "-Prefix", folders.PREFIX, "-SkipRegistry"]

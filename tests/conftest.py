@@ -31,6 +31,22 @@ def make_project(folder: Path, location_toml: Path | None = None) -> Path:
     return folder
 
 
+def fake_stage(stage_id: str, name: str = "", folder: Path | None = None, **config):
+    """A stage for tests that stub its files away (install.stage_spec.read_stage, #552): the stage file's defaults for
+    what Install and 7 · Menu take of it, `config` over them (install=, rally=, native_ground=, variants=)."""
+    from types import SimpleNamespace
+
+    from acr_map_generator.core.rally import RallyConfig
+    from acr_map_generator.core.stage import InstallConfig
+
+    cfg = SimpleNamespace(
+        install=InstallConfig(), native_ground=None, rally=RallyConfig(), variants=[], stage=SimpleNamespace(name=name)
+    )
+    for k, v in config.items():
+        setattr(cfg, k, v)
+    return SimpleNamespace(name=stage_id, config=cfg, path=(folder or Path("nowhere") / "stages") / f"{stage_id}.toml")
+
+
 @pytest.fixture
 def example_location(tmp_path):
     """A project x in the projects folder holding a copy of an example stage as its stage t (stage id x_t):

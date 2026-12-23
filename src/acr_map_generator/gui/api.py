@@ -11,7 +11,7 @@ import traceback
 from pathlib import Path
 
 from .. import logo_style, weather
-from ..core.stage import ADVANCED_RANGES, load_stage, read_once, stage_exists
+from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
 
@@ -1439,7 +1439,6 @@ class Api:
             raise RuntimeError(busy)
 
     @_safe
-    @read_once()
     def install_states(self) -> dict:
         """What the builder needs (each ok or not), the stages installed whose Stage IR is gone (install.lost_stages)
         and per stage of the open file whether it is installed in the game (install.stage_states)."""
@@ -1452,9 +1451,11 @@ class Api:
         }
         if self._session:
             loc = self._weather_location()
-            options = install.spec_options(loc, [st.stage_id for st in self._session.stages])
+            ids = [st.stage_id for st in self._session.stages]
+            read = {sid: install.read_stage(sid) for sid in ids}  # each stage once, for all that is asked of it
+            options = install.spec_options(loc, ids, read)
             out["stages"] = install.stage_states(
-                [(st.label, st.stage_id) for st in self._session.stages], loc["id"], options
+                [(st.label, st.stage_id) for st in self._session.stages], loc["id"], options, read
             )
             out["location"] = install.menu_location(loc, options, out["stages"])
             out["edge_posts"] = options["edge_posts"]
@@ -1464,7 +1465,6 @@ class Api:
         return out
 
     @_safe
-    @read_once()
     def menu_preview(self) -> dict:
         """What the game's menu will carry for the open project (7 · Menu, read only): the location, each stage and
         the pictures, each value its stage's own or the template's (install.menu_preview)."""
@@ -1474,8 +1474,10 @@ class Api:
         if not self._session:
             return {}
         loc = self._weather_location()
-        options = install.spec_options(loc, [st.stage_id for st in self._session.stages])  # with the info box
-        return menu_preview.preview([(st.label, st.stage_id) for st in self._session.stages], loc, options)
+        ids = [st.stage_id for st in self._session.stages]
+        read = {sid: install.read_stage(sid) for sid in ids}  # each stage once, for all that is asked of it
+        options = install.spec_options(loc, ids, read)  # with the info box
+        return menu_preview.preview([(st.label, st.stage_id) for st in self._session.stages], loc, options, read)
 
     # --- 7 · Menu: the location's tile and each stage's art (menu_pictures.py, #457), into the menu's draft until Save ---
 
@@ -1643,16 +1645,21 @@ class Api:
         s = self._session
         loc = self._weather_location()
         todo = []
+        ids = [st.stage_id for st in s.stages]
+        read = {sid: install.read_stage(sid) for sid in ids}  # each stage once
         for k in keys:
             st = s.stage(k)
-            ir = install.ir_folder(st.stage_id)
+            stage, error = read[st.stage_id]
+            if error:
+                raise RuntimeError(f"{st.label}: {error}")
+            ir = install.ir_folder(stage) if stage is not None else None
             if ir is None:
                 raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (6 · Build)")
             head = install.ir_head(ir)
-            if head and (old := install.renamed(st.stage_id, head["name"])):
+            if head and (old := install.renamed(stage, head["name"])):
                 raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
             todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
-        options = install.spec_options(loc, [st.stage_id for st in s.stages])  # the info box: all the project's stages
+        options = install.spec_options(loc, ids, read)  # the info box: all the project's stages
         self._install = install.install_job(todo, options, log=s.log.append).start()
         return self._install.snapshot()
 
