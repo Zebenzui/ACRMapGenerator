@@ -48,7 +48,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Finland | FI | NLS file service | 0.5–5 pts/m², CC BY 4.0 |
 | Estonia | EE | Maa- ja Ruumiamet geoportal: DTM 1 m per 5 km sheet, nDSM 1 m per 1 km sheet, LAZ per 1 km | open data licence (source and date). **Implemented** (terrain, canopy, point cloud): files by the geoportal's download links, the sheet worked out from L-EST97; the LAZ has no index, so a sheet is downloaded whole (about 4 points/m² on the regular flights; the scenery finds trees from 3.0, #207) |
 | Sweden | SE | Lantmäteriet | check licence/coverage |
-| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. Tile indexes by WFS, so it could be automatic, but the servers seem to answer only from the EU (checked 2026-12-23). Not yet a provider: [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548) |
+| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. The servers seem to answer only from the EU (checked 2026-12-23, [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548)). **Tried on one real stage; used where the servers answer**: [Poland](#poland) |
 | Latvia | LV | LĢIA | check |
 | Catalunya | ES | ICGC (3rd LiDAR coverage 2021-2023), CNIG (PNOA LiDAR) | ICGC: 8+ pts/m², classified, LAZ in 1 km sheets (not COPC); MET 50 cm / 1 m / 5 m as one COG each for Catalonia (EPSG:25831); CC BY 4.0. **ICGC MET implemented** (terrain); **LiDAR Territorial implemented** (point cloud: 25 pts/m², classes 2-6, 8, 12, 75-77; trees and buildings) and **Cobertes del Sòl 2024** (land cover, 1 m COG: the kind of tree). |
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
@@ -67,7 +67,7 @@ outlines, ~4 pts/m²): supported. **Rest of Spain** CNIG PNOA-LiDAR 3rd coverage
 3 m, 6, ~5 pts/m², LAZ in 2 x 2 km sheets, or 1 x 1 km as reported in [#547](https://github.com/icq4ever/ACRMapGenerator/discussions/547); not yet a provider: reported to
 have no direct links and no index, so the files have to be downloaded by hand,
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
-Forestal de España for kinds). **Poland** GUGiK (above): dense enough on paper, not tested. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
+Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
 from OSM; not done). Copernicus elsewhere: not enough.
 
 Point density matters. About 0.5 pts/m² is enough for terrain shape but not road detail. At 10 pts/m² or more,
@@ -79,6 +79,36 @@ Coastal Corsica: Shom "Lidar Corsica 2017–2018" (open, attribution).
 
 Stage routes and elevation profiles for reference: rally-maps.com. It blocks automated fetches, so read it by
 hand and take geometry from LiDAR/OSM.
+
+### Poland
+
+GUGiK's terrain (1 m, by WCS), canopy height (surface minus terrain) and classified point cloud (LAZ per map sheet, found
+in its WFS index). They were written without reaching the servers, which seem to answer only from the EU. A user in Poland
+made a whole stage with them (Kosocicka, 1.7 km in the south of Kraków, 2026-12-24): Fetch and Build went through, with
+885 trees and 350 building pieces. The data took about 28 minutes, most of it the point cloud (files of 65 to 97 MB).
+Not checked yet: how the terrain's heights (KRON86) and those of the newer point clouds (EVRF2007), about 0.2 m apart, fit
+together, and the canopy made from the point cloud here. Please say how other places went in
+[#550](https://github.com/icq4ever/ACRMapGenerator/issues/550).
+
+The app asks the servers whether they answer when the map is zoomed in there, or when a stage there needs them, and the
+Log says what it found (`core/reach.py`; any provider can name its servers for this, `SourceInfo.hosts`):
+
+- They answer: these sources are used. That is remembered, so a server that is down later stops the Fetch with an error
+  and does not turn the stage to coarser data.
+- They do not: the stage is built from the worldwide 30 m terrain, without a canopy or a point cloud. They are asked
+  again after an hour, or when the app is started again.
+- They answer, but a request gets nothing back: it is asked three times, waiting 480 s each. The Log names each such
+  request, and any that took over 10 s. The surface model took about 4 minutes for each request, small or large
+  (2026-12-24), so the canopy's tiles are asked for together. Where it still fails, the canopy is made from the point cloud
+  (`sources/canopy/from_pointcloud.py`).
+
+To use the worldwide terrain in any case, name it in the stage file (it leaves the canopy and the point cloud as they
+are):
+
+```toml
+[terrain]
+sources = { terrain = "copernicus_dem30" }
+```
 
 ## Aerial imagery
 

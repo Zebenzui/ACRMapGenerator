@@ -96,6 +96,8 @@ def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
     out_dir = area.kind_dir("terrain_fine")
     manifest.drop_other_source(area, "terrain_fine", provider.info.id, list(out_dir.glob("*tile_*.tif")))
     tiles = []
+    if note := registry.passed_over("terrain", area):
+        print(f"  {note}")
     if note := coarse_note(provider.info, res):
         print(f"  warning: {note}")
     print(f"  {len(keys)} tiles of {TILE:.0f} m at {res} m ({len(keys) * (TILE / res) ** 2 / 1e6:.0f} M cells)")

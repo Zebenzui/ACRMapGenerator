@@ -45,12 +45,15 @@ src/acr_map_generator/
     land_cover.py  the classes of the ground beside the road (field, meadow, forest, ...): one list, the names are the interface
     raster.py      bilinear DTM sampling, LayeredRaster, load_terrain()
     tiles.py       a tile of a grid with its neighbours round it
+    reach.py       whether a country's servers answer from here, for the providers that name theirs (SourceInfo.hosts)
     borders.py     the borders of the countries and states providers serve (borders.geojson, from Natural Earth)
   sources/<kind>/<provider>.py   one module per data provider, self-registering
     terrain/ign_lidarhd.py       IGN LiDAR HD MNT via Géoplateforme WMS-R
     terrain/wales_lidar.py       Welsh Government LiDAR DTM (1 m, one COG for Wales); canopy/wales_lidar.py: DSM - DTM
     terrain/estonia_maaruum.py   Maa- ja Ruumiamet DTM (1 m, 5 km sheets by download link); canopy/estonia_maaruum.py: nDSM;
                                  pointcloud/estonia_maaruum.py: LAZ per 1 km sheet, downloaded whole (core/laz.py)
+    terrain/poland_gugik.py      GUGiK NMT (1 m, WCS), where its servers answer (#550); canopy/poland_gugik.py: NMPT - NMT;
+                                 pointcloud/poland_gugik.py: LAZ per map sheet, found in a WFS index
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     pointcloud/icgc_lidar.py     ICGC LiDAR Territorial 2021-2023 (25 pts/m², classified LAZ per 1 km sheet, downloaded whole)
     landcover/icgc_mcsc.py       ICGC Cobertes del Sòl 2024 (1 m land cover COG): the kind of tree ([scenery])
@@ -74,7 +77,7 @@ src/acr_map_generator/
     corridor.py    0.5 m DTM tiles around the route
     shafts.py      the false shafts in the terrain data, filled (end of the terrain and corridor steps)
     junctions.py   junctions along the route: the side roads that leave it, their first 40 m (OSM)
-    canopy.py      canopy height tiles along the route (road under trees)
+    canopy.py      canopy height tiles along the route (road under trees); from the point cloud where the server fails
     pointcloud.py  ground intensity of the LiDAR point cloud along the route (0.5 m tiles)
     surface.py     road surface as an area: grown from the OSM lines over the point cloud (first cut)
     vista.py       25 m DTM ~5 km around the route
@@ -152,7 +155,8 @@ interchangeable **providers**, usually one per national open-data service.
 To add a provider:
 1. Create `sources/<kind>/<id>.py` with a class exposing `info` (`SourceInfo`: id, kind, title, coverage,
    licence, attribution, and for a national service `country` (or a state's `region`, ISO 3166-2), WGS84
-   `envelope` and the `crs` it serves),
+   `envelope` and the `crs` it serves; `hosts` where its servers answer only from some countries: it is then
+   selected only where they answer, see `core/reach.py`),
    `covers(area)` (cheap, no network; usually `self.info.covers(area)`) and `fetch(area, out_dir)`, then what its
    kind's protocol in `core/registry.py` asks for:
    - terrain and canopy (`GridProvider`): `fetch_bbox(bbox, res, out, crs)`, a float32 grid over a bbox in the

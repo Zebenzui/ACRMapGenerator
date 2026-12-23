@@ -1859,9 +1859,26 @@ class Api:
                 }
                 for info, m in layers
             ],
+            # where servers are asked ahead whether they answer (reach_check): (west, south, east, north)
+            "asked_first": sorted({p.info.envelope for p in registry.providers() if p.info.hosts and p.info.envelope}),
             # the borders the national ones are listed in (core/borders.py), GeoJSON MultiPolygons by key
             "borders": {k: borders.geometry(k) for k in sorted({i.border for i, _ in layers}) if borders.has(k)},
         }
+
+    @_safe
+    def reach_check(self, lon: float, lat: float) -> bool:
+        """The map is zoomed in at a point: ask whether the servers of the country there answer from here
+        (core/reach.py), so that a Fetch knows; the page does not wait for it. Whether anything was asked: then the Log
+        has what was found."""
+        from ..core import reach, registry
+
+        ask: dict[tuple[str, ...], str] = {}  # sources of the same servers: asked once, told by the first one's title
+        for i in registry.asked_first(lon, lat):
+            if reach.known(i.hosts) is None:
+                ask.setdefault(i.hosts, i.title)
+        for hosts, title in ask.items():
+            reach.answers(hosts, title)
+        return bool(ask)
 
     def _file_server(self):
         """The local file server for the map's overlays and the 3D view, started when first needed."""
@@ -2015,7 +2032,10 @@ class Api:
     def log(self) -> dict:
         """Log lines since the last call (OSM download, matching, and the errors of calls and of the page, error_lines),
         and the OSM roads being downloaded now (the app says it waits for them, #220)."""
+        from ..core import reach
+
         errors, self._errors[:] = list(self._errors), []
+        errors += reach.take_lines()  # which countries' servers answered
         if not self._session:
             return {"lines": errors, "downloads": []}
         lines, self._session.log[:] = list(self._session.log), []
