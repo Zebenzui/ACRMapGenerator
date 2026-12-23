@@ -1358,6 +1358,9 @@ notes.playCards = function () {
     }
     return { g, items, at: items[0].at, end: Math.max(...g.cs.map((c) => c.s1_m ?? c.gate_distance)) };
   });
+  // the finish (read 50 m before the line) passed only once the corners before it are: its row stays after theirs
+  const fin = rows.find((r) => r.g.cs[0].kind === "finish");
+  if (fin) fin.end = Math.max(fin.end, ...rows.map((r) => (r === fin ? -Infinity : r.end)));
   const upcoming = rows.filter((r) => r.end > P.m - 2).slice(0, 3);
   const past = rows.filter((r) => r.end <= P.m - 2).pop();
   const shown = past ? [past, ...upcoming] : upcoming;

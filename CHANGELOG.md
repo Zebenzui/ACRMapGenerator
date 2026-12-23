@@ -48,6 +48,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The 3D view after driving** (Pacenotes, Build): once the car had been on the road, showing another stage (or a
   variant in Build) stopped with "o.material.map.dispose is not a function" and showed nothing. The car's mirrors have
   two materials, and clearing the view took them for one.
+- **FINISH stays the last card** (Pacenotes, the drive's cards and the map player's): with a corner close to the
+  finish, the FINISH card came before that corner's, as the finish is read 50 m before the line. The voice had them in
+  order.
 - **7 · Menu's road width is the stage's own** (#418): the table showed the template's 4.5 m for every stage, while
   the game's menu has had the width Build measures since #418. It is in a column of its own now, a stage built before
   #418 still marked as the template's.

@@ -1424,7 +1424,11 @@ function applyNotes() {
     const at = corner ? corner.s0 : read ? read.read : 0;
     return { xs, at, read: read ? Math.min(read.read, at) : at, end: Math.max(...xs.map((x) => x.s1 ?? x.read ?? at)) };
   });
-  N.groups.sort((a, b) => a.at - b.at);
+  // the finish last: it is read 50 m before the line, which can come before the last corner starts; and passed only
+  // once the corners before it are (its card stays after theirs)
+  const isFin = (g) => (g.xs[0].c.kind === "finish" ? 1 : 0);
+  N.groups.sort((a, b) => isFin(a) - isFin(b) || a.at - b.at);
+  for (const g of N.groups) if (isFin(g)) g.end = Math.max(g.end, ...N.groups.map((o) => (isFin(o) ? -Infinity : o.end)));
   showCards();
 }
 
