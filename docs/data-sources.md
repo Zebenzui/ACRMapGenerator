@@ -95,6 +95,8 @@ Log says what it found (`core/reach.py`; any provider can name its servers for t
   and does not turn the stage to coarser data.
 - They do not: the stage is built from the worldwide 30 m terrain, without a canopy or a point cloud. They are asked
   again after an hour, or when the app is started again.
+- They answer, but a request gets nothing back: it is asked three times, waiting 120 s, then 240 s twice. The Log names
+  each such request, and any that took over 10 s. Fetch again keeps the tiles already there.
 
 To use the worldwide terrain in any case, name it in the stage file (it leaves the canopy and the point cloud as they
 are):

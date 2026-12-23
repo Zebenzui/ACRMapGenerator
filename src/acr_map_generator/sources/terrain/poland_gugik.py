@@ -46,7 +46,9 @@ NATIVE = 1.0  # m: the models' own cell
 WINDOW = 2000  # cells a side asked for at once
 LOWEST = -500.0  # m: anything lower is the service's "no data"
 
-TRIES = 3
+# The read timeout of each try (s): a tester in Poland got no answer to a small canopy window in 120 s, three times (#550)
+READS = (120, 240, 240)
+SLOW = 10.0  # s: an answer that took longer is named in the Log
 CONNECT = 10  # s: a blocked connection is never refused, it only times out
 UNREACHABLE = (
     "Poland's map servers (geoportal.gov.pl) did not answer. They seem to answer only from the EU: "
@@ -55,27 +57,41 @@ UNREACHABLE = (
 )
 
 
-def get(url: str, params: dict, timeout: float = 120) -> bytes:
-    """The answer's body, asked again where the server fails; an error it reports (in XML, with status 200) raises."""
-    err = ""
-    for attempt in range(TRIES):
-        if attempt:
-            time.sleep(2 * attempt)
+def _asked(params: dict) -> str:
+    """What a request asks for, for the Log: the model or the layer, its cells, its box."""
+    what = params.get("COVERAGE") or params.get("TYPENAMES") or params.get("REQUEST") or "request"
+    size = f" {params['WIDTH']} x {params['HEIGHT']}" if "WIDTH" in params else ""
+    box = f" at {params['BBOX']}" if "BBOX" in params else ""
+    return f"{what}{size}{box}"
+
+
+def get(url: str, params: dict) -> bytes:
+    """The answer's body, asked again where the server fails; an error it reports (in XML, with status 200) raises. A try
+    that fails and a slow answer are printed, with what was asked."""
+    err, what = "", _asked(params)
+    for n, read in enumerate(READS, 1):
+        if n > 1:
+            time.sleep(2 * (n - 1))
+        start = time.monotonic()
         try:
-            r = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=(CONNECT, timeout))
+            r = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=(CONNECT, read))
         except requests.ConnectTimeout as e:
             raise RuntimeError(UNREACHABLE) from e  # asked again it would time out again
         except (requests.ConnectionError, requests.Timeout) as e:
             err = f"{type(e).__name__}: {e}"
-            continue
-        if r.status_code >= 500:
+        else:
+            if r.status_code < 500:
+                took = time.monotonic() - start
+                if took > SLOW:
+                    print(f"  geoportal.gov.pl: {what}: answered in {took:.0f} s (try {n})", flush=True)
+                r.raise_for_status()
+                if b"ExceptionReport" in r.content[:2000]:
+                    raise RuntimeError(f"geoportal.gov.pl refused the request: {r.text[:500]}")
+                return r.content
             err = f"HTTP {r.status_code}"
-            continue
-        r.raise_for_status()
-        if b"ExceptionReport" in r.content[:2000]:
-            raise RuntimeError(f"geoportal.gov.pl refused the request: {r.text[:500]}")
-        return r.content
-    raise RuntimeError(f"geoportal.gov.pl failed after {TRIES} tries ({err})")
+        took = time.monotonic() - start
+        print(f"  geoportal.gov.pl: {what}: try {n} of {len(READS)} failed after {took:.0f} s ({err})", flush=True)
+    raise RuntimeError(f"geoportal.gov.pl failed after {len(READS)} tries: {what} ({err})")
 
 
 def to_2180(bbox: tuple[float, float, float, float], crs: str) -> tuple[float, float, float, float]:

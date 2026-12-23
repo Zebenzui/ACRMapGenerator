@@ -55,7 +55,7 @@ def ground(x, y):
 def wcs(asked):
     """A stand-in for the WCS: the plane `ground`, 10 m more for the surface model; no data east of X + 300."""
 
-    def get(url, params, timeout=120):
+    def get(url, params):
         asked.append(params)
         x0, y0, x1, y1 = (float(v) for v in params["BBOX"].split(","))
         w, h = params["WIDTH"], params["HEIGHT"]
@@ -127,6 +127,38 @@ def test_servers_that_do_not_answer_say_so(monkeypatch):
     assert len(calls) == 1  # not waited for again
 
 
+def test_a_request_without_an_answer_is_asked_again_longer_and_named(monkeypatch, capsys):
+    reads = []
+
+    def silent(url, params, headers, timeout):
+        reads.append(timeout[1])
+        raise requests.ReadTimeout("no answer")
+
+    monkeypatch.setattr(requests, "get", silent)
+    monkeypatch.setattr(pl.time, "sleep", lambda s: None)
+    params = {"COVERAGE": pl.NMPT[1], "WIDTH": 264, "HEIGHT": 264, "BBOX": "1,2,3,4"}
+    with pytest.raises(RuntimeError, match="after 3 tries: DSM_PL-KRON86-NH 264 x 264 at 1,2,3,4"):
+        pl.get("https://example.invalid/", params)
+    assert reads == [120, 240, 240]
+    log = capsys.readouterr().out
+    assert "DSM_PL-KRON86-NH" in log and "try 1 of 3 failed" in log and "try 3 of 3 failed" in log
+
+
+def test_a_slow_answer_is_named(monkeypatch, capsys):
+    class Answer:
+        status_code, content, text = 200, b"grid", "grid"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: Answer())
+    assert pl.get("https://example.invalid/", {"COVERAGE": "DTM"}) == b"grid"
+    assert capsys.readouterr().out == ""
+    monkeypatch.setattr(pl, "SLOW", -1.0)
+    pl.get("https://example.invalid/", {"COVERAGE": "DTM"})
+    assert "DTM: answered in 0 s (try 1)" in capsys.readouterr().out
+
+
 def sheet(name, x0, y0, x1, y1, date="2022-04-01", system="PL-1992", full="TAK", host=pc.FILES):
     ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
     return f"""<wfs:member><gugik:SkorowidzDanychPomiarowychLIDAR2022 gml:id="s.{name}">
@@ -188,7 +220,7 @@ CAPS = b"""<WFS_Capabilities xmlns="http://www.opengis.net/wfs/2.0"><FeatureType
 def test_the_older_service_is_asked_only_for_a_gap_and_once(tmp_path, monkeypatch):
     asked = []
 
-    def get(url, params, timeout=120):
+    def get(url, params):
         asked.append((("KRON86" in url), params.get("TYPENAMES", "caps")))
         if params["REQUEST"] == "GetCapabilities":
             return CAPS
