@@ -182,6 +182,14 @@ def _pointcloud(st: Stage):
     return fetch_pointcloud(st)
 
 
+def _files_there(st: Stage, kind: str) -> dict:
+    """For a step's params: the user's own files its provider has over the stage (its `state`), {} for the others, so that
+    their steps' params stay as they were."""
+    pid = _provider(st, kind)
+    state = getattr(registry.get(kind, pid), "state", None) if pid else None
+    return {"files": state(st.area)} if state else {}
+
+
 def _pointcloud_params(st: Stage) -> dict:
     from .process import pointcloud as pc
 
@@ -189,7 +197,8 @@ def _pointcloud_params(st: Stage) -> dict:
         density = registry.select("pointcloud", st.area).info.density
     except LookupError:
         density = 0.0
-    return {"res": pc.cell_size(density), "tile": pc.TILE, "band": pc.BAND, "provider": _provider(st, "pointcloud")}
+    return {"res": pc.cell_size(density), "tile": pc.TILE, "band": pc.BAND, "provider": _provider(st, "pointcloud"),
+            **_files_there(st, "pointcloud")}  # fmt: skip
 
 
 def _surface(st: Stage):
@@ -320,7 +329,8 @@ def _scenery_params(st: Stage) -> dict:
     cfg = st.config.scenery
     return {"max_distance_m": cfg.max_distance_m, "cover_band_m": cfg.cover_band_m, "far_trees_m": cfg.far_m,
             "edges": read_edges(st.path), "res": sc._cell(st), **consts,
-            "provider": _provider(st, "pointcloud"), "landcover": _provider(st, "landcover")}  # fmt: skip
+            "provider": _provider(st, "pointcloud"), "landcover": _provider(st, "landcover"),
+            **_files_there(st, "pointcloud")}  # fmt: skip
 
 
 def _by_reference() -> bool:

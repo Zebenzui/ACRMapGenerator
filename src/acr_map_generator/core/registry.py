@@ -139,6 +139,9 @@ class Provider(Protocol):
         """Cheap check (no network) whether this provider can serve the area."""
         ...
 
+    # Optional, for a provider that reads files the user put in a folder: state(area) -> list[str], what it has there; a
+    # change makes the stage's steps that read it out of date (pipeline._files_there).
+
     def fetch(self, area: Area, out_dir: Path) -> Path:
         """Download into out_dir (<stage>/build/<kind>/) and return the written file."""
         ...
