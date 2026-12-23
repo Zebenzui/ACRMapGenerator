@@ -1137,3 +1137,18 @@ def test_a_stage_file_left_behind_is_put_right_on_any_save(tmp_path):
     text = ss3.read_text(encoding="utf-8")
     assert 'name = "Chambon"' in text and 'title = "SS3 Chambon"' in text
     assert (p / "ss1" / "ss1.toml").read_bytes() == ss1
+
+
+def test_whether_the_route_changed_is_told_without_checking_the_whole_file_again(tmp_path, monkeypatch):
+    """1 · Route and 6 · Build (#552): route_changed compares the stage file as it would be written with the file, so
+    the whole file is not checked again on every edit; written (stage_text, Save), it is."""
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    checks, real = [], route_import.parse_stage
+    monkeypatch.setattr(route_import, "parse_stage", lambda *a, **k: checks.append(1) or real(*a, **k))
+    assert s.route_changed("SS1 Test") is False
+    assert checks == []
+    s.stage_text("SS1 Test")
+    assert len(checks) == 2  # the file before and after
