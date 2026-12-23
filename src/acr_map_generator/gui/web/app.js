@@ -224,7 +224,9 @@ async function addBackgrounds() {
       OVER_SATELLITE.push([nationalLayer(n, { ...opts, zIndex: 2 }), area]);
     }
   }
+  ASKED_FIRST.push(...b.asked_first);
   listNational();
+  askAhead();
 }
 const layers = {
   overview: L.layerGroup().addTo(map), // every visible stage as drawn

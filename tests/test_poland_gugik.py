@@ -1,5 +1,5 @@
 """Poland's GUGiK sources, against answers made here in the servers' format (they cannot be reached from everywhere, #548):
-used only by a stage that names them; the window of the terrain; the sheets of the point cloud's index."""
+used where they answer; the window of the terrain; the sheets of the point cloud's index."""
 
 import json
 
@@ -12,7 +12,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 from test_laz import _write_laz
 
-from acr_map_generator.core import registry
+from acr_map_generator.core import reach, registry
 from acr_map_generator.core.area import Area
 from acr_map_generator.sources.canopy import poland_gugik as chm
 from acr_map_generator.sources.pointcloud import poland_gugik as pc
@@ -26,14 +26,23 @@ def area(**kw):
     return Area("p", "p", 19.95, 49.95, 19.99, 49.99, "EPSG:2180", 1.0, **kw)
 
 
-def test_used_only_by_a_stage_that_names_them():
+def test_used_where_the_servers_answer(monkeypatch):
+    monkeypatch.setattr(reach, "_ask", lambda host: True)
+    for kind, provider in PINNED.items():
+        assert registry.select(kind, area()).info.id == provider
+        assert registry.passed_over(kind, area()) is None
+    assert registry.select("terrain", area(sources={"terrain": "copernicus_dem30"})).info.id == "copernicus_dem30"
+    assert registry.country_at(19.97, 49.97) == "PL"
+
+
+def test_the_worldwide_terrain_where_they_do_not():
     assert registry.select("terrain", area()).info.id == "copernicus_dem30"
+    assert "do not answer from here" in registry.passed_over("terrain", area())
     for kind in ("canopy", "pointcloud"):
         with pytest.raises(LookupError):
             registry.select(kind, area())
-    for kind, provider in PINNED.items():
+    for kind, provider in PINNED.items():  # named by the stage: taken as it is
         assert registry.select(kind, area(sources=PINNED)).info.id == provider
-    assert registry.country_at(19.97, 49.97) is None  # as before them
     berlin = Area("b", "b", 13.3, 52.4, 13.4, 52.5, "EPSG:2180", 1.0, sources=PINNED)
     with pytest.raises(ValueError):
         registry.select("terrain", berlin)

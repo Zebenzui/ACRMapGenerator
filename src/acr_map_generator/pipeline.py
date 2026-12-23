@@ -70,6 +70,8 @@ def _surface_out(st: Stage) -> list[Path | None]:
 def _fetch(kind: str) -> Callable[[Stage], Path]:
     def run(st: Stage) -> Path:
         p = registry.select(kind, st.area)
+        if note := registry.passed_over(kind, st.area):
+            print(f"  {note}")
         out = p.fetch(st.area, st.area.kind_dir(kind))
         manifest.record(st.area, p, out)
         return out

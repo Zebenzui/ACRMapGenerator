@@ -10,8 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Poland's own terrain, canopy height and point cloud, to be tested** (GUGiK, #550): 1 m terrain, and trees and
-  buildings, for a stage whose file asks for them (`[terrain] sources`, docs/data-sources.md). Off by default and not
-  tried on real data yet: the servers seem to answer only from the EU (#548), and Fetch says so where they do not.
+  buildings. Not tried on real data yet: the servers seem to answer only from the EU (#548). Where they do not answer, a
+  stage there is built from the worldwide terrain as before, and the Log says so.
+- **A country's servers are asked whether they answer from here** when the map is zoomed in there (from zoom 9) or a stage
+  there needs them, for the sources that name theirs (now Poland's). The Log says what was found.
 - **Variants of a stage: a shorter one, and the other direction** (1 · Route, under the stage chosen in Stages): listed
   beside the stage in the game's menu, as the game's own stages have them, each with its own length, calls, times, map and elevation. + Shorter adds
   one whose start and finish are dragged along the road on the map; + Opposite direction adds the stage driven from its

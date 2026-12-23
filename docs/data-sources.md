@@ -48,7 +48,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Finland | FI | NLS file service | 0.5–5 pts/m², CC BY 4.0 |
 | Estonia | EE | Maa- ja Ruumiamet geoportal: DTM 1 m per 5 km sheet, nDSM 1 m per 1 km sheet, LAZ per 1 km | open data licence (source and date). **Implemented** (terrain, canopy, point cloud): files by the geoportal's download links, the sheet worked out from L-EST97; the LAZ has no index, so a sheet is downloaded whole (about 4 points/m² on the regular flights; the scenery finds trees from 3.0, #207) |
 | Sweden | SE | Lantmäteriet | check licence/coverage |
-| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. The servers seem to answer only from the EU (checked 2026-12-23, [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548)). **Written, not tested on real data, off by default**: [Poland](#poland) |
+| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. The servers seem to answer only from the EU (checked 2026-12-23, [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548)). **Written, not tested on real data; used where the servers answer**: [Poland](#poland) |
 | Latvia | LV | LĢIA | check |
 | Catalunya | ES | ICGC (3rd LiDAR coverage 2021-2023), CNIG (PNOA LiDAR) | ICGC: 8+ pts/m², classified, LAZ in 1 km sheets (not COPC); MET 50 cm / 1 m / 5 m as one COG each for Catalonia (EPSG:25831); CC BY 4.0. **ICGC MET implemented** (terrain); **LiDAR Territorial implemented** (point cloud: 25 pts/m², classes 2-6, 8, 12, 75-77; trees and buildings) and **Cobertes del Sòl 2024** (land cover, 1 m COG: the kind of tree). |
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
@@ -83,16 +83,25 @@ hand and take geometry from LiDAR/OSM.
 ### Poland
 
 GUGiK's terrain (1 m, by WCS), canopy height (surface minus terrain) and classified point cloud (LAZ per map sheet, found
-in its WFS index) are used only by a stage whose file names them, in its `[terrain]` table:
+in its WFS index). They were written without reaching the servers, which seem to answer only from the EU, so they still
+have to be tried on a real stage: please say how it went in
+[#550](https://github.com/icq4ever/ACRMapGenerator/issues/550).
+
+The app asks the servers whether they answer when the map is zoomed in there, or when a stage there needs them, and the
+Log says what it found (`core/reach.py`; any provider can name its servers for this, `SourceInfo.hosts`):
+
+- They answer: these sources are used. That is remembered, so a server that is down later stops the Fetch with an error
+  and does not turn the stage to coarser data.
+- They do not: the stage is built from the worldwide 30 m terrain, without a canopy or a point cloud. They are asked
+  again after an hour, or when the app is started again.
+
+To use the worldwide terrain in any case, name it in the stage file (it leaves the canopy and the point cloud as they
+are):
 
 ```toml
 [terrain]
-sources = { terrain = "pl_gugik_nmt", canopy = "pl_gugik_chm", pointcloud = "pl_gugik_laz" }
+sources = { terrain = "copernicus_dem30" }
 ```
-
-They were written without reaching the servers, which seem to answer only from the EU, so they still have to be tried on
-a real stage: please say how it went in [#550](https://github.com/icq4ever/ACRMapGenerator/issues/550). Where the servers do not answer, Fetch stops and says so; without
-the line above, a stage in Poland is built from the worldwide data as before.
 
 ## Aerial imagery
 

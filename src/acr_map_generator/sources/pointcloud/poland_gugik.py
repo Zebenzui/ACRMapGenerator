@@ -4,7 +4,7 @@ A WFS lists the sheets: a layer per year of flight, in two services by height sy
 The newest sheet is used, an older one only where the newer leave part of the area uncovered. The files have no spatial
 index (not COPC), so a sheet the road comes near is downloaded whole (50-250 MB) into the project's shared cache
 (<project>/_cache/lidar/) and read there (core/laz.py). Most are in EPSG:2180, some in a zone of PL-2000: those points are
-put into EPSG:2180. Terms, and why it is used only on request: sources/terrain/poland_gugik.py.
+put into EPSG:2180. Terms, and where it is used: sources/terrain/poland_gugik.py.
 """
 
 from __future__ import annotations
@@ -23,12 +23,11 @@ from ...core import laz
 from ...core.area import Area
 from ...core.copc import Points
 from ...core.registry import USER_AGENT, SourceInfo, register
-from ..terrain.poland_gugik import ATTRIBUTION, CRS, ENVELOPE, LICENCE, SERVICE, get
+from ..terrain.poland_gugik import ATTRIBUTION, CRS, ENVELOPE, FILES, HOSTS, LICENCE, SERVICE, get
 
 # newest first: the older service is asked only where the first leaves part of the area uncovered
 SERVICES = ("DanePomiaroweLidarEVRF2007/WFS/Skorowidze", "DanePomiaroweLidarKRON86/WFS/Skorowidze")
 LAYER = re.compile(r"(?:\w+:)?SkorowidzDanychPomiarowychLIDAR(\d{4})")
-FILES = "https://opendata.geoportal.gov.pl/"  # the only place files are taken from
 URN = "urn:ogc:def:crs:EPSG::2180"  # written so, northing comes first, in what is asked and in the answer
 SYSTEMS = {"PL-1992": 2180, "PL-2000:S5": 2176, "PL-2000:S6": 2177, "PL-2000:S7": 2178, "PL-2000:S8": 2179}
 COUNT = 1000  # sheets per answer, the server's most
@@ -122,7 +121,7 @@ class PolandPointCloud:
         density=4.0,  # the least GUGiK states (up to 20 in cities)
         min_density=3.0,  # as Estonia's, stated 4 too and 3.7 along a road (#207); not measured here yet (#550)
         classes=(2, 3, 4, 5, 6),
-        on_request=True,
+        hosts=HOSTS,
     )
 
     def covers(self, area: Area) -> bool:

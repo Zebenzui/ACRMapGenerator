@@ -5,11 +5,9 @@ area needed is downloaded; for a stage in another CRS it is warped (core/warp.py
 same way, gives the canopy: sources/canopy/poland_gugik.py. The classified point cloud: sources/pointcloud/poland_gugik.py.
 
 The servers seem to answer only from the EU (connections from elsewhere time out, checked 2026-12-23, #548), and this was
-written without reaching them, from how public projects ask them. So the three are `on_request` (#550): used only by a
-stage whose file names them,
-
-    [terrain]
-    sources = { terrain = "pl_gugik_nmt", canopy = "pl_gugik_chm", pointcloud = "pl_gugik_laz" }
+written without reaching them, from how public projects ask them (#550). So the three name their servers (HOSTS): used
+where they answer, else the worldwide terrain (core/reach.py). A stage file's [terrain] sources goes back to that where
+they do: sources = { terrain = "copernicus_dem30" }.
 
 Terms: free of charge, for any purpose; no named licence. https://www.geoportal.gov.pl/en/dane/numeryczny-model-terenu
 """
@@ -33,6 +31,8 @@ from ...core.registry import USER_AGENT, SourceInfo, register
 
 CRS = "EPSG:2180"  # ETRF2000-PL / CS92
 SERVICE = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/"
+FILES = "https://opendata.geoportal.gov.pl/"  # the point cloud's files
+HOSTS = ("mapy.geoportal.gov.pl", "opendata.geoportal.gov.pl")  # all three sources need both, or none is used
 LICENCE = "Free for any use (GUGiK, no named licence)"
 ATTRIBUTION = "Główny Urząd Geodezji i Kartografii (GUGiK), geoportal.gov.pl"
 PAGE = "https://www.geoportal.gov.pl/en/dane/numeryczny-model-terenu"
@@ -50,7 +50,8 @@ TRIES = 3
 CONNECT = 10  # s: a blocked connection is never refused, it only times out
 UNREACHABLE = (
     "Poland's map servers (geoportal.gov.pl) did not answer. They seem to answer only from the EU: "
-    "https://github.com/icq4ever/ACRMapGenerator/discussions/548"
+    "https://github.com/icq4ever/ACRMapGenerator/discussions/548. To build this stage with the worldwide terrain, put "
+    'sources = { terrain = "copernicus_dem30" } in the [terrain] table of its stage file'
 )
 
 
@@ -145,7 +146,7 @@ class PolandNmt:
         url=PAGE,
         country="PL",
         envelope=ENVELOPE,
-        on_request=True,
+        hosts=HOSTS,
     )
 
     def covers(self, area: Area) -> bool:

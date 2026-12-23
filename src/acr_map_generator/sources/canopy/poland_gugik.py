@@ -1,5 +1,5 @@
 """GUGiK canopy height of Poland, 1 m: its surface model (NMPT: tree tops, roofs) minus its terrain model (NMT). Terms, and
-why it is used only on request: sources/terrain/poland_gugik.py."""
+where it is used: sources/terrain/poland_gugik.py."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from ...core import warp
 from ...core.area import Area
 from ...core.registry import SourceInfo, register
-from ..terrain.poland_gugik import ATTRIBUTION, ENVELOPE, LICENCE, NMPT, NMT, PAGE, grid
+from ..terrain.poland_gugik import ATTRIBUTION, ENVELOPE, HOSTS, LICENCE, NMPT, NMT, PAGE, grid
 
 
 class PolandCanopy:
@@ -23,7 +23,7 @@ class PolandCanopy:
         url=PAGE,
         country="PL",
         envelope=ENVELOPE,
-        on_request=True,
+        hosts=HOSTS,
     )
 
     def covers(self, area: Area) -> bool:
