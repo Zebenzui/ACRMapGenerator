@@ -1439,7 +1439,13 @@ class Session:
         config = stage_mod.read_scenery(stage_mod.terrain_text(st.stage_id) if has else "")
         with self._lock:
             config |= self._scenery.get(st.label, {})
-        support = self._scenery_support(st.stage_id, has)
+        stage, error = None, None  # read once: its data's support and its Stage IR
+        if has:
+            try:
+                stage = stage_mod.load_stage(st.stage_id)
+            except (StageError, OSError) as e:
+                error = e
+        support = self._scenery_support(stage, has, error)
         from .export.scenery import auto_palette  # the export's tables: loaded when the Terrain step asks
 
         auto, known = auto_palette(support.get("country"))
@@ -1455,16 +1461,17 @@ class Session:
             "auto_palette_known": known,
             "clearance_min": stage_mod.SCENERY_CLEARANCE_M,
             "file": has,
-            "data": self._scenery_data(st.stage_id) if has else None,
+            "data": self._scenery_data(st.stage_id, stage) if has else None,
         }
 
     @staticmethod
-    def _scenery_data(stage_id: str) -> dict:
+    def _scenery_data(stage_id: str, stage=None) -> dict:
         """What the trees and buildings cost, in bytes: on this computer, the point cloud downloaded for the stage's
         project (`lidar`: _lidar_dirs, shared by its stages, also read for the road's surface; downloaded again only
         when a step must read it again) and the scenery step's files (`scenery`); in the game, about how much the last Stage IR's
         trees, houses and ground cover add to the installed stage (`mod`: {trees, houses, ground_cover, total}, from
-        export.scenery.mod_bytes; None before a build with them)."""
+        export.scenery.mod_bytes; None before a build with them, or when the stage, as read by the caller, does not
+        load)."""
 
         def size(d: Path) -> int:
             return sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.is_dir() else 0
@@ -1474,7 +1481,7 @@ class Session:
         mod = None
         from .install import ir_folder
 
-        ir = ir_folder(stage_mod.load_stage(stage_id))
+        ir = ir_folder(stage) if stage is not None else None
         f = ir / "stage.json" if ir is not None else None
         if f is not None and f.is_file():
             key = (str(f), f.stat().st_mtime_ns)
@@ -1520,19 +1527,17 @@ class Session:
         return self.scenery(key)
 
     @staticmethod
-    def _scenery_support(stage_id: str, has: bool) -> dict:
-        """process.scenery.data_support for the stage; without a stage file, or one that does not load, not ok and
-        why (in notes)."""
+    def _scenery_support(stage, has: bool, error: Exception | None = None) -> dict:
+        """process.scenery.data_support for the stage (as read by the caller); without a stage file, or one that does
+        not load (error), not ok and why (in notes)."""
         out = {"ok": False, "trees": False, "buildings": False, "pointcloud": None, "pointcloud_title": None,
                "density": None, "classes": None, "landcover": None, "notes": [], "checked": None}  # fmt: skip
         if not has:
             return out | {"notes": ["no stage file yet: Fetch the stage first (Route), then its data is checked"]}
         from .process.scenery import data_support
 
-        try:
-            stage = stage_mod.load_stage(stage_id)
-        except (StageError, OSError) as e:
-            return out | {"notes": [f"the stage file does not load: {e}"]}
+        if stage is None:
+            return out | {"notes": [f"the stage file does not load: {error}"]}
         return data_support(stage) | {"country": stage.config.location.country}
 
     def set_scenery(self, key: str, change: dict) -> dict:

@@ -326,7 +326,7 @@ def test_a_regional_style_sets_the_four_textures(stage_file):
 
 
 def test_the_first_time_on_takes_the_countrys_style(stage_file, monkeypatch):
-    monkeypatch.setattr(ng, "_country", lambda stage_id: "ES")
+    monkeypatch.setattr(ng, "_country", lambda st: "ES")
     assert ng.settings("ss1")["style_here"] == "greece"
     assert ng.set_settings("ss1", {"enabled": True})["style"] == "greece"
     ng.set_settings("ss1", {"style": "alsace"})
@@ -338,7 +338,7 @@ def test_the_first_time_on_takes_the_countrys_style(stage_file, monkeypatch):
 
 
 def test_a_stage_set_up_before_the_styles_keeps_its_look(stage_file, monkeypatch):
-    monkeypatch.setattr(ng, "_country", lambda stage_id: "ES")
+    monkeypatch.setattr(ng, "_country", lambda st: "ES")
     stage_file.write_text(STAGE + "\n[native_ground]\nenabled = true\n", encoding="utf-8")
     ng.set_settings("ss1", {"enabled": False})
     assert ng.set_settings("ss1", {"enabled": True})["style"] == "wales"
@@ -356,3 +356,12 @@ def test_the_styles_are_choices_and_the_defaults_have_one():
     assert len({tuple(by.items()) for by in ng.STYLES.values()}) == len(ng.STYLES)
     assert ng.style_of(ng.DEFAULTS) == "wales" == ng.style_for(None) == ng.style_for("US")
     assert set(ng.COUNTRY_STYLE.values()) <= set(ng.STYLES)
+
+
+def test_the_ground_look_reads_the_stage_once(example_location, monkeypatch):
+    """2 · Terrain (#552): its country and its land cover map from the one stage read."""
+    example_location("ss1")
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    ng.settings("x_t")
+    assert len(reads) == 1
