@@ -17,15 +17,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   green while it is dragged. Up to 10 besides the full stage, in one level: the ground
   and the scenery are built and stored once. Each one has its own rally day items, seen only when it is driven: the control
   signs and the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes. 3 · Props
-  places them with the one chosen in "Rally day of" (By rules places them along it, facing its drivers; or by hand; Copy,
+  places them with the one picked in that list (By rules places them along it, facing its drivers; or by hand; Copy,
   on the Chicanes row, takes the full stage's chicanes beside its road, turned round and left for right on a reversed
   one), and 6 · Build uses them as they are; a new one has none until they are placed, and Build says so. The tape, the
   barriers, the parked vehicles and the spectators stand once for every one, changed with the full stage chosen; the
   marshals stand at the start and finish of the one chosen, and the replay's cameras follow the one driven (5 · Cameras shows
-  the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes ("Calls of"); a
+  the full stage's; those set by hand count for every one that passes them). Each one's calls are changed in 4 · Pacenotes; a
   shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
-  removed one's changes). The menu
+  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props and 4 · Pacenotes, and the one clicked
+  there is the one each of them shows, until another is clicked: its start, finish and splits under its row, its road on
+  the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the rally items
+  outside its road, the full stage's and the other variants' own rally items), and its part of the elevation profile.
+  2 · Terrain shows the full stage. The menu
   shows each one's own difficulty and road width. Build once, then install again.
 
 ### Changed

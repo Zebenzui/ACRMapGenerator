@@ -427,7 +427,7 @@ every version: the printed pacenotes show it under the header; the build does no
 load and move to the JSON file the first time the app saves.
 
 A stage with [`[[variants]]`](#variants-optional-written-by-the-app) has each variant's calls changed by hand in the same
-file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), chosen in the Pacenotes step's "Calls of".
+file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), picked in the list under the stage (Stages) while in the Pacenotes step.
 They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
 edits too (those outside its start and finish left out), its own winning where both change a corner (but a corner the
 full stage deletes stays deleted); a reversed one has only its own. A variant removed in Route keeps its edits here

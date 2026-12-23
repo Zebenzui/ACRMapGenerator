@@ -206,7 +206,7 @@ function markSelected() {
   for (const li of $("tree").querySelectorAll("li[data-label]")) {
     li.firstChild.classList.toggle("sel", !!state.stage && li.dataset.label === state.stage.label);
   }
-  variants.place();
+  variants.follow(); // its variants' list, in the steps that have it
   updateFetchButtons();
   renderFetchSteps();
 }

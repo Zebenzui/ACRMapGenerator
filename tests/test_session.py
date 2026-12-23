@@ -939,6 +939,13 @@ def test_the_rally_day_edited_from_the_app(tmp_path, monkeypatch):
         s.place_rally("SS1 Test", ["spectator"], None, "reverse")
     with pytest.raises(StageError, match="no variant 'long'"):
         s.rally_view("SS1 Test", "long")
+    # the full stage's own start: the variant sees it faded, beside what every drive shares (#530)
+    full_start = {"kind": "start", "at": sign["at"], "heading": 0.0}
+    s.set_rally("SS1 Test", {"objects": [sign, full_start]})
+    v = json.loads(json.dumps(s.rally_view("SS1 Test", "reverse")))
+    assert (v["objects"], v["shared"], v["others"]) == ([start], [sign], [full_start])
+    assert s.rally_view("SS1 Test")["others"] == []
+    s.set_rally("SS1 Test", {"objects": [sign]})
     assert s.set_rally("SS1 Test", {"objects": None}, "reverse")["placed"] is False
     s.set_variants("SS1 Test", [])
     s.set_rally("SS1 Test", {"objects": None})

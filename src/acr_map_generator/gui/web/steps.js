@@ -23,7 +23,7 @@ function setStep(n) {
   for (const b of document.querySelectorAll("#steps .step")) b.classList.toggle("on", +b.dataset.step === n);
   for (const el of document.querySelectorAll("#topbar .step-tools")) el.hidden = !el.dataset.step.split(" ").map(Number).includes(n);
   drawFetch(); // Route only
-  variants.place(); // Route only
+  variants.follow(); // Route, Props and Pacenotes (Route's buttons in Route only)
   placeSearch.show(n === STEP.route); // finding where a route goes: Route only (#279)
   markFetch();
   for (const el of document.querySelectorAll("#step-pane .step-card")) el.hidden = +el.dataset.step !== n;

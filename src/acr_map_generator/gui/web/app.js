@@ -240,3 +240,4 @@ const lineLayer = L.layerGroup().addTo(map); // the drawn line with its handles 
 // its own pane, above the route lines (overlayPane 400) and below the markers (600): redrawn routes stay under it
 map.createPane("lineEdit").style.zIndex = 450;
 map.createPane("car").style.zIndex = 640; // where the car is (Pacenotes): over the calls' labels (markers, 600)
+map.createPane("wash").style.zIndex = 460; // the road outside the variant picked, faded with its edges and the props on it (variants.wash)
