@@ -168,6 +168,8 @@ def pacenote_view(stage_id: str, variant: str | None = None) -> dict:
         "memo": pacenote_memo(stage_id),  # the note before the stage, printed under the header
         "unsaved": draft is not None,  # changes not saved yet (the draft): Save puts them in use
         "variant": None if mine is None else {"name": mine.name, "title": mine.title, "reverse": mine.reverse},
+        # a variant built (its own stage.json): the 3D drive goes on its road, as Build's does; None for the full stage
+        "drive_built": None if mine is None else _drive_built(st, mine.name),
     }
 
 
@@ -197,6 +199,17 @@ def _ir_origin(st) -> tuple[float, float] | None:
             o = json.loads(p.read_text(encoding="utf-8"))["coordinates"]["origin"]
             return float(o["easting"]), float(o["northing"])
     return None
+
+
+def _drive_built(st, name: str) -> bool:
+    """Whether Build made the [[variants]] one's own stage.json beside the first Stage IR (map_views.drive_file): the
+    3D drive then goes on its road, either way."""
+    from .map_views import drive_file
+
+    for p in view_cache.ir_paths(st):
+        if p.exists():
+            return drive_file(p, json.loads(p.read_text(encoding="utf-8")), name) is not None
+    return False
 
 
 def pacenote_guess(stage_id: str, lonlat: tuple[float, float], variant: str | None = None) -> dict:

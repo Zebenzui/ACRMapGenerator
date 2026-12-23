@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,
   its road on the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the
   rally items outside its road, the full stage's and the other variants' own rally items), and its part of the elevation
-  profile. In 4 · Pacenotes' 3D one in the stage's direction is driven from its own start and stops at its own end. 6 · Build shows its timed length, heights and start line as the last build made them, its Stage IR, and its
+  profile. In 4 · Pacenotes' 3D one built is driven on its own road, either way (one not built yet in the stage's direction only, from its own start to its own end). 6 · Build shows its timed length, heights and start line as the last build made them, its Stage IR, and its
   road in 3D on the full stage's level; one not built yet says Build first, and Update builds the full stage and every
   variant. 2 · Terrain shows the full stage. The menu
   shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its

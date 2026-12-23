@@ -362,7 +362,7 @@ notes.renameVersion = function (i, row) {
 // (the list, Ctrl+Z) comes here, and the Drive buttons (here and the 3D view's) are off while it shows
 notes.showDrive = function () {
   const v = notes.view || {};
-  const back = !!(v.variant && v.variant.reverse);
+  const back = !!notes.noDrive();
   const drive = document.querySelector('#notes-switch [data-nshow="drive"]');
   if (drive) {
     drive.disabled = back;
@@ -371,12 +371,17 @@ notes.showDrive = function () {
   // driving, the 3D view goes back to orbiting (its onMode puts notes.mode to "3d")
   if (notes.drive && window.viewer3d) window.viewer3d.blockDrive(notes.noDrive());
 };
-// why a 3D drive is not offered now (the button's tip), "": it is
-notes.noDrive = () => (notes.view && notes.view.variant && notes.view.variant.reverse ? t("pacenotes.variant.noDrive") : "");
-// another picked in the list under the stage: its calls (a reverse one is not driven: orbiting then)
+// why a 3D drive is not offered now (the button's tip), "": it is. A variant built is driven on its own road (either
+// way); one not built yet goes on the full stage's line, which a reversed one cannot be driven on
+notes.noDrive = () => {
+  const v = notes.view && notes.view.variant;
+  return v && v.reverse && !notes.view.drive_built ? t("pacenotes.variant.noDrive") : "";
+};
+// the variant whose own road the 3D view loads (built), or null: the full stage's line
+notes.drive3d = () => (notes.view && notes.view.variant && notes.view.drive_built ? notes.view.variant.name : null);
+// another picked in the list under the stage: its calls (a reversed one not built is not driven: orbiting then, as
+// draw's blockDrive has it)
 notes.pickVariant = async function () {
-  const v = variants.chosen();
-  if (v && v.reverse && notes.mode === "drive") await notes.setMode("3d");
   if (state.stage) await notes.select(state.stage, true);
 };
 variants.onChange(({ picked }) => {
@@ -1523,8 +1528,8 @@ notes.show3d = async function () {
     notes.mode = m; // the 3D view's own Orbit / Drive
     notes.markMode();
   };
-  window.viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reverse variant stays orbiting
-  await window.viewer3d.show(o.label);
+  window.viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reversed one not built stays orbiting
+  await window.viewer3d.show(o.label, notes.drive3d()); // a variant built: its own road on the full stage's level
   if (!notes.drive || state.stage !== o) return;
   const c = notes.carry;
   if (c) window.viewer3d.goToM(c.m);

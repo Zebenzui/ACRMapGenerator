@@ -437,9 +437,10 @@ file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), p
 They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
 edits too (those outside its start and finish left out), its own winning where both change a corner (but a corner the
 full stage deletes stays deleted); a reversed one has only its own. A variant removed in Route keeps its edits here
-under its name, which a new variant is not given. In 4 · Pacenotes, a reversed variant is seen on the map and in 3D,
-not driven; one in the stage's direction is driven in 3D from its own start, its finish called at its own finish, and
-the car stops where its build ends its road (its stop, or the run-out after its finish).
+under its name, which a new variant is not given. In 4 · Pacenotes' 3D, a variant built is driven on its own road (as
+6 · Build shows it), either way. One not built yet is shown on the full stage's line: in the stage's direction it is
+driven from its own start, its finish called at its own finish, and the car stops where its build will end its road
+(its stop, or the run-out after its finish); a reversed one is seen, not driven, until it is built.
 
 ### `[junctions]` (optional, written by `import-route` and the app)
 
