@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   start are in a layer of its own instead of Hafren South's, with a second, empty one for its rally props, the pair each
   of the game's own variants has. Nothing changes in the game; stages built before keep working, and get their own
   layers when built again.
+- **7 · Menu and 8 · Install show their stages sooner**: each stage's files are read once every time, not several
+  times (with 8 stages, 1.6 s less in Install and 0.6 s less in Menu).
 
 ### Fixed
 

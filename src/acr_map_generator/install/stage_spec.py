@@ -11,6 +11,7 @@ import unicodedata
 from pathlib import Path
 
 from .. import logo_style, menu_pictures, weather
+from ..core.stage import read_once
 from . import folders
 
 # --- names ---
@@ -43,6 +44,7 @@ def menu_name(location: dict) -> str:
     return (location.get("name") or location.get("id") or "").split(",")[0].strip()
 
 
+@read_once()
 def spec_options(location: dict, stage_ids: list[str] | None = None) -> dict:
     """The spec options for a project, from its location: the menu row from its name, its country (the legal time
     of the sky's sun, sky_time_zone) and the game region whose weather its stages draw from (weather.region: its

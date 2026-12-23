@@ -11,7 +11,7 @@ import traceback
 from pathlib import Path
 
 from .. import logo_style, weather
-from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
+from ..core.stage import ADVANCED_RANGES, load_stage, read_once, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
 
@@ -1437,6 +1437,7 @@ class Api:
             raise RuntimeError(busy)
 
     @_safe
+    @read_once()
     def install_states(self) -> dict:
         """What the builder needs (each ok or not), the stages installed whose Stage IR is gone (install.lost_stages)
         and per stage of the open file whether it is installed in the game (install.stage_states)."""
@@ -1461,6 +1462,7 @@ class Api:
         return out
 
     @_safe
+    @read_once()
     def menu_preview(self) -> dict:
         """What the game's menu will carry for the open project (7 · Menu, read only): the location, each stage and
         the pictures, each value its stage's own or the template's (install.menu_preview)."""
