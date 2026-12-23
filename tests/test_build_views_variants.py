@@ -97,6 +97,16 @@ def test_a_variant_not_built_yet_says_so(tmp_path, monkeypatch):
     assert scene3d.ir_scene("x_t", None, "later") == {"stage_id": "x_t", "exists": False, "drive": "later"}
 
 
+def test_a_variants_bridges_are_the_full_stages_on_its_road():
+    full = {"structures": [{"from_m": 50.0, "to_m": 70.0, "depth_m": 4.0}, {"from_m": 300.0, "to_m": 320.0}]}
+    fwd = {"variant": {"road_m": [40.0, 140.0], "reverse": False}, "total_distance_m": 100.0}
+    assert map_views.drive_structures(full, fwd) == [{"from_m": 10.0, "to_m": 30.0, "depth_m": 4.0}]
+    # driven the other way: from the far end, its ends swapped; a span past its end is cut there
+    back = {"variant": {"road_m": [65.0, 0.0], "reverse": True}, "total_distance_m": 65.0}
+    assert map_views.drive_structures(full, back) == [{"from_m": 0.0, "to_m": 15.0, "depth_m": 4.0}]
+    assert map_views.drive_structures(full, {"total_distance_m": 10.0}) == []
+
+
 def test_the_steep_steps_of_a_variants_gates():
     gates = [_gate(0), _gate(10), _gate(20, 3), _gate(30, 3)]
     steep, most = map_views.drive_steep(gates)

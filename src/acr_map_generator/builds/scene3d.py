@@ -155,6 +155,8 @@ def ir_scene(stage_id: str, variant: str | None = None, drive: str | None = None
         "length_m": road.get("length_m"),
         "name": road.get("name"),
         "drive": drive if dj else None,
+        # the level's own gates: its Ground look's worn edges are on their scale, whichever road is driven
+        "level_gates": [[g["left"], g["right"], g["distance"]] for g in j["gates"]] if dj else None,
         "scenery": ir_scenery(j, st.area.data_dir / "scenery", planted(st)),
         "roadside": ir_roadside(j, dj),
         "native_ground": _native_ground(stage_id, st, j, ir_dir),

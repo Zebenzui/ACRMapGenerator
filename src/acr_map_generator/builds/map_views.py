@@ -273,6 +273,24 @@ def drive_steep(gates: list[dict]) -> tuple[list[dict], float | None]:
     return steep, round(float(gr.max()), 4)
 
 
+def drive_structures(full: dict, j: dict) -> list[dict]:
+    """The full stage's bridged spans on a variant's road (j: its stage.json), in its metres the way it is driven:
+    its road's ends are on the full stage's scale (variant.road_m, export/variants.py), the spans as ir_view reads
+    them there; a span partly on its road is cut at its ends."""
+    a = (j.get("variant") or {}).get("road_m")
+    if not a:
+        return []
+    start, back = a[0], bool(j["variant"].get("reverse"))
+    end = float(j.get("total_distance_m") or abs(a[1] - a[0]))
+    out = []
+    for s in full.get("structures", []):
+        lo, hi = (start - s["to_m"], start - s["from_m"]) if back else (s["from_m"] - start, s["to_m"] - start)
+        if hi < 0 or lo > end:
+            continue
+        out.append({**s, "from_m": round(max(lo, 0.0), 1), "to_m": round(min(hi, end), 1)})
+    return out
+
+
 def ir_view(stage_id: str, variant: str | None = None, drive: str | None = None) -> dict:
     """The Stage IR the build made, for the map: the road edges from the gates, the timing gates, the end trigger
     box, surface stretches, steep gate steps, bridged spans and the pacenote calls (lon, lat), and a summary.
@@ -409,7 +427,10 @@ def ir_view(stage_id: str, variant: str | None = None, drive: str | None = None)
                 for s in j.get("surface_segments", [])
             ],
             "steep": steep,
-            "structures": [{**s, "coords": along(s["from_m"], s["to_m"])} for s in j.get("structures", [])],
+            "structures": [
+                {**s, "coords": along(s["from_m"], s["to_m"])}
+                for s in (drive_structures(full, j) if drive else j.get("structures", []))
+            ],
             "calls": sorted(calls.values(), key=lambda c: c["call"]),
         }
     )

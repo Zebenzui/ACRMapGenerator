@@ -114,9 +114,12 @@ variants.onChange(({ picked }) => {
   if (state.stepNo !== STEP.build || !state.stage) return;
   if (picked) {
     build.ir = null; // the other drive's: never shown as this one's
+    boxes.load(state.stage); // its own rally items, the rest faded
     loadBuilt(state.stage, false);
     if (build.show === "3d") set3d(true);
-  } else if (build.view) {
+  } else if (build.view && build.view.stage_id === state.stage.stage_id) {
+    // the list read again (another stage selected reads it before its own view is asked: that one's is drawn then)
+    boxes.draw();
     renderResult(build.view);
     renderStart(build.view);
     if (build.show !== "3d") drawBuilt(build.view);

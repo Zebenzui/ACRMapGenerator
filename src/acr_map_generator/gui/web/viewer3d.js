@@ -197,7 +197,7 @@ async function show(keys, drive = null) {
         const aerial = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8a9a70, ...stencil });
         o.material = aerial;
         if (ng) {
-          groundColours(g, code, ng, cover, sc.gates);
+          groundColours(g, code, ng, cover, sc.level_gates || sc.gates); // a variant's: on the level's gates (#530)
           o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...stencil }), own: ng.enabled };
         }
         o.renderOrder = 0;
