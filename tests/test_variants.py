@@ -285,6 +285,34 @@ def test_a_variants_own_rally_day_items_stay_with_its_name():
         )
 
 
+def test_a_variants_own_cameras_stay_with_its_name():
+    """5 · Cameras (#537): a variant's own cameras set by hand, in its [[variants]] entry; none: the full stage's."""
+    from acr_map_generator.core.replay import ReplayConfig, hand_of
+    from acr_map_generator.core.variants import set_rally, set_replay, set_text
+
+    text = '[[variants]]\nname = "reverse"\nreverse = true\n\n[[variants]]\nname = "short"\nreverse = true\n'
+    hand = ReplayConfig(cameras=[{"at": (2.5, 48.5), "over_road": 3.0}], off=[(2.6, 48.5)])
+    mine = set_replay(text, "reverse", hand)
+    got = tomllib.loads(mine)["variants"]
+    assert ReplayConfig(**got[0]["replay"]) == hand and "replay" not in got[1]
+    with_rally = set_rally(mine, "reverse", [_SIGN])  # its rally items, beside its cameras
+    assert ReplayConfig(**tomllib.loads(with_rally)["variants"][0]["replay"]) == hand
+    cfg = parse_stage(VALID.replace("[export.stage_ir]", with_rally + "\n[export.stage_ir]"))
+    assert hand_of(cfg, "reverse") == hand and hand_of(cfg, "short") is cfg.replay and hand_of(cfg) is cfg.replay
+    # emptied (Place all again): its own, none set; None: the full stage's again
+    assert tomllib.loads(set_replay(mine, "reverse", ReplayConfig()))["variants"][0]["replay"] == {}
+    assert "replay" not in tomllib.loads(set_replay(mine, "reverse", None))["variants"][0]
+    # Route's edits keep it; removed, then brought back by Undo with what view() gave; a new one takes none
+    edited = tomllib.loads(set_text(mine, [{"name": "reverse", "reverse": True, "label": "Down"}]))
+    assert ReplayConfig(**edited["variants"][0]["replay"]) == hand
+    gone = set_text(mine, [])
+    back = set_text(gone, [{"name": "reverse", "reverse": True, "replay": got[0]["replay"]}])
+    assert tomllib.loads(back)["variants"][0]["replay"] == got[0]["replay"]
+    assert "replay" not in tomllib.loads(set_text(gone, [{"reverse": True, "replay": got[0]["replay"]}]))["variants"][0]
+    with pytest.raises(StageError, match="no variant 'long'"):
+        set_replay(text, "long", hand)
+
+
 def test_the_apps_view_gives_a_variants_own_items_for_undo():
     from acr_map_generator.core.variants import set_rally, view
 

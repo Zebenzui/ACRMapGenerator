@@ -71,7 +71,7 @@ boxes.rallyItems = function () {
   return boxes.label === o.label && boxes.rally ? [...boxes.rally.objects, ...(boxes.rally.shared || [])] : [];
 };
 // the steps whose boxes show the variant picked: its own rally items, the rest faded (#530)
-boxes.byDrive = (n = state.stepNo) => n === STEP.notes || n === STEP.build;
+boxes.byDrive = (n = state.stepNo) => n === STEP.notes || n === STEP.replay || n === STEP.build;
 // how much one is seen in Pacenotes and Build with a variant picked: its own and what every drive shares by its road,
 // fully; the rest, the full stage's and the other variants' own, faded (#530)
 boxes.seen = function (it) {
@@ -262,7 +262,7 @@ boxes.draw = function () {
   }
   // the rally items, as seen in Props but only to look at: their name on hover, a click goes on to the map
   if ((away || n === STEP.terrain) && boxOn("rally")) {
-    const faded = n === STEP.notes && boxes.rally ? boxes.rally.others || [] : [];
+    const faded = boxes.byDrive(n) && boxes.rally ? boxes.rally.others || [] : [];
     for (const it of [...boxes.rallyItems(), ...faded]) {
       const tip = `${RALLY[it.kind] ? RALLY[it.kind].name : it.kind}<br><span class="muted">${t("pacenotes.changedInProps")}</span>`;
       const opacity = boxes.seen(it);

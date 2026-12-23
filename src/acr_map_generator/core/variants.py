@@ -130,7 +130,11 @@ def turned(at: dict[str, float], length: float, room: tuple[float, float]) -> tu
 
 
 def set_text(
-    text: str, variants: list[dict], reserved: Iterable[str] = (), rally: dict[str, list[dict] | None] | None = None
+    text: str,
+    variants: list[dict],
+    reserved: Iterable[str] = (),
+    rally: dict[str, list[dict] | None] | None = None,
+    replay: dict | None = None,
 ) -> str:
     """Stage-file text with these [[variants]] ([]: none), checked as the build checks them. Each {name?, label, reverse,
     start, splits, finish, stop, turned_of?} (points {lat, lon}); one without a name gets one (turned_of: the name of the one
@@ -138,9 +142,12 @@ def set_text(
     the pacenotes file: a new variant must not take a removed one's). A variant's calls changed by hand (pacenotes) and
     its own rally day items (rally, 3 · Props) stay with its name; a new one has neither; a named one the text no longer
     has (a removed one brought back by Undo) gets the pacenotes and the rally it is given, as view() gave them.
-    rally: {name: its items, None: none placed} set for those variants (set_rally)."""
+    rally: {name: its items, None: none placed} set for those variants (set_rally). Its own replay cameras (replay, 5 ·
+    Cameras) stay with its name as its rally does; replay: {name: ReplayConfig, None: the full stage's} set for those
+    (set_replay)."""
     from ..process.route_import import _point, _toml_str, replace_blocks
     from .rally import line
+    from .replay import rows
     from .stage import MAX_VARIANTS, StageError, StageVariant
 
     old = tomllib.loads(text).get("variants") or []
@@ -148,6 +155,7 @@ def set_text(
         raise StageError(f"at most {MAX_VARIANTS} variants besides the full stage")
     calls = {v.get("name"): v.get("pacenotes") or [] for v in old}
     items = {v.get("name"): v.get("rally") for v in old}
+    hands = {v.get("name"): v.get("replay") for v in old}
     taken = {v["name"] for v in variants if v.get("name")} | set(reserved) | {v.get("name") for v in old}
     block = ""
 
@@ -168,7 +176,10 @@ def set_text(
             mine = items.get(v["name"], given.get("rally")) if named else None
             if rally and v["name"] in rally:
                 mine = rally[v["name"]]
-            cfg = StageVariant(**v, pacenotes=own, rally=mine)
+            cams = hands.get(v["name"], given.get("replay")) if named else None
+            if replay and v["name"] in replay:
+                cams = replay[v["name"]]
+            cfg = StageVariant(**v, pacenotes=own, rally=mine, replay=cams)
         except ValueError as e:
             raise StageError(f"[[variants]]: {e}") from None
         block += f"[[variants]]\nname = {_toml_str(cfg.name)}\n"
@@ -184,6 +195,8 @@ def set_text(
         if cfg.rally is not None:  # its own rally day items, as [rally] objects
             objs = [o.model_dump() for o in cfg.rally]
             block += "rally = [\n" + "".join(map(line, objs)) + "]\n" if objs else "rally = []\n"
+        if cfg.replay is not None:  # its own cameras set by hand (empty: its own, none: the build places them all)
+            block += "\n[variants.replay]\n" + rows(cfg.replay)
         block += "\n"
         for e in cfg.pacenotes:
             block += "[[variants.pacenotes]]\n"
@@ -207,6 +220,17 @@ def set_rally(text: str, name: str, objects: list[dict] | None) -> str:
     if not any(v.get("name") == name for v in old):
         raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
     return set_text(text, old, rally={name: objects})
+
+
+def set_replay(text: str, name: str, c) -> str:
+    """Stage-file text with the variant `name`'s own replay cameras set by hand (a ReplayConfig; None: the full
+    stage's), the rest of [[variants]] as it is (set_text)."""
+    from .stage import StageError
+
+    old = tomllib.loads(text).get("variants") or []
+    if not any(v.get("name") == name for v in old):
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    return set_text(text, old, replay={name: c})
 
 
 def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
@@ -270,6 +294,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
                 "reverse": v.reverse,
                 "pacenotes": [e.model_dump(mode="json", exclude_unset=True) for e in v.pacenotes],
                 "rally": None if v.rally is None else [o.model_dump(mode="json", exclude_none=True) for o in v.rally],
+                "replay": None if v.replay is None else v.replay.model_dump(mode="json"),
                 "length_m": round(at["finish"] - at["start"], 1),
                 "points": dict(zip(at, lonlat([way(m) for m in at.values()]))),
                 "given": list(given),

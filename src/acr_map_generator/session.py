@@ -1347,11 +1347,23 @@ class Session:
         """The stage's variants, the whole list as edited in the app (core.variants.set_text), into its draft with the
         Terrain step's edits (the stage file on Save); as variants()."""
         from .builds.pacenotes import variant_edit_names
-        from .core.variants import set_text
+        from .builds.replay import copied
+        from .core.replay import ReplayConfig
+        from .core.variants import set_replay, set_text
 
         st = self._roadside_stage(key)
         reserved = variant_edit_names(self.stage(key).stage_id)  # not given to a new variant
+        had = {v.name for v in st.config.variants} | {v["name"] for v in variants if v.get("name")}
         self._edit_stage_file(st.name, lambda text: set_text(text, variants, reserved))
+        # a new one: the full stage's cameras beside its road, its own from now on (#537)
+        for v in self._roadside_stage(key).config.variants:
+            if v.name not in had and v.replay is None:
+                try:
+                    hand = copied(self._roadside_stage(key), v.name)
+                except (StageError, OSError, ValueError) as e:  # its road not measured yet, or not placed: none
+                    print(f"  {v.name}: the full stage's cameras not copied ({e})")
+                    hand = ReplayConfig()
+                self._edit_stage_file(st.name, lambda text, n=v.name, h=hand: set_replay(text, n, h))
         return self.variants(key)
 
     # --- trees planted by hand (GUI Props step): [planting] ---
@@ -1371,37 +1383,48 @@ class Session:
         return self.planting(key)
 
     # --- the replay's cameras (GUI Cameras step): [replay] ---
-    def replay_view(self, key: str) -> dict:
-        """The stage's replay cameras as the next build places them (builds.replay.replay_view), and whether those set by
-        hand are saved (`saved`: the stage file has them, not only its Terrain draft)."""
+    def replay_view(self, key: str, drive: str | None = None) -> dict:
+        """The stage's replay cameras as the next build places them (builds.replay.replay_view), a variant's with drive,
+        and whether those set by hand are saved (`saved`: the stage file has them, not only its Terrain draft)."""
         from .builds import replay_view
 
         st = self._roadside_stage(key)
-        return self._replay_saved(st, replay_view(st))
+        if drive and not any(v.name == drive for v in st.config.variants):
+            return {"built": True, "drive": drive, "error": f"no variant {drive!r} (removed?)"}
+        return self._replay_saved(st, replay_view(st, drive=drive), drive)
 
     @staticmethod
-    def _replay_saved(st, view: dict) -> dict:
+    def _replay_saved(st, view: dict, drive: str | None = None) -> dict:
+        from .core.replay import hand_of
+
         if view.get("built"):
-            view["saved"] = view["by_hand"] == stage_mod.load_stage(st.name).config.replay.model_dump(mode="json")
+            saved = hand_of(stage_mod.load_stage(st.name).config, drive).model_dump(mode="json")
+            view["saved"] = view["by_hand"] == saved
         return view
 
-    def set_replay(self, key: str, hand: dict) -> dict:
+    def set_replay(self, key: str, hand: dict, drive: str | None = None) -> dict:
         """The cameras set by hand, all of them as on the map ({cameras: [{at, over_road}], off: [[lon, lat]]}), into the
         stage's Terrain draft; the view after, without the road's line. One just put where none can stand (in the road's
-        way, or far from it) is refused."""
+        way, or far from it) is refused. drive: a variant's own ([[variants]] replay, core.variants.set_replay)."""
         from .builds import replay_view
-        from .core.replay import checked, set_text
+        from .core import variants as core_variants
+        from .core.replay import checked, hand_of, set_text
         from .export.replay_cameras import BAND_M, CLEAR_M
 
         st = self._roadside_stage(key)
-        before, new = st.config.replay, checked(hand)
-        view = replay_view(st, new, line=False)  # the page has the line
+        if drive and not any(v.name == drive for v in st.config.variants):
+            raise StageError(f"[[variants]]: no variant {drive!r} (removed?)")
+        before, new = hand_of(st.config, drive), checked(hand)
+        view = replay_view(st, new, line=False, drive=drive)  # the page has the line
         if any(new.cameras[i] not in before.cameras for i in view.get("left_out", [])):
             raise StageError(
                 f"No camera can stand there: at least {CLEAR_M:g} m from the road's edge, {BAND_M:g} m at most"
             )
-        self._edit_stage_file(st.name, lambda text: set_text(text, new))
-        return self._replay_saved(st, view)
+        if drive:
+            self._edit_stage_file(st.name, lambda text: core_variants.set_replay(text, drive, new))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, new))
+        return self._replay_saved(st, view, drive)
 
     # --- trees and buildings from the LiDAR (GUI Terrain step): [scenery], kept like the roadside choices ---
     def scenery(self, key: str) -> dict:

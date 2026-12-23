@@ -713,16 +713,18 @@ class Api:
         return self._session.set_planting(key, trees)
 
     @_safe
-    def replay_view(self, key: str) -> dict:
-        """The Cameras step's replay cameras (Session.replay_view); {"built": False} without a Stage IR."""
+    def replay_view(self, key: str, drive: str | None = None) -> dict:
+        """The Cameras step's replay cameras (Session.replay_view), a variant's with drive; {"built": False} without a
+        Stage IR."""
         if not stage_exists(self._session.stage(key).stage_id):
             return {"built": False}
-        return self._session.replay_view(key)
+        return self._session.replay_view(key, drive or None)
 
     @_safe
-    def set_replay(self, key: str, hand: dict) -> dict:
-        """The cameras set by hand as edited on the map, into the stage's Terrain draft (Session.set_replay)."""
-        return self._session.set_replay(key, hand)
+    def set_replay(self, key: str, hand: dict, drive: str | None = None) -> dict:
+        """The cameras set by hand as edited on the map, into the stage's Terrain draft (Session.set_replay); a
+        variant's own with drive."""
+        return self._session.set_replay(key, hand, drive or None)
 
     @_safe
     def scenery(self, key: str) -> dict:

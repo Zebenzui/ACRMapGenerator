@@ -20,6 +20,7 @@ PKG = Path(pipeline.__file__).parent
 UNTRACKED = {
     # the stage file's model and where things are kept: its values reach the steps through their parameters
     "core/stage.py": "the stage file's model (its values are in the steps' parameters)",
+    "core/replay.py": "the stage file's [replay] model, a variant's too (in the replay_cameras step's parameters)",
     "core/area.py": "the stage's area and folders",
     "core/paths.py": "folders",
     "core/files.py": "reading and writing files",

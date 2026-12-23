@@ -385,8 +385,16 @@ def _stage_params(st: Stage) -> dict:
         "timing": c.timing.model_dump(),
         "pacenotes": c.pacenotes.model_dump(),
         # only with some: a stage without variants keeps its fingerprint, so it is not built again for them
-        **({"variants": [v.model_dump() for v in c.variants]} if c.variants else {}),
+        # their own cameras set by hand are the replay_cameras step's alone
+        **({"variants": [v.model_dump(exclude={"replay"}) for v in c.variants]} if c.variants else {}),
     }
+
+
+def _replay_params(st: Stage) -> dict:
+    """The cameras set by hand: [replay], and the variants' own when one has them (a stage without keeps its
+    fingerprint)."""
+    own = {v.name: v.replay.model_dump() for v in st.config.variants if v.replay is not None}
+    return st.config.replay.model_dump() | ({"variants": own} if own else {})
 
 
 def _code(*groups: tuple[str, ...]) -> tuple[str, ...]:
@@ -638,7 +646,7 @@ STEPS: list[Step] = [
     Step(
         "replay_cameras",
         ("stage_ir",),  # in its folder, which that step makes anew: the two are always of the same stage
-        lambda st: st.config.replay.model_dump(),
+        _replay_params,
         _replay_cameras,
         _replay_cameras_outputs,
         code=("export/replay_cameras.py", "export/mesh_ground.py", "core/replay.py"),

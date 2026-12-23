@@ -341,6 +341,7 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 | `reverse` | true: driven from the route's end to its beginning |
 | `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3; one alone is kept (the app adds them one at a time) and left out by the build, as the full stage's one split placemark. The app's + Opposite direction gives a new one the full stage's splits turned round, numbered in the order it meets them; + Shorter gives none. In 1 · Route, with a variant open, the tree lists these under it (the full stage's it takes faded), the map shows only them, and a start, finish, stop or split clicked on the road (E) is its own |
 | `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish |
+| `replay` | its own replay cameras set by hand and places turned off (5 · Cameras, with it chosen), as `[replay]` has the full stage's, in a sub-table after its keys: `[variants.replay]` with `cameras` and `off`. When it is made in the app it takes the full stage's beside its road (its start to its stop): the cameras the last build placed and those set by hand, as its own set by hand, and the places turned off; with none to take (nothing built or set) it is empty and the build places them all. From then on each is its own. Empty: its own, none set. Without it (a stage file from before): the full stage's `[replay]` |
 | `rally` | its own rally day items (3 · Props, with it chosen): the control signs with the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes, as the entries of `[rally] objects` (`rally = [ { kind = "start", at = [lon, lat], heading = 328.5 }, ... ]`, one entry a line). None of the other kinds: those stand once, in `[rally] objects`, for every drive. Without it: none placed yet; `rally = []`: all taken away |
 
 In 6 · Build, with a variant chosen in the list under the stage, the panel shows its timed length, its heights and its
@@ -762,6 +763,8 @@ height, solid as the others.
 
 The replay's TV cameras set by hand (5 · Cameras). Without the table the build places them all, where they see the car
 (`export/replay_cameras.py`). With it, those here stay as they are and the rest are placed round them again at each build.
+These are the full stage's; each variant has its own in its `replay` (`[[variants]]`), changed in 5 · Cameras with it
+chosen in the list under the stage, its cameras placed along its own road (Place all again places its own).
 
 ```toml
 [replay]

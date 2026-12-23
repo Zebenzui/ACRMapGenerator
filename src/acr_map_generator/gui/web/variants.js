@@ -1,14 +1,14 @@
 "use strict";
 // --- Under the stage chosen in the Stages list: its other ways to drive it ([[variants]]), beside it in the game's menu: a
 // shorter one, the other direction, or both. The one clicked is the one every step with the list shows (#530): 1 · Route
-// changes it (its start and finish dragged along the road), 3 · Props its own rally day items, 4 · Pacenotes its calls;
-// what is not its own is faded on their maps. 2 · Terrain is the full stage's. ---
+// changes it (its start and finish dragged along the road), 3 · Props its own rally day items, 4 · Pacenotes its calls,
+// 5 · Cameras its cameras (#537); what is not its own is faded on their maps. 2 · Terrain is the full stage's. ---
 const VARIANT_COLOR = "#1a73e8";
 const ROOM_COLOR = "#2e9d4f"; // where a point dragged may go
 const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
 
-// the steps the list shows in, the one picked counting there (5 · Cameras to come: #537; 7 · Menu lists them all: #530)
-variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes || n === STEP.build;
+// the steps the list shows in, the one picked counting there (7 · Menu lists them all: #530)
+variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes || n === STEP.replay || n === STEP.build;
 // a stage as the list knows it: Save reads the stages again, the same one is a new object then
 variants.key = (o) => (o ? o.stage_id || o.label : null);
 variants.mine = () => !!state.stage && variants.key(state.stage) === variants.key(variants.of);
@@ -178,11 +178,11 @@ variants.setPoint = function (word, at) {
 };
 
 // as the stage file has it: the points it gives itself (the others follow the full stage's), its calls changed by
-// hand and its own rally day items (3 · Props), for a removed one to come back with them (Ctrl+Z)
+// hand, its own rally day items (3 · Props) and cameras (5 · Cameras), for a removed one to come back with them (Ctrl+Z)
 variants.raw = function (v) {
   const p = (n) => (v.given.includes(n) ? { lon: v.points[n][0], lat: v.points[n][1] } : null);
   const splits = v.given.filter((n) => n.startsWith("split")).map(p);
-  return { name: v.name, label: v.label, reverse: v.reverse, start: p("start"), splits, finish: p("finish"), stop: p("stop"), pacenotes: v.pacenotes, rally: v.rally };
+  return { name: v.name, label: v.label, reverse: v.reverse, start: p("start"), splits, finish: p("finish"), stop: p("stop"), pacenotes: v.pacenotes, rally: v.rally, replay: v.replay };
 };
 
 // change(list): the whole list as raw() gives it, changed in place
@@ -204,6 +204,7 @@ variants.commit = async function (o, list) {
   }
   terrain.markUnsaved(o); // kept in the same draft as Terrain's edits until Save
   rally.forget(o, (r.variants || []).map((v) => v.name)); // 3 · Props' undos of one removed
+  replay.forget(o, (r.variants || []).map((v) => v.name)); // and 5 · Cameras'
   if (state.stage === o) variants.show(r);
   return true;
 };

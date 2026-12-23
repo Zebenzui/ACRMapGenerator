@@ -97,7 +97,8 @@ src/acr_map_generator/
                      its IR objects and the tape's texture; rally_view.py the same for the app's map
     mesh_ground.py   heights on the collision mesh as built, for what is put on it piece by piece (the rally day)
     replay_cameras.py  the replay's cameras beside the road, where they see the car (replay/cameras.json, schema
-                     replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own too
+                     replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own
+                     too, round its own ([[variants]] replay)
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
@@ -259,7 +260,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
 | stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, scenery | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
-| replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
+| replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints
 of its dependencies, and, for processing steps, the source of the modules that compute it. A step is skipped
