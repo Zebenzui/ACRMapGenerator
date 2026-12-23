@@ -211,26 +211,30 @@ def style_for(country: str | None) -> str:
     return COUNTRY_STYLE.get(country or "", "wales")
 
 
-def _country(stage_id: str) -> str | None:
+def _loaded(stage_id: str):
+    """The stage (core.stage.Stage), read once for all the Ground look asks of it; None when it does not load."""
     from .core.stage import StageError, load_stage
 
     try:
-        return load_stage(stage_id).config.location.country
+        return load_stage(stage_id)
     except (FileNotFoundError, StageError):
         return None
 
 
-def land_cover_map(stage_id: str) -> str:
-    """Where a stage's land cover map stands: "none" (no source serves the stage), "build" (one does, but its Stage IR
-    holds no map yet: Fetch and Build) or "ready"."""
+def _country(st) -> str | None:
+    """The stage's country (st: its core.stage.Stage; None when it does not load)."""
+    return st.config.location.country if st is not None else None
+
+
+def land_cover_map(st) -> str:
+    """Where a stage's land cover map stands (st: its core.stage.Stage): "none" (no source serves the stage), "build"
+    (one does, but its Stage IR holds no map yet: Fetch and Build) or "ready"."""
     from .builds.view_cache import ir_paths
     from .core import registry
-    from .core.stage import StageError, load_stage
 
     try:
-        st = load_stage(stage_id)
         registry.select("landuse", st.area)
-    except (FileNotFoundError, StageError, LookupError):
+    except LookupError:
         return "none"
     ir = next((p.parent for p in ir_paths(st) if p.is_file()), None)  # the one Install takes
     return "ready" if ir and (ir / "render" / "land_cover" / "manifest.json").is_file() else "build"
@@ -255,6 +259,7 @@ def settings(stage_id: str) -> dict:
 
     has = stage_exists(stage_id)
     config = read(terrain_text(stage_id)) if has else dict(DEFAULTS)
+    st = _loaded(stage_id) if has else None  # once: its country and its land cover map
     return {
         "config": config,
         "defaults": dict(DEFAULTS),
@@ -263,8 +268,8 @@ def settings(stage_id: str) -> dict:
         "ranges": {k: _bounds(k) for k in SLIDERS},
         "styles": list(STYLES),
         "style": style_of(config),
-        "style_here": style_for(_country(stage_id) if has else None),
-        "land_cover_map": land_cover_map(stage_id) if has else "none",
+        "style_here": style_for(_country(st)),
+        "land_cover_map": land_cover_map(st) if st is not None else "none",
         "file": has,
     }
 
@@ -283,7 +288,7 @@ def set_settings(stage_id: str, change: dict) -> dict:
     style = change.pop("style", None)
     first = change.get("enabled") is True and "native_ground" not in tomllib.loads(terrain_text(stage_id))
     if first and style is None and change == {"enabled": True}:
-        style = style_for(_country(stage_id))
+        style = style_for(_country(_loaded(stage_id)))
     if style is not None:
         if style not in STYLES:
             raise StageError(f"regional style {style!r}: one of {', '.join(STYLES)}")
