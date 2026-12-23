@@ -51,14 +51,61 @@ def test_closing_asks_only_while_building_or_unsaved(monkeypatch, tmp_path):
 
     asked = []
     monkeypatch.setattr(app, "ask", lambda title, text: asked.append(text) or False)
+    monkeypatch.setattr(app, "ask_save", lambda title, text: pytest.fail("nothing unsaved: not asked to save"))
     idle = SimpleNamespace(_job=None, _session=SimpleNamespace(edited=[]))
     assert app.confirm_close(idle) is True and not asked  # nothing to lose: closes
-    building = SimpleNamespace(_job=SimpleNamespace(running=True), _session=SimpleNamespace(edited=["SS1"]))
+    building = SimpleNamespace(_job=SimpleNamespace(running=True), _session=SimpleNamespace(edited=[]))
     assert app.confirm_close(building) is False  # the user said Cancel: stays open
-    assert "build is running" in asked[0] and "SS1" in asked[0]
+    assert "build is running" in asked[0]
     installing = SimpleNamespace(_job=None, _install=SimpleNamespace(running=True), _session=SimpleNamespace(edited=[]))
     assert app.confirm_close(installing) is False  # an install running asks too
     assert "install is running" in asked[1]
+
+
+def test_closing_with_changes_not_saved_saves_drops_or_stays(monkeypatch):
+    """#542: Save, Don't save or Cancel; Don't save drops the drafts too, a Save that needs a question stays open."""
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui import app
+
+    calls, told = [], []
+
+    class FakeApi:
+        _job = None
+        _install = None
+
+        def __init__(self, saved):
+            self._session = SimpleNamespace(edited=["SS1"], location_edited=False)
+            self.saved = saved
+
+        def _drafts(self):
+            return {"pacenotes": ["ss2"], "terrain": [], "menu": True}
+
+        def save(self):
+            calls.append("save")
+            return self.saved
+
+        def discard_unsaved(self):
+            calls.append("discard")
+            return {"file": {}}
+
+    texts = []
+    answer = ["cancel"]
+    monkeypatch.setattr(app, "ask_save", lambda title, text: texts.append(text) or answer[0])
+    monkeypatch.setattr(app, "tell", lambda title, text: told.append(text))
+    monkeypatch.setattr(app, "ask", lambda title, text: pytest.fail("unsaved: asked to save, not OK / Cancel"))
+    assert app.confirm_close(FakeApi({"path": "x"})) is False and calls == []  # Cancel: stays, nothing done
+    assert "SS1" in texts[0] and "ss2" in texts[0] and "7 · Menu" in texts[0]  # every kind named
+    answer[0] = "discard"
+    assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == ["discard"]
+    answer[0] = "save"
+    calls.clear()
+    assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == ["save"]
+    assert app.confirm_close(FakeApi({"confirm_move": {}})) is False and "moves" in told[0]  # asked in the app
+    assert app.confirm_close(FakeApi({"error": "disk full"})) is False and "disk full" in told[1]
+    answer[0] = None  # no box to ask with: closes, the drafts left for the next open to ask about
+    calls.clear()
+    assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == []
 
 
 def test_a_location_folder_opens_its_route_file(tmp_path):

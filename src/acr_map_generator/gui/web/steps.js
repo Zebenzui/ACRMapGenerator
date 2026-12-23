@@ -114,15 +114,49 @@ function closeOnBackdrop(d) {
 }
 
 // --- projects: New project, Import, Settings (the projects folder) ---
-// another project replaces the one open: its unsaved edits would be lost, asked first (Terrain's, Pacenotes' and
-// 7 · Menu's pictures are kept in their drafts and show again when it opens)
-function leaveOk() {
+// what is not saved yet, as list items (the leave and restore dialogs): drafts {pacenotes, terrain: stage ids, menu}
+function unsavedItems(drafts, route = []) {
+  const ids = (list) => list.join(", ");
+  return [
+    ...route,
+    ...((drafts.pacenotes || []).length ? [t("map.leave.pacenotes", { stages: ids(drafts.pacenotes) })] : []),
+    ...((drafts.terrain || []).length ? [t("map.leave.terrain", { stages: ids(drafts.terrain) })] : []),
+    ...(drafts.menu ? [t("map.leave.menu")] : []),
+  ].map((s) => el("li", { textContent: s }));
+}
+
+// another project replaces the one open (Open, New project, Import): its changes not saved are saved or dropped
+// first, asked (#542): Save, Don't save (Pacenotes', Terrain's and 7 · Menu's temporary files go too) or Cancel
+async function leaveOk() {
   const f = state.file;
   if (!f || !anyEdits()) return true;
-  const kept = (f.terrain_unsaved || []).length || (f.pacenotes_unsaved || []).length || f.menu_unsaved;
-  const lost = state.outlines.some((x) => x.edited) || f.location_edited || !f.saved;
-  if (!lost) return true; // only drafts: they wait for it
-  return confirm(t(kept ? "map.leave.confirmKept" : "map.leave.confirm", { name: f.location.name || f.location.id }));
+  const edited = state.outlines.filter((x) => x.edited).map(shown);
+  const route = [
+    ...(edited.length ? [t("map.leave.route", { stages: edited.join(", ") })] : []),
+    ...(f.location_edited ? [t("map.leave.location")] : []),
+    ...(!f.saved ? [t("map.leave.routeFile")] : []),
+  ];
+  const drafts = { pacenotes: f.pacenotes_unsaved, terrain: f.terrain_unsaved, menu: f.menu_unsaved };
+  const d = $("leave-dialog");
+  $("lv-heading").textContent = t("map.leave.heading", { name: f.location.name || f.location.id });
+  $("lv-what").replaceChildren(...unsavedItems(drafts, route));
+  d.returnValue = "cancel";
+  const choice = await new Promise((done) => {
+    d.addEventListener("close", () => done(d.returnValue), { once: true });
+    d.showModal();
+  });
+  if (choice === "save") {
+    await saveFile();
+    return !anyEdits(); // not saved (cancelled or failed): stays
+  }
+  if (choice !== "discard") return false;
+  try {
+    await api("discard_unsaved");
+    return true;
+  } catch (e) {
+    reportError(e.message);
+    return false;
+  }
 }
 function wireProjects() {
   const np = $("new-project-dialog");
@@ -212,9 +246,7 @@ function wireProjects() {
     if (!np.open) np.showModal();
     $("np-name").focus();
   };
-  $("new-project").onclick = async () => {
-    if (leaveOk()) await showDialog(null);
-  };
+  $("new-project").onclick = () => showDialog(null); // the project open is asked about as the new one is made
   $("np-file").onclick = async () => {
     try {
       const imp = await api("choose_import");
@@ -233,6 +265,7 @@ function wireProjects() {
       cq.setCustomValidity("");
       return;
     }
+    if (!(await leaveOk())) return; // the project open: its changes not saved, saved or dropped first (#542)
     try {
       const name = $("np-name").value;
       const r = importing ? await api("import_route", importing.path, name, $("np-country").value) : await api("new_project", name, $("np-country").value);

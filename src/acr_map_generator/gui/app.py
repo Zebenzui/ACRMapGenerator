@@ -75,24 +75,26 @@ def wait_for_port(port: int, seconds: float = 3.0) -> bool:
 
 
 def confirm_close(api) -> bool:
-    """On closing: ask first while a build or an install runs (a build stops where it is; what it fetched so far
-    stays, and the next Update goes on from there) or while the open project's edits are not saved. False keeps the
+    """On closing: with changes not saved, Save, Don't save or Cancel (#542): Save puts them all in the project
+    (Api.save), Don't save drops them, the temporary files too (Api.discard_unsaved), so the next open shows the
+    project as last saved. A build or an install running is said too (a build stops where it is; what it fetched so
+    far stays, and the next Update goes on from there); with nothing unsaved that is OK / Cancel. False keeps the
     window open."""
     job = getattr(api, "_job", None)
     running = bool(job and job.running)
     inst = getattr(api, "_install", None)
     installing = bool(inst and inst.running)
     session = getattr(api, "_session", None)
-    edited = bool(session and session.edited)
+    edited = list(session.edited) if session else []
+    if session is not None and getattr(session, "location_edited", False):
+        edited.insert(0, "the location")
     try:
-        notes = api._unsaved_notes() if session else []
+        drafts = api._drafts() if session else {}
     except Exception:  # noqa: BLE001 - never stop the window closing over this
-        notes = []
-    try:
-        terrain = api._unsaved_terrain() if session else []
-    except Exception:  # noqa: BLE001 - never stop the window closing over this
-        terrain = []
-    if not running and not installing and not edited and not notes and not terrain:
+        drafts = {}
+    notes, terrain, menu = drafts.get("pacenotes", []), drafts.get("terrain", []), drafts.get("menu", False)
+    unsaved = bool(edited or notes or terrain or menu)
+    if not running and not installing and not unsaved:
         return True
     lines = []
     if installing:
@@ -102,20 +104,43 @@ def confirm_close(api) -> bool:
             "A build is running. Closing stops it where it is: what it fetched so far is kept, and the next Update"
             " goes on from there."
         )
+    if not unsaved:
+        lines.append("Close anyway?")
+        return ask("ACR Map Generator", "\n\n".join(lines))
+    what = []
     if edited:
-        lines.append(f"Edits not saved to the project: {', '.join(session.edited)}.")
+        what.append(f"Route edits: {', '.join(edited)}")
     if notes:
-        lines.append(
-            f"Pacenotes not saved: {', '.join(notes)}. They are kept in a temporary file and show again next time;"
-            " Save keeps them; Build puts the saved ones in the Stage IR."
-        )
+        what.append(f"Pacenotes: {', '.join(notes)}")
     if terrain:
-        lines.append(
-            f"Terrain changes not saved: {', '.join(terrain)}. They are kept in a temporary file and show again next"
-            " time; Save keeps them."
-        )
-    lines.append("Close anyway?")
-    return ask("ACR Map Generator", "\n\n".join(lines))
+        what.append(f"Terrain: {', '.join(terrain)}")
+    if menu:
+        what.append("7 · Menu's pictures")
+    lines.append("Changes not saved:\n" + "\n".join(f"  {w}" for w in what))
+    lines.append(
+        "Save them before closing?\n\nYes: save, then close.\nNo: drop them, then close.\nCancel: keep the window open."
+    )
+    answer = ask_save("ACR Map Generator", "\n\n".join(lines))
+    if answer == "cancel":
+        return False
+    if answer == "discard":
+        try:
+            api.discard_unsaved()
+        except Exception:  # noqa: BLE001 - closing as asked; what is left is asked about at the next open
+            pass
+        return True
+    if answer is None:  # no box to ask with: closes, and the next open asks about what is left
+        return True
+    r = api.save()
+    if not r.get("error") and "confirm_move" not in r and "confirm_overwrite" not in r:
+        return True
+    why = r.get("error") or (
+        "a renamed location or stage moves its files: Save in the app says what moves."
+        if "confirm_move" in r
+        else f"a project is saved there already ({r['confirm_overwrite']}): Save in the app asks first."
+    )
+    tell("ACR Map Generator", f"Not saved: {why}\n\nThe window stays open.")
+    return False
 
 
 def ask(title: str, text: str) -> bool:
@@ -127,14 +152,51 @@ def ask(title: str, text: str) -> bool:
 
         MB_OKCANCEL, MB_ICONWARNING, MB_TOPMOST, IDOK = 0x1, 0x30, 0x40000, 1
         return ctypes.windll.user32.MessageBoxW(None, text, title, MB_OKCANCEL | MB_ICONWARNING | MB_TOPMOST) == IDOK
+    box = _qt_box()
+    if box is None:
+        return True
+    buttons = box.StandardButton
+    return box.warning(None, title, text, buttons.Ok | buttons.Cancel, buttons.Ok) == buttons.Ok
+
+
+def ask_save(title: str, text: str) -> str | None:
+    """Save the changes? "save", "discard" or "cancel", as a native message box (as `ask`): Windows' Yes / No /
+    Cancel, Qt's Save / Discard / Cancel. None where there is no box to ask with."""
+    if sys.platform == "win32":
+        import ctypes
+
+        MB_YESNOCANCEL, MB_ICONWARNING, MB_TOPMOST, IDYES, IDNO = 0x3, 0x30, 0x40000, 6, 7
+        got = ctypes.windll.user32.MessageBoxW(None, text, title, MB_YESNOCANCEL | MB_ICONWARNING | MB_TOPMOST)
+        return {IDYES: "save", IDNO: "discard"}.get(got, "cancel")
+    box = _qt_box()
+    if box is None:
+        return None
+    buttons = box.StandardButton
+    text = text.replace("Yes: save", "Save: save").replace("No: drop", "Discard: drop")
+    got = box.warning(None, title, text, buttons.Save | buttons.Discard | buttons.Cancel, buttons.Save)
+    return {buttons.Save: "save", buttons.Discard: "discard"}.get(got, "cancel")
+
+
+def tell(title: str, text: str) -> None:
+    """A native message box with OK only (as `ask`); nothing where there is no box."""
+    if sys.platform == "win32":
+        import ctypes
+
+        MB_OK, MB_ICONWARNING, MB_TOPMOST = 0x0, 0x30, 0x40000
+        ctypes.windll.user32.MessageBoxW(None, text, title, MB_OK | MB_ICONWARNING | MB_TOPMOST)
+        return
+    box = _qt_box()
+    if box is not None:
+        box.warning(None, title, text)
+
+
+def _qt_box():
+    """Qt's QMessageBox where the window is Qt and running; else None."""
     try:
         from qtpy.QtWidgets import QApplication, QMessageBox
     except ImportError:
-        return True
-    if QApplication.instance() is None:
-        return True
-    buttons = QMessageBox.StandardButton
-    return QMessageBox.warning(None, title, text, buttons.Ok | buttons.Cancel, buttons.Ok) == buttons.Ok
+        return None
+    return QMessageBox if QApplication.instance() is not None else None
 
 
 def storage_dir() -> Path:

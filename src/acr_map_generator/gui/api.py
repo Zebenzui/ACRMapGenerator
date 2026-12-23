@@ -194,15 +194,16 @@ class Api:
             webbrowser.open(url)
 
     @_safe
-    def choose_file(self) -> dict | None:
-        """A project file chosen to open; the dialog starts in the projects folder (Settings)."""
+    def choose_file(self) -> str | None:
+        """A project file chosen to open, its path (the page then asks about the project open, and opens it with
+        open_file); the dialog starts in the projects folder (Settings)."""
         import webview
 
         from ..core import stage as stage_mod
 
         start = stage_mod.PROJECTS_DIR if stage_mod.PROJECTS_DIR.is_dir() else Path.home()
         paths = self._window.create_file_dialog(webview.FileDialog.OPEN, directory=str(start), file_types=PROJECT_FILES)
-        return self.open_file(paths[0]) if paths else None
+        return paths[0] if paths else None
 
     @_safe
     def choose_import(self) -> dict | None:
@@ -277,6 +278,11 @@ class Api:
         info = self._file_info()
         if instead:
             info["opened_instead_of"] = instead
+        # changes not saved left from a session that did not end as it should (a crash, the app stopped): closing
+        # and leaving a project save or drop them, so the page asks whether to restore them (#542)
+        drafts = self._drafts()
+        if drafts["pacenotes"] or drafts["terrain"] or drafts["menu"]:
+            info["left_unsaved"] = drafts
         return info
 
     @_safe
@@ -533,6 +539,42 @@ class Api:
             for st in self._session.stages
             if stage_exists(st.stage_id) and terrain_draft_path(st.stage_id).exists()
         ]
+
+    def _unsaved_menu(self) -> bool:
+        """Whether the open project's 7 · Menu has changes not saved yet (its draft)."""
+        from .. import menu_pictures
+        from ..core import stage as stage_mod
+
+        project = stage_mod.project_dir(self._session.location["id"])
+        return stage_mod.is_project(project) and menu_pictures.has_draft(project)
+
+    def _drafts(self) -> dict:
+        """The open project's changes not saved that are kept in files until Save (#542): {"pacenotes", "terrain":
+        the stage ids, "menu": 7 · Menu's}. Nothing when none is open."""
+        if self._session is None:
+            return {"pacenotes": [], "terrain": [], "menu": False}
+        return {"pacenotes": self._unsaved_notes(), "terrain": self._unsaved_terrain(), "menu": self._unsaved_menu()}
+
+    @_safe
+    def discard_unsaved(self) -> dict:
+        """Drop the open project's changes not saved that are kept in files (#542): each stage's pacenote and Terrain
+        drafts and 7 · Menu's; the project shows again as last saved. 1 · Route's edits are in memory: they go with
+        the project closed."""
+        from .. import menu_pictures
+        from ..builds import discard_pacenote_draft
+        from ..core import stage as stage_mod
+
+        s = self._session
+        if s is None:
+            return {"file": None}
+        for st in s.stages:
+            if stage_exists(st.stage_id):
+                discard_pacenote_draft(st.stage_id)
+                stage_mod.terrain_draft_path(st.stage_id).unlink(missing_ok=True)
+        project = stage_mod.project_dir(s.location["id"])
+        if stage_mod.is_project(project):
+            menu_pictures.discard_draft(project)
+        return {"file": self._file_info()}
 
     def _file_info(self) -> dict:
         from .. import menu_pictures

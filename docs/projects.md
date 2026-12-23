@@ -153,6 +153,11 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   | Pacenotes | calls | on Save (a draft until then) |
 
   One Save for every step: what waits for it is saved together, whichever step it was made in.
+- **Closing, or opening another project** (Open, New project, Import) with changes not saved asks: **Save** (all of
+  them into the project), **Don't save** (all dropped, the drafts too: the project opens next time as last saved) or
+  **Cancel**. Closing the window asks with the system's box (Yes, No, Cancel). A project opened with drafts left from
+  last time (the app stopped or crashed, or an app before 0.12.0 closed it) asks whether to **Restore** them (shown
+  again, not saved yet) or **Drop** them.
 
 The location's name (e.g. "La Fauge") is the project's, and the project folder's name is that name as an id
 (`la_fauge`). Write it without the country: the country is the project file's `country`, shown by its flag in

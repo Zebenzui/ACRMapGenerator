@@ -117,9 +117,10 @@ window.addEventListener("pywebviewready", async () => {
     if (state.stage) loadPreview();
   };
   $("open").onclick = async () => {
-    if (!leaveOk()) return;
     try {
-      await openFile(await api("choose_file"));
+      const path = await api("choose_file"); // the project open is asked about once another is chosen (#542)
+      if (!path || !(await leaveOk())) return;
+      await openFile(await api("open_file", path));
     } catch (e) {
       reportError(e.message);
     }

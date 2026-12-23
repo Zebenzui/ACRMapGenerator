@@ -610,6 +610,23 @@
     <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="copy" data-i18n="map.mv.copy">Copy</button><button value="move" class="primary" data-i18n="map.mv.move">Move</button></div>
   </form>
 </dialog>
+<dialog id="leave-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="lv-heading"></h2>
+    <p data-i18n="map.leave.what">Not saved yet:</p>
+    <ul id="lv-what"></ul>
+    <p class="muted small" data-i18n="map.leave.help">Don't save drops them: the project opens next time as last saved.</p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="discard" data-i18n="map.leave.discard">Don't save</button><button value="save" class="primary" data-i18n="map.leave.save">Save</button></div>
+  </form>
+</dialog>
+<dialog id="restore-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.restore.heading">Changes not saved from last time</h2>
+    <ul id="rs-what"></ul>
+    <p id="rs-help" class="muted small"></p>
+    <div class="actions"><button value="drop" data-i18n="map.restore.drop">Drop them</button><button value="restore" class="primary" data-i18n="map.restore.restore">Restore</button></div>
+  </form>
+</dialog>
 <dialog id="old-projects-dialog" class="small-dialog">
   <form method="dialog">
     <h2 data-i18n="map.op.heading">Projects now go in a Projects folder</h2>

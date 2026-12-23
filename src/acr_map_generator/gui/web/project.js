@@ -2,6 +2,14 @@
 // --- file: tree and overview ---
 async function openFile(result, keepView = false) {
   if (!result) return;
+  if (result.left_unsaved && (await askRestore(result)) === "drop") {
+    try {
+      const r = await api("discard_unsaved");
+      result = { ...r.file, opened_instead_of: result.opened_instead_of };
+    } catch (e) {
+      reportError(e.message); // kept: shown as not saved
+    }
+  }
   const instead = result.opened_instead_of; // a route file whose saved copy is beside it opens as that copy
   setStatus(instead ? t("map.opening.copy", { name: result.name, file: instead }) : t("map.opening", { name: result.name }));
   state.file = result;
@@ -30,6 +38,19 @@ async function openFile(result, keepView = false) {
   api("warm_satellite").catch(() => {}); // the satellite tiles around the stages, made ahead in the background
   if (state.stepNo === STEP.install) inst.refresh();
   if (state.stepNo === STEP.menu) menuView.enter(); // after a save: the pictures as saved
+}
+
+// a project opened with changes not saved left from last time (the app stopped or crashed: closing saves or drops
+// them, #542): Restore (shown again, not saved yet) or Drop (the project as last saved)
+function askRestore(result) {
+  const d = $("restore-dialog");
+  $("rs-what").replaceChildren(...unsavedItems(result.left_unsaved));
+  $("rs-help").textContent = t("map.restore.help", { name: result.location.name || result.location.id });
+  d.returnValue = "restore";
+  return new Promise((done) => {
+    d.addEventListener("close", () => done(d.returnValue), { once: true });
+    d.showModal();
+  });
 }
 
 // the project bar's file: its path (a route file opened as its saved copy says so)
