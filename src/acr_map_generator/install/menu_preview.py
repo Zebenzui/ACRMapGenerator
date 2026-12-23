@@ -205,13 +205,13 @@ def location_split(stages: list[dict]) -> list[dict] | None:
     return [{"kind": k, "pct": round(p, 1)} for k, p in rows]
 
 
-def _shown(kind: str, project: Path | None, stage_id: str | None = None) -> dict:
+def _shown(kind: str, project: Path | None, stage_id: str | None = None, st=None) -> dict:
     """A picture as 7 · Menu shows it (menu_pictures.shown, its draft over what is saved): {own, origin, placement,
-    unsaved}; none without a project folder or a stage file that loads."""
+    unsaved}; none without a project folder or a stage file that loads. st: the stage, read by the caller."""
     s = None
     if project is not None:
         try:
-            s = menu_pictures.shown(kind, project, stage_id)
+            s = menu_pictures.shown(kind, project, stage_id, st)
         except Exception:  # noqa: BLE001 - a stage file that does not load: as its IR
             s = None
     if s is None:
@@ -284,20 +284,18 @@ def _variants(row: dict, ir: Path, saved: dict) -> list[dict]:
     return out
 
 
-def _saved_variants(stage_id: str) -> dict:
-    """The stage file's variants by name; none without a stage file that loads."""
-    from ..core.stage import load_stage, stage_exists
-
-    try:
-        return {v.name: v for v in load_stage(stage_id).config.variants} if stage_exists(stage_id) else {}
-    except Exception:  # noqa: BLE001 - a stage file that does not load: its error is the stage row's
-        return {}
+def _saved_variants(st) -> dict:
+    """The stage file's variants by name (st: its core.stage.Stage); none without a stage file that loads (None)."""
+    return {v.name: v for v in st.config.variants} if st is not None else {}
 
 
-def preview(stages: list[tuple[str, str]], location: dict, options: dict) -> dict:
+def preview(
+    stages: list[tuple[str, str]], location: dict, options: dict, read: dict[str, stage_spec.Read] | None = None
+) -> dict:
     """The menu for a project's stages [(label, stage id)] under its location (options: stage_spec.spec_options):
     {location, stages, pictures}, each stage with its variants (`variants`, _variants). A stage without a Stage IR has
-    only its label: measured at Build. The pictures are as 7 · Menu shows them, its changes not saved yet too."""
+    only its label: measured at Build. The pictures are as 7 · Menu shows them, its changes not saved yet too. read:
+    the stages already read by the caller (stage_spec.read_stage); each is read once here otherwise."""
     from ..core.stage import is_project, project_dir
 
     project = project_dir(location["id"]) if location.get("id") else None
@@ -305,23 +303,22 @@ def preview(stages: list[tuple[str, str]], location: dict, options: dict) -> dic
     rows = []
     for label, sid in stages:
         row: dict = {"label": label, "stage_id": sid, "acr_id": stage_spec.acr_id(location["id"], sid)}
-        try:
-            ir = stage_spec.ir_folder(sid)
-        except Exception as e:  # noqa: BLE001 - a stage file that does not load: shown, the others still are
-            row["error"] = str(e)
-            ir = None
+        st, error = read[sid] if read and sid in read else stage_spec.read_stage(sid)  # once: the helpers take it
+        if error:  # a stage file that does not load: shown, the others still are
+            row["error"] = error
+        ir = stage_spec.ir_folder(st) if st is not None else None
         menu = stage_menu(ir) if ir is not None else None
         if menu:
             row.update(menu)
-            old = stage_spec.renamed(sid, menu["name"])
+            old = stage_spec.renamed(st, menu["name"])
             if old:  # built before the stage was renamed: the stage's name, not one the project no longer has
-                row["built_name"], row["name"] = old, stage_spec.stage_name(sid)
+                row["built_name"], row["name"] = old, stage_spec.stage_name(st)
             _measured(row)
-            row["variants"] = _variants(row, ir, _saved_variants(sid))
+            row["variants"] = _variants(row, ir, _saved_variants(st))
         else:
             row["no_ir"] = True
         # its own art (not its Stage IR's copy: Install passes the project's), where it is and where it is cropped
-        row["art"] = _shown("art", project, sid)
+        row["art"] = _shown("art", project, sid, st)  # one that does not load still shows its own art and draft
         rows.append(row)
     built = [r for r in rows if not r.get("no_ir")]
     first = built[0] if built else None

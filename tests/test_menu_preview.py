@@ -3,6 +3,8 @@
 
 import json
 
+from conftest import fake_stage
+
 from acr_map_generator import install
 from acr_map_generator.install import menu_preview as mp
 
@@ -107,7 +109,8 @@ def test_the_preview_marks_the_templates_values_and_stages_not_built(tmp_path, m
     b["length_m"] = 30000.0
     b = _write(tmp_path, b, "b")
     folders = {"t_ss1": a, "t_ss2": b, "t_ss3": None}
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folders[sid])
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: folders[st.name])
     out = mp.preview(
         [("SS1", "t_ss1"), ("SS2", "t_ss2"), ("SS3", "t_ss3")],
         {"id": "t", "name": "Testville, Somewhere"},
@@ -130,7 +133,8 @@ def test_the_preview_marks_the_templates_values_and_stages_not_built(tmp_path, m
 
 
 def test_no_stage_built_gives_the_location_without_values(monkeypatch):
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: None)
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: None)
     out = mp.preview([("SS1", "t_ss1")], {"id": "t", "name": "T"}, {})
     assert out["location"]["description"] == "" and out["location"]["split"] == []
     assert out["stages"][0]["no_ir"]
@@ -145,7 +149,8 @@ def test_the_irs_estimates_and_their_mean_for_the_location(tmp_path, monkeypatch
         "t_ss2": _write(tmp_path, b, "b"),
         "t_ss3": _write(tmp_path, _ir(), "c"),
     }
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folders[sid])
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: folders[st.name])
     out = mp.preview([("SS1", "t_ss1"), ("SS2", "t_ss2"), ("SS3", "t_ss3")], {"id": "t", "name": "T"}, {})
     s1, _, s3 = out["stages"]
     assert s1["difficulty"] == {"own": True, "level": 8, "band": "Hard", "tight_per_km": 3.7}
@@ -156,7 +161,8 @@ def test_the_irs_estimates_and_their_mean_for_the_location(tmp_path, monkeypatch
 
 def test_the_info_box_is_installs_text_when_there_is_one(tmp_path, monkeypatch):
     folder = _write(tmp_path, _ir(sources={"attribution": ["X"]}))
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folder)
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: folder)
     text = "A road in the hills. Made by A. Maker. Made with ACR Map Generator. Data: X."
     out = mp.preview([("SS1", "t_ss1")], {"id": "t", "name": "T"}, {"description": text})
     assert out["location"]["description"] == text
@@ -164,9 +170,10 @@ def test_the_info_box_is_installs_text_when_there_is_one(tmp_path, monkeypatch):
 
 def test_a_stage_renamed_since_build_shows_its_name_and_the_built_one(tmp_path, monkeypatch):
     folder = _write(tmp_path, _ir(mix={"Gravel": 100}))
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folder)
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: folder)
     names = {"t_ss1": "Le Teil", "t_ss2": "Test stage", "t_ss3": "Test", "t_ss4": None}
-    monkeypatch.setattr(install.stage_spec, "stage_name", lambda sid: names[sid])
+    monkeypatch.setattr(install.stage_spec, "stage_name", lambda st: names[st.name])
     out = mp.preview(
         [("SS1", "t_ss1"), ("SS2", "t_ss2"), ("SS3", "t_ss3"), ("SS4", "t_ss4")], {"id": "t", "name": "T"}, {}
     )
@@ -197,13 +204,14 @@ def test_each_variant_has_its_own_row_and_the_location_the_full_stages(tmp_path,
         v["name"], v["difficulty"] = built, {"level": level, "band": "Medium", "width_m": 4.06}
         (folder / "variants").mkdir(exist_ok=True)
         _write(folder / "variants", v, name)
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folder)
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: folder)
     saved = {
         "short": V(label="", title="Short", reverse=False),
         "reverse": V(label="Down", title="Reverse", reverse=True),
         "new": V(label="", title="New", reverse=False),
     }
-    monkeypatch.setattr(mp, "_saved_variants", lambda sid: saved)
+    monkeypatch.setattr(mp, "_saved_variants", lambda st: saved)
     out = mp.preview([("SS1", "t_ss1")], {"id": "t", "name": "T"}, {})
     (s1,) = out["stages"]
     assert s1["road_width"] == {"own": True, "m": 5.2}  # the IR's own, to 0.1 m (MenuRoadWidth.cs)
@@ -237,8 +245,9 @@ def test_a_variant_of_a_stage_of_one_surface_has_the_templates_split(tmp_path, m
     folder = _write(tmp_path, full)
     (folder / "variants").mkdir()
     _write(folder / "variants", _ir(finish=50, mix={"Gravel": 70, "Tarmac": 30}), "short")
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folder)
-    monkeypatch.setattr(mp, "_saved_variants", lambda sid: {"short": V(label="", title="Short", reverse=False)})
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: folder)
+    monkeypatch.setattr(mp, "_saved_variants", lambda st: {"short": V(label="", title="Short", reverse=False)})
     (short,) = mp.preview([("SS1", "t_ss1")], {"id": "t", "name": "T"}, {})["stages"][0]["variants"]
     assert short["split"] == [{"kind": "Gravel", "pct": 100.0}] and not short["split_own"]
     assert short["road_width"] == {"own": False, "m": 4.5, "template": "Hafren South"}  # an IR without width_m
@@ -249,11 +258,11 @@ def test_renamed_knows_a_part_of_the_stage_by_its_name():
 
     orig = stage_spec.stage_name
     try:
-        stage_spec.stage_name = lambda sid: "Le Teil"
+        stage_spec.stage_name = lambda st: "Le Teil"
         assert stage_spec.renamed("x", "Le Teil") is None
         assert stage_spec.renamed("x", "Le Teil (1.0-3.5 km)") is None  # export/stage_ir.py's part of a stage
         assert stage_spec.renamed("x", "ddf") == "ddf"
-        stage_spec.stage_name = lambda sid: ""
+        stage_spec.stage_name = lambda st: ""
         assert stage_spec.renamed("x", "ddf") is None
     finally:
         stage_spec.stage_name = orig
