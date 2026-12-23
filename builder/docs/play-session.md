@@ -38,7 +38,7 @@ and before each session.
 
 ## After a game update
 
-Most updates should need nothing: only the five assets matter, and of the table only the row copied.
+An update that leaves the five assets alone needs nothing, nor does one that changes other rows of the event table.
 
 `acr-play` compares each asset with the ones the session was tried with (`Session.Assets`): a state machine by the
 SHA-256 of its whole `.uexp`, `DT_RaceEventConfigurations` by its `DefaultSingleStage` row alone, with the names it
