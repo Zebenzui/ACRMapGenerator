@@ -1156,3 +1156,18 @@ def test_the_looks_read_each_stage_file_once_and_a_change_answers_for_its_stage(
     row = s.set_look("SS1 Test", {"guardrails": True})
     assert len(reads) == 2  # the write's check, then its row: whatever the other stages
     assert row["guardrails"] is True and row == s.looks()["SS1 Test"]
+
+
+def test_whether_the_route_changed_is_told_without_checking_the_whole_file_again(tmp_path, monkeypatch):
+    """1 · Route and 6 · Build (#552): route_changed compares the stage file as it would be written with the file, so
+    the whole file is not checked again on every edit; written (stage_text, Save), it is."""
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    checks, real = [], route_import.parse_stage
+    monkeypatch.setattr(route_import, "parse_stage", lambda *a, **k: checks.append(1) or real(*a, **k))
+    assert s.route_changed("SS1 Test") is False
+    assert checks == []
+    s.stage_text("SS1 Test")
+    assert len(checks) == 2  # the file before and after

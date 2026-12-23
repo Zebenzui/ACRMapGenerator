@@ -1047,7 +1047,7 @@ class Session:
         if path is None:
             return None
         try:
-            now = self.stage_text(key, **opts)
+            now = self.stage_text(key, check=False, **opts)  # compared only: the whole file is checked as it is written
         except Exception:  # noqa: BLE001 - an analysis error shows in Route
             return None
 
@@ -1124,8 +1124,9 @@ class Session:
             "menu": menu,
         }
 
-    def stage_text(self, key: str, **opts) -> str:
-        """The stage file as it would be written (no check views; raises on the analysis' errors)."""
+    def stage_text(self, key: str, check: bool = True, **opts) -> str:
+        """The stage file as it would be written (no check views; raises on the analysis' errors). check=False: only
+        the tables written are checked, not the whole file (route_import.stage_text), to compare it."""
         st = self.stage(key)
         a = self.analyse(key, **opts)
         if a.errors:
@@ -1135,7 +1136,15 @@ class Session:
         a = self._with_side_roads(st.label, a)
         path, created, text = load_stage(st.stage_id, self.location["id"])
         return stage_text(
-            a, text, created, self.location, path, self._names.get(st.label), self._places.get(st.label), self.author
+            a,
+            text,
+            created,
+            self.location,
+            path,
+            self._names.get(st.label),
+            self._places.get(st.label),
+            self.author,
+            check=check,
         )
 
     # --- road and roadside choices (GUI Terrain step): into the stage's Terrain draft, the stage file on Save (or with
