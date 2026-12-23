@@ -318,7 +318,7 @@ def preview(
         else:
             row["no_ir"] = True
         # its own art (not its Stage IR's copy: Install passes the project's), where it is and where it is cropped
-        row["art"] = _shown("art", project if not error else None, sid, st)
+        row["art"] = _shown("art", project, sid, st)  # one that does not load still shows its own art and draft
         rows.append(row)
     built = [r for r in rows if not r.get("no_ir")]
     first = built[0] if built else None

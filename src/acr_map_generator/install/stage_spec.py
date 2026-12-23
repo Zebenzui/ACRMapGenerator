@@ -56,11 +56,9 @@ def read_stage(stage_id: str) -> Read:
     None); (None, None) without a stage file; (None, the error) when it does not load, shown on its row."""
     from ..core.stage import load_stage, stage_exists
 
-    if not stage_exists(stage_id):
-        return None, None
     try:
-        return load_stage(stage_id), None
-    except Exception as e:  # noqa: BLE001 - a stage file that does not load: shown, the others still are
+        return (load_stage(stage_id), None) if stage_exists(stage_id) else (None, None)
+    except Exception as e:  # noqa: BLE001 - a stage file that does not load (or two of one id): shown, the others still are
         return None, str(e)
 
 

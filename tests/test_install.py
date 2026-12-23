@@ -1087,3 +1087,14 @@ def test_install_and_menu_read_each_stage_once_per_answer(example_location, monk
     menu_preview.preview([("T", "x_t")], {"id": "x", "name": "X"}, options, read)
     assert reads == ["t.toml"]
     assert install.read_stage("x_nope") == (None, None)  # no stage file: the defaults, no error
+
+
+def test_a_stage_id_two_stage_files_have_is_an_error_of_its_row(monkeypatch):
+    """#552: read_stage gives the error (shown on the stage's row) when even finding the stage file fails."""
+    from acr_map_generator.core import stage as stage_mod
+
+    def two(sid):
+        raise stage_mod.StageError("two stage files have the id 'x_b_c'")
+
+    monkeypatch.setattr(stage_mod, "stage_exists", two)
+    assert install.read_stage("x_b_c") == (None, "two stage files have the id 'x_b_c'")

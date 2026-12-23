@@ -241,3 +241,15 @@ def test_spec_options_give_the_projects_tile(tmp_path, monkeypatch):
     assert out["tile_png"] is None and out["tile"]["zoom"] == 1.5
     (project / "tile.png").write_bytes(b"x")
     assert stage_spec.spec_options(loc)["tile_png"] == str(project / "tile.png")
+
+
+def test_a_stage_that_does_not_load_still_shows_its_own_art_in_the_menu(tmp_path, monkeypatch):
+    """7 · Menu (#552): a stage file that does not load (here no route file) is shown with its error and its own art."""
+    from acr_map_generator.install import menu_preview
+
+    project, f = _with_stage(tmp_path, monkeypatch)
+    monkeypatch.setattr(stage_mod, "project_dir", lambda _id: project)
+    Image.new("RGB", (300, 200), (200, 10, 10)).save(menu_pictures.art_file(f))
+    row = menu_preview.preview([("SS1", "vissi_ss1")], {"id": "vissi", "name": "Vissi"}, {})["stages"][0]
+    assert "route" in row["error"]
+    assert row["art"]["own"] and row["art"]["origin"] == "project"
