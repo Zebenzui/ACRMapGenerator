@@ -325,14 +325,9 @@ def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
     return ";".join(parts)
 
 
-def stage_value(stage_id: str) -> str | None:
-    """builder_value of a stage's stage file ([native_ground]); None without one or when it is off."""
-    from .core.stage import load_stage
-
-    try:
-        return builder_value(load_stage(stage_id).config.native_ground)
-    except FileNotFoundError:
-        return None
+def stage_value(st) -> str | None:
+    """builder_value of a stage's stage file ([native_ground]; st: its core.stage.Stage); None when it is off."""
+    return builder_value(st.config.native_ground)
 
 
 def spec_entry(value: str | None) -> dict | None:

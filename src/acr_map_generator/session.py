@@ -1474,7 +1474,7 @@ class Session:
         mod = None
         from .install import ir_folder
 
-        ir = ir_folder(stage_id)
+        ir = ir_folder(stage_mod.load_stage(stage_id))
         f = ir / "stage.json" if ir is not None else None
         if f is not None and f.is_file():
             key = (str(f), f.stat().st_mtime_ns)

@@ -6,6 +6,7 @@ import json
 import tomllib
 
 import pytest
+from conftest import fake_stage
 from PIL import Image
 
 from acr_map_generator import install, menu_pictures
@@ -172,7 +173,9 @@ def test_the_menus_changes_wait_in_its_draft_until_saved(tmp_path, monkeypatch):
     menu_pictures.draft_place(project, "tile", None, {"zoom": 1.5})
     assert menu_pictures.has_draft(project)
     # nothing in the project yet: Install still sees what is saved
-    assert not menu_pictures.art_file(f).exists() and menu_pictures.for_stage("vissi_ss1") == (
+    assert not menu_pictures.art_file(f).exists() and menu_pictures.for_stage(
+        fake_stage("vissi_ss1", folder=f.parent)
+    ) == (
         None,
         menu_pictures.DEFAULT,
     )

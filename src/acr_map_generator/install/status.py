@@ -11,7 +11,6 @@ from pathlib import Path
 
 from .. import logo_style, menu_pictures, weather
 from .. import native_terrain_texturing as ntt
-from ..core.stage import read_once
 from . import folders, stage_spec
 
 
@@ -294,8 +293,9 @@ def logo_changed(loc: dict, own: Path | None, options: dict | None = None) -> bo
         return True
 
 
-@read_once()
-def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict) -> dict:
+def stage_states(
+    stages: list[tuple[str, str]], location_id: str, options: dict, read: dict[str, stage_spec.Read] | None = None
+) -> dict:
     """Per stage (label, stage id): its ACR id, its Stage IR and whether it is installed:
     - "no_ir": no Stage IR yet (6 · Build makes it);
     - "none": not installed;
@@ -305,7 +305,8 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
     - "outdated": installed, but the Stage IR was built again since, the project's name changed, its spec has no sky
       of its own place (installed before the sky followed the stage), a new container was built and not installed
       (an install whose last step failed), the menu's info box changed (the project's description, its author or its
-      stages' data credit), or the builder has changed since (an update of the app)."""
+      stages' data credit), or the builder has changed since (an update of the app).
+    read: the stages already read by the caller (stage_spec.read_stage); each is read once here otherwise."""
     work, game = folders.work_dir(), folders.game_dir()
     state = read_state(work) if work else {}
     ids = set(state.get("ids") or [])
@@ -316,12 +317,8 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
     out = {}
     for label, sid in stages:
         acr = stage_spec.acr_id(location_id, sid)
-        try:
-            ir = stage_spec.ir_folder(sid)
-        except Exception as e:  # noqa: BLE001 - a stage file that does not load: shown, the others still are
-            ir, error = None, str(e)
-        else:
-            error = None
+        st, error = read[sid] if read and sid in read else stage_spec.read_stage(sid)  # once: the helpers take it
+        ir = stage_spec.ir_folder(st) if st is not None else None
         row: dict = {"acr_id": acr}
         if ir is not None and (ir / "CREDITS.md").is_file():  # Build's; the installed copy (credits) comes first
             row["ir_credits"] = True
@@ -330,9 +327,9 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
         head = stage_spec.ir_head(ir) if ir is not None else None
         if head:  # what the menu shows of it
             row["name"], row["surface"] = head["name"], head["surface"]
-            if not error and (old := stage_spec.renamed(sid, head["name"])):
+            if st is not None and (old := stage_spec.renamed(st, head["name"])):
                 row["renamed"] = old  # the game would list a stage the project no longer has: Build again
-                row["name"] = stage_spec.stage_name(sid) or head["name"]
+                row["name"] = stage_spec.stage_name(st) or head["name"]
             if head["length_m"] is not None:
                 row["length_km"] = round(head["length_m"] / 1000, 2)
             w = head.get("start_width_m")
@@ -340,29 +337,16 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
                 row["start_narrow_m"] = w
                 if head.get("start_width_of"):  # a variant's start (export/variants.py)
                     row["start_narrow_of"] = head["start_width_of"]
+        # its road's look per surface, the ground in the game's own textures ([native_ground], when on), the game's
+        # marshals at the start and the stop zone ([rally] marshals; None: not known), its own art and its placement
+        # (menu_pictures.for_stage; None: not known). Without a stage file: the defaults; one that does not load: none
         look: dict[str, str] = {}
-        if not error:
-            try:
-                look = stage_spec.road_look(sid)
-            except Exception:  # noqa: BLE001 - no stage file: the default
-                pass
-        native = None  # the ground in the game's own textures ([native_ground]), when on
-        marshals = None  # the game's marshals at the start and the stop zone ([rally] marshals); None: not known
-        if not error:
-            try:
-                native = ntt.stage_value(sid)
-            except Exception:  # noqa: BLE001 - a stage file that does not load: as road_look
-                pass
-            try:
-                marshals = stage_spec.marshals(sid)
-            except Exception:  # noqa: BLE001 - as road_look
-                pass
-        art = None  # the stage's own art and its placement (menu_pictures.for_stage); None: not known
-        if not error:
-            try:
-                art = menu_pictures.for_stage(sid)
-            except Exception:  # noqa: BLE001 - as road_look
-                pass
+        native = marshals = art = None
+        if st is not None:
+            look, native = stage_spec.road_look(st), ntt.stage_value(st)
+            marshals, art = stage_spec.marshals(st), menu_pictures.for_stage(st)
+        elif not error:
+            marshals, art = False, (None, dict(menu_pictures.DEFAULT))
         style = stage_spec.road_style(ir, look) if ir is not None else None
         styles = stage_spec.road_styles(ir, look) if ir is not None else None
         # road_look: the look of the IR's surface (an IR from before the looks per stretch), road_looks: every kind's;

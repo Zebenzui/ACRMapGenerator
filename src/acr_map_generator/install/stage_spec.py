@@ -9,10 +9,17 @@ import math
 import re
 import unicodedata
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .. import logo_style, menu_pictures, weather
-from ..core.stage import read_once
 from . import folders
+
+if TYPE_CHECKING:
+    from ..core.stage import Stage
+
+# A stage as Install and 7 · Menu read it, once per answer to the page (read_stage): its Stage, or None without a stage
+# file or when it does not load, with that error.
+Read = tuple["Stage | None", "str | None"]
 
 # --- names ---
 
@@ -44,13 +51,25 @@ def menu_name(location: dict) -> str:
     return (location.get("name") or location.get("id") or "").split(",")[0].strip()
 
 
-@read_once()
-def spec_options(location: dict, stage_ids: list[str] | None = None) -> dict:
+def read_stage(stage_id: str) -> Read:
+    """The stage, read from its files, for the helpers below that take it (each takes what it needs of it): (stage,
+    None); (None, None) without a stage file; (None, the error) when it does not load, shown on its row."""
+    from ..core.stage import load_stage, stage_exists
+
+    if not stage_exists(stage_id):
+        return None, None
+    try:
+        return load_stage(stage_id), None
+    except Exception as e:  # noqa: BLE001 - a stage file that does not load: shown, the others still are
+        return None, str(e)
+
+
+def spec_options(location: dict, stage_ids: list[str] | None = None, read: dict[str, Read] | None = None) -> dict:
     """The spec options for a project, from its location: the menu row from its name, its country (the legal time
     of the sky's sun, sky_time_zone) and the game region whose weather its stages draw from (weather.region: its
     [location] weather, else by its climate). With its stages (stage_ids, all of the project's): the location's info
     box (credits.menu_text, from the project file and every stage's Stage IR), the same text in every stage's spec,
-    since the menu takes a location's text from one of them."""
+    since the menu takes a location's text from one of them. read: the stages already read by the caller (read_stage)."""
     out = {
         "location_row": location_row(location),
         "country": (location.get("country") or "").upper(),
@@ -78,10 +97,8 @@ def spec_options(location: dict, stage_ids: list[str] | None = None) -> dict:
 
         attributions: list[str] = []
         for sid in stage_ids:
-            try:
-                ir = ir_folder(sid)
-            except Exception:  # noqa: BLE001 - a stage file that does not load: its data is left out
-                ir = None
+            st, _ = read[sid] if read and sid in read else read_stage(sid)  # one that does not load: left out
+            ir = ir_folder(st) if st is not None else None
             head = ir_head(ir) if ir is not None else None
             attributions += (head or {}).get("attribution") or []
         out["description"] = credits.menu_text(project_dir(location["id"]), attributions)
@@ -171,24 +188,19 @@ def ir_head(ir: Path) -> dict | None:
 # --- the road's look: config/visuals.toml [textured.<style>] (core.stage.ROAD_LOOKS) ---
 
 
-def road_look(stage_id: str) -> dict[str, str]:
-    """The stage file's [install] road_look: {surface kind: look} (core.stage.ROAD_LOOKS; a kind left out: auto)."""
-    from ..core.stage import load_stage
+def road_look(st: Stage) -> dict[str, str]:
+    """The stage file's [install] road_look: {surface kind: look} (core.stage.ROAD_LOOKS; a kind left out: auto). A
+    copy: the row that shows it is not the stage's."""
+    return dict(st.config.install.road_look)
 
-    return load_stage(stage_id).config.install.road_look
 
-
-def marshals(stage_id: str) -> bool:
+def marshals(st: Stage) -> bool:
     """The stage file's [rally] marshals, with the rally day on (core.rally.marshals_on): the builder puts the game's
     own marshals at the start and the stop zone (gen-ir-spec.ps1 -Marshals, a prototype). Read at the install: it is not
-    in the Stage IR. False without a stage file (as native_terrain_texturing.stage_value)."""
+    in the Stage IR."""
     from ..core.rally import marshals_on
-    from ..core.stage import load_stage
 
-    try:
-        return marshals_on(load_stage(stage_id).config.rally)
-    except FileNotFoundError:
-        return False
+    return marshals_on(st.config.rally)
 
 
 def set_road_look(stage_id: str, kind: str, look: str) -> None:
@@ -342,35 +354,30 @@ def stage_sky(ir: Path, country: str | None = None) -> dict | None:
     return {"lat": geo[0], "lon": geo[1], "date": f"{y}-{m:02d}-{d:02d}", "utc_offset": sky_time_zone(*geo, country)}
 
 
-def ir_folder(stage_id: str) -> Path | None:
+def ir_folder(st: Stage) -> Path | None:
     """The stage's Stage IR (its first variant, the full stage unless the stage file says otherwise), None when not
     built yet."""
     from ..builds.view_cache import ir_paths
-    from ..core.stage import load_stage, stage_exists
 
-    if not stage_exists(stage_id):
-        return None
-    for p in ir_paths(load_stage(stage_id)):
+    for p in ir_paths(st):
         if p.is_file():
             return p.parent
     return None
 
 
-def renamed(stage_id: str, built: str) -> str | None:
+def renamed(st: Stage, built: str) -> str | None:
     """The name the Stage IR was built with (built: its `name`) when the stage file's name has changed since, else
     None. The game would show the built one, a stage the project no longer has, so the stage is built again first. A
     part of the stage is built as "<name> (<from>-<to> km)" (export/stage_ir.py)."""
-    name = stage_name(stage_id)
+    name = stage_name(st)
     if not name or built == name or built.startswith(f"{name} ("):
         return None
     return built
 
 
-def stage_name(stage_id: str) -> str | None:
-    """The stage file's menu name ([stage] name), None without a stage file."""
-    from ..core.stage import load_stage, stage_exists
-
-    return load_stage(stage_id).config.stage.name if stage_exists(stage_id) else None
+def stage_name(st: Stage) -> str:
+    """The stage file's menu name ([stage] name)."""
+    return st.config.stage.name
 
 
 def spec_args(
