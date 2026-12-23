@@ -1409,13 +1409,22 @@ function applyNotes() {
   // the calls' distances are along the line they come from (a point every 4 m in line_xz); the drive's line may start
   // elsewhere: the shift between the two, from points of the line (the median: hairpins and loops do not count)
   const lx = view.line_xz;
-  const shifts = [];
-  for (let k = 0; k < lx.length; k += 10) shifts.push(project(lx[k]) - 4 * k);
-  shifts.sort((a, b) => a - b);
-  const shift = shifts[Math.floor(shifts.length / 2)] || 0;
+  const ir = v3.ir || {};
+  const own = !!(view.variant && ir.drive && ir.drive === view.variant.name); // a variant built: its own road loaded
+  let shift;
+  if (own && ir.start != null) shift = ir.start - view.start_m; // its line runs the full stage's length: the start lines
+  else {
+    const shifts = [];
+    for (let k = 0; k < lx.length; k += 10) shifts.push(project(lx[k]) - 4 * k);
+    shifts.sort((a, b) => a - b);
+    shift = shifts[Math.floor(shifts.length / 2)] || 0;
+  }
   N.shift = shift; // the drive's distance = the calls' line distance + shift
   runOn(view, shift);
-  const near = (xz, m) => project(xz, m != null ? m + shift : null);
+  // a reversed variant not built, on the full stage's line: its distances run the other way, no shift maps them; each
+  // call at its nearest point instead
+  const free = !!(view.variant && view.variant.reverse && !own);
+  const near = (xz, m) => project(xz, m != null && !free ? m + shift : null);
   for (const c of view.calls) {
     const x = { c, read: c.read_xz ? near(c.read_xz, c.gate_distance) : null };
     if ((c.kind === "corner" || c.kind === "note") && c.coords_xz && c.coords_xz.length) {
