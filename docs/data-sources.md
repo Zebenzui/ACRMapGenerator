@@ -48,7 +48,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Finland | FI | NLS file service | 0.5–5 pts/m², CC BY 4.0 |
 | Estonia | EE | Maa- ja Ruumiamet geoportal: DTM 1 m per 5 km sheet, nDSM 1 m per 1 km sheet, LAZ per 1 km | open data licence (source and date). **Implemented** (terrain, canopy, point cloud): files by the geoportal's download links, the sheet worked out from L-EST97; the LAZ has no index, so a sheet is downloaded whole (about 4 points/m² on the regular flights; the scenery finds trees from 3.0, #207) |
 | Sweden | SE | Lantmäteriet | check licence/coverage |
-| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. Tile indexes by WFS, so it could be automatic, but the servers seem to answer only from the EU (checked 2026-12-23). Not yet a provider: [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548) |
+| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. The servers seem to answer only from the EU (checked 2026-12-23, [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548)). **Written, not tested on real data, off by default**: [Poland](#poland) |
 | Latvia | LV | LĢIA | check |
 | Catalunya | ES | ICGC (3rd LiDAR coverage 2021-2023), CNIG (PNOA LiDAR) | ICGC: 8+ pts/m², classified, LAZ in 1 km sheets (not COPC); MET 50 cm / 1 m / 5 m as one COG each for Catalonia (EPSG:25831); CC BY 4.0. **ICGC MET implemented** (terrain); **LiDAR Territorial implemented** (point cloud: 25 pts/m², classes 2-6, 8, 12, 75-77; trees and buildings) and **Cobertes del Sòl 2024** (land cover, 1 m COG: the kind of tree). |
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
@@ -67,7 +67,7 @@ outlines, ~4 pts/m²): supported. **Rest of Spain** CNIG PNOA-LiDAR 3rd coverage
 3 m, 6, ~5 pts/m², LAZ in 2 x 2 km sheets, or 1 x 1 km as reported in [#547](https://github.com/icq4ever/ACRMapGenerator/discussions/547); not yet a provider: reported to
 have no direct links and no index, so the files have to be downloaded by hand,
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
-Forestal de España for kinds). **Poland** GUGiK (above): dense enough on paper, not tested. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
+Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): dense enough on paper, not tested. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
 from OSM; not done). Copernicus elsewhere: not enough.
 
 Point density matters. About 0.5 pts/m² is enough for terrain shape but not road detail. At 10 pts/m² or more,
@@ -79,6 +79,20 @@ Coastal Corsica: Shom "Lidar Corsica 2017–2018" (open, attribution).
 
 Stage routes and elevation profiles for reference: rally-maps.com. It blocks automated fetches, so read it by
 hand and take geometry from LiDAR/OSM.
+
+### Poland
+
+GUGiK's terrain (1 m, by WCS), canopy height (surface minus terrain) and classified point cloud (LAZ per map sheet, found
+in its WFS index) are used only by a stage whose file names them, in its `[terrain]` table:
+
+```toml
+[terrain]
+sources = { terrain = "pl_gugik_nmt", canopy = "pl_gugik_chm", pointcloud = "pl_gugik_laz" }
+```
+
+They were written without reaching the servers, which seem to answer only from the EU, so they still have to be tried on
+a real stage: please say how it went in [#550](https://github.com/icq4ever/ACRMapGenerator/issues/550). Where the servers do not answer, Fetch stops and says so; without
+the line above, a stage in Poland is built from the worldwide data as before.
 
 ## Aerial imagery
 

@@ -107,6 +107,9 @@ class SourceInfo:
     # Imagery: the provider's own backgrounds for the app's map (gui/api.backgrounds), listed while the map is over
     # its envelope.
     map_layers: tuple[MapLayer, ...] = ()
+    # Used only by a stage whose file names it ([terrain] sources), never picked by itself (select, native_crs,
+    # country_at): one not checked yet, or whose servers do not answer everywhere.
+    on_request: bool = False
 
     @property
     def border(self) -> str:
@@ -257,7 +260,8 @@ def get(kind: str, provider_id: str) -> Provider:
 
 
 def select(kind: str, area: Area, provider_id: str | None = None) -> Provider:
-    """Explicit id (CLI) > area [sources] entry > first registered provider that covers the area."""
+    """Explicit id (CLI) > area [sources] entry > first registered provider that covers the area (none that is only
+    `on_request`)."""
     provider_id = provider_id or area.sources.get(kind)
     if provider_id:
         p = get(kind, provider_id)
@@ -265,7 +269,7 @@ def select(kind: str, area: Area, provider_id: str | None = None) -> Provider:
             raise ValueError(f"{kind} provider {provider_id!r} does not cover area {area.name!r}")
         return p
     for p in providers(kind):
-        if p.covers(area):
+        if not p.info.on_request and p.covers(area):
             return p
     raise LookupError(f"no {kind} provider covers area {area.name!r}")
 
@@ -279,7 +283,7 @@ def native_crs(lon: float, lat: float) -> str:
     """The CRS of the first terrain provider at a point that needs one (IGN in France: Lambert-93), otherwise the
     UTM zone. A stage's working CRS comes from crs.stage_crs, which tries the country's official CRS first."""
     for p in providers("terrain"):
-        if p.info.crs and p.info.contains(lon, lat):
+        if p.info.crs and not p.info.on_request and p.info.contains(lon, lat):
             return p.info.crs
     return utm_crs(lon, lat)
 
@@ -287,7 +291,7 @@ def native_crs(lon: float, lat: float) -> str:
 def country_at(lon: float, lat: float) -> str | None:
     """ISO country of a point where a national provider covers it, else None (no geocoding, no network)."""
     for p in providers():
-        if p.info.country and p.info.envelope is not None and p.info.contains(lon, lat):
+        if p.info.country and not p.info.on_request and p.info.envelope is not None and p.info.contains(lon, lat):
             return p.info.country
     return None
 

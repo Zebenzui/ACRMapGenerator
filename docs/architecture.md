@@ -51,6 +51,8 @@ src/acr_map_generator/
     terrain/wales_lidar.py       Welsh Government LiDAR DTM (1 m, one COG for Wales); canopy/wales_lidar.py: DSM - DTM
     terrain/estonia_maaruum.py   Maa- ja Ruumiamet DTM (1 m, 5 km sheets by download link); canopy/estonia_maaruum.py: nDSM;
                                  pointcloud/estonia_maaruum.py: LAZ per 1 km sheet, downloaded whole (core/laz.py)
+    terrain/poland_gugik.py      GUGiK NMT (1 m, WCS), only on request (#550); canopy/poland_gugik.py: NMPT - NMT;
+                                 pointcloud/poland_gugik.py: LAZ per map sheet, found in a WFS index
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     pointcloud/icgc_lidar.py     ICGC LiDAR Territorial 2021-2023 (25 pts/m², classified LAZ per 1 km sheet, downloaded whole)
     landcover/icgc_mcsc.py       ICGC Cobertes del Sòl 2024 (1 m land cover COG): the kind of tree ([scenery])
