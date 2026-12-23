@@ -177,6 +177,73 @@ def test_a_stage_renamed_since_build_shows_its_name_and_the_built_one(tmp_path, 
     assert "built_name" not in s4  # no stage file: nothing to compare
 
 
+def test_each_variant_has_its_own_row_and_the_location_the_full_stages(tmp_path, monkeypatch):
+    from types import SimpleNamespace as V
+
+    full = _ir(mix={"Gravel": 60, "Tarmac": 40})
+    full["difficulty"] = {"level": 6, "band": "Medium", "width_m": 5.24}
+    full["variants"] = [
+        {"name": "short", "label": "", "reverse": False, "file": "variants/short/stage.json"},
+        {"name": "reverse", "label": "Down", "reverse": True, "file": "variants/reverse/stage.json"},
+        {"name": "gone", "label": "", "reverse": False, "file": "variants/gone/stage.json"},
+    ]
+    folder = _write(tmp_path, full)
+    for name, built, mix, level in [
+        ("short", "Test stage (Short)", {"Gravel": 100}, 4),
+        ("reverse", "Test stage (Reverse)", {"Gravel": 50, "Tarmac": 50}, 9),
+        ("gone", "Test stage (Gone)", {"Tarmac": 100}, 5),
+    ]:
+        v = _ir(finish=50, mix=mix)
+        v["name"], v["difficulty"] = built, {"level": level, "band": "Medium", "width_m": 4.06}
+        (folder / "variants").mkdir(exist_ok=True)
+        _write(folder / "variants", v, name)
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folder)
+    saved = {
+        "short": V(label="", title="Short", reverse=False),
+        "reverse": V(label="Down", title="Reverse", reverse=True),
+        "new": V(label="", title="New", reverse=False),
+    }
+    monkeypatch.setattr(mp, "_saved_variants", lambda sid: saved)
+    out = mp.preview([("SS1", "t_ss1")], {"id": "t", "name": "T"}, {})
+    (s1,) = out["stages"]
+    assert s1["road_width"] == {"own": True, "m": 5.2}  # the IR's own, to 0.1 m (MenuRoadWidth.cs)
+    short, rev, gone, new = s1["variants"]
+    assert (short["variant"], short["name"], short["length_km"], short["difficulty"]["level"]) == (
+        "short",
+        "Test stage (Short)",
+        5.0,
+        4,
+    )
+    assert short["road_width"] == {"own": True, "m": 4.1} and "built_name" not in short
+    # the stage mixed: a variant's own split, of one kind too (MenuSurfaces.Of)
+    assert short["split"] == [{"kind": "Gravel", "pct": 100.0}] and short["split_own"]
+    # its label since the build: the game would list the built name
+    assert rev["reverse"] and rev["name"] == "Down" and rev["built_name"] == "Test stage (Reverse)"
+    assert gone["removed"] and "title" not in gone  # built, no longer in the stage file
+    assert new["no_ir"] and new["name"] == "Test stage (New)"  # in the stage file, not built yet
+    # the name 1 · Route's tree gives it, its label or not
+    assert (short["title"], rev["title"], new["title"]) == ("Short", "Reverse", "New")
+    assert "mix" not in short and "variants" not in short
+    # the location's from the full stage alone
+    assert out["location"]["difficulty"]["of"] == [6]
+    assert out["location"]["split"] == [{"kind": "Gravel", "pct": 60.0}, {"kind": "Tarmac", "pct": 40.0}]
+
+
+def test_a_variant_of_a_stage_of_one_surface_has_the_templates_split(tmp_path, monkeypatch):
+    from types import SimpleNamespace as V
+
+    full = _ir(mix={"Gravel": 100})
+    full["variants"] = [{"name": "short", "label": "", "reverse": False, "file": "variants/short/stage.json"}]
+    folder = _write(tmp_path, full)
+    (folder / "variants").mkdir()
+    _write(folder / "variants", _ir(finish=50, mix={"Gravel": 70, "Tarmac": 30}), "short")
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: folder)
+    monkeypatch.setattr(mp, "_saved_variants", lambda sid: {"short": V(label="", title="Short", reverse=False)})
+    (short,) = mp.preview([("SS1", "t_ss1")], {"id": "t", "name": "T"}, {})["stages"][0]["variants"]
+    assert short["split"] == [{"kind": "Gravel", "pct": 100.0}] and not short["split_own"]
+    assert short["road_width"] == {"own": False, "m": 4.5, "template": "Hafren South"}  # an IR without width_m
+
+
 def test_renamed_knows_a_part_of_the_stage_by_its_name():
     from acr_map_generator.install import stage_spec
 
