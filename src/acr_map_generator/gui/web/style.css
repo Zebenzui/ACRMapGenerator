@@ -1158,7 +1158,6 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .menu-table tbody tr { cursor: default; }
 .menu-table tbody tr:hover { background: none; }
 .menu-table td { vertical-align: top; }
-.menu-table td.menu-variant { padding-left: 22px; }
 .menu-table tr.menu-variant-row td { border-bottom-style: dashed; }
 .menu-table tr.menu-group-row td { border-bottom: none; padding-bottom: 0; }
 /* the length, the start, each sector and the elevation on one line: a narrow window wraps the other columns, not these */

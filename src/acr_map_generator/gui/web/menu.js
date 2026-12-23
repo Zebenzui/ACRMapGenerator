@@ -120,7 +120,7 @@ menuView.render = function () {
     el("div", { className: "muted small", textContent: s.name || s.label }),
   ];
   const row = (s, name, cls = "") => {
-    name = el("td", { className: cls ? "menu-variant" : "" }, ...name, ...warns(s));
+    name = el("td", {}, ...name, ...warns(s));
     if (s.no_ir) {
       const why = s.error ? el("span", { className: "error", textContent: s.error }) : t("menu.preview.atBuild");
       return el("tr", { className: cls }, name, el("td", { colSpan: 7, className: "muted" }, why));
