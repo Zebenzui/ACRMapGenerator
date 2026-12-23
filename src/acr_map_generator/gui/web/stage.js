@@ -7,7 +7,12 @@ async function selectStage(o, keepView = false) {
   if (state.stepNo === STEP.notes) return notes.select(o, keepView);
   if (state.stepNo === STEP.replay) return replay.select(o, keepView);
   if (state.stepNo === STEP.menu) {
-    // no map here: the table shows every stage and its variants (menu.js); Route's preview is not asked for
+    // no map here: the table shows every stage and its variants (menu.js); Route's preview is asked for when Route
+    // is open again (routeStale)
+    if (state.stage !== o) {
+      state.preview = null;
+      state.routeStale = true;
+    }
     state.stage = o;
     return markSelected();
   }
