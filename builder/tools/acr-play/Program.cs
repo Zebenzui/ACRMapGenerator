@@ -8,6 +8,12 @@ using AcrRef;
 // Exit codes: 0 done; 1 an error; and with the game's assets not the ones this was checked with, nothing written: 4 it
 // cannot be done with them, 5 every edit still fits, so it may be tried (--try).
 // The version printed stands for the five assets together: one tried and found good is let through with --accept.
+// acr-play names <name> ...: each as the game keeps it, its text and its number (tests/test_play.py).
+if (args.Length > 1 && args[0] == "names")
+{
+    foreach (var (text, number) in args.Skip(1).Select(StateMachine.Split)) Console.WriteLine($"{text} {number}");
+    return 0;
+}
 if (args.Length == 0 || args[0] != "session")
 {
     Console.Error.WriteLine("usage: acr-play session --legacy <retoc to-legacy root> --out <root> --track <DT_TracksVariants row> --car <DT_Cars row>\n" +

@@ -28,7 +28,7 @@ internal sealed class StateMachine(LegacyPackage p, string cls)
     }
 
     /// As the engine splits a name: digits after the last _, without a leading zero, that fit an int.
-    static (string text, int number) Split(string s)
+    public static (string text, int number) Split(string s)
     {
         int at = s.LastIndexOf('_');
         string digits = s[(at + 1)..];

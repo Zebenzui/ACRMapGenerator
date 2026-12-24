@@ -4,6 +4,8 @@ its link in ~mods. No game, Steam, PowerShell or builder: what they would do is 
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -115,6 +117,40 @@ def test_the_script_and_the_app_agree():
     page = (WEB / "play.js").read_text(encoding="utf-8")
     assert f"{list(jobs.NOT_CHECKED)}.includes(j.exit_code)" in page
     assert len({c["id"] for c in play.CARS}) == len(play.CARS) == 20
+
+
+def _dotnet_builds_it() -> bool:
+    """Whether this PC has a .NET SDK new enough for the builder's tools."""
+    if not shutil.which("dotnet"):
+        return False
+    project = (ROOT / "builder" / "tools" / "acr-play" / "AcrPlay.csproj").read_text(encoding="utf-8")
+    needed = int(re.search(r"<TargetFramework>net(\d+)", project).group(1))
+    sdks = subprocess.run(["dotnet", "--list-sdks"], capture_output=True, text=True).stdout
+    return any(int(v) >= needed for v in re.findall(r"^(\d+)\.", sdks, re.M))
+
+
+@pytest.mark.skipif(not _dotnet_builds_it(), reason="needs the .NET SDK")
+def test_a_name_ending_in_a_number_is_written_as_the_game_keeps_it(tmp_path):
+    # AcrMgX_reverse_2 written whole is a row the game does not have: it crashed on the way to the service park
+    kept = {
+        "AcrMgXFullForward": ("AcrMgXFullForward", 0),
+        "AcrMgX_reverse": ("AcrMgX_reverse", 0),
+        "AcrMgX_reverse_2": ("AcrMgX_reverse", 3),
+        "AcrMgX_0": ("AcrMgX", 1),
+        "AcrMgX_02": ("AcrMgX_02", 0),
+        "AcrMgX_v2": ("AcrMgX_v2", 0),
+        "AcrMgX_2147483646": ("AcrMgX", 2147483647),
+        "AcrMgX_99999999999": ("AcrMgX_99999999999", 0),
+    }
+    # built from a copy: the builder's own build folders stay as they are
+    tools = tmp_path / "tools"
+    for tool in ("acr-play", "acr-ref"):
+        shutil.copytree(ROOT / "builder" / "tools" / tool, tools / tool, ignore=shutil.ignore_patterns("bin", "obj"))
+    project, out = tools / "acr-play" / "AcrPlay.csproj", tmp_path / "bin"
+    built = subprocess.run(["dotnet", "build", project, "-c", "Release", "-o", out, "--nologo"], capture_output=True)
+    assert built.returncode == 0, built.stdout.decode(errors="replace")
+    said = subprocess.run(["dotnet", out / "acr-play.dll", "names", *kept], capture_output=True, text=True, check=True)
+    assert said.stdout.splitlines() == [f"{text} {number}" for text, number in kept.values()]
 
 
 # --- the game's cars ---
