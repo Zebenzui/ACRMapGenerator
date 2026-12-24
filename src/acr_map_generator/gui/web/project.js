@@ -41,8 +41,10 @@ async function openFile(result, keepView = false) {
 }
 
 // a project opened with changes not saved left from last time (the app stopped or crashed: closing saves or drops
-// them, #542): Restore (shown again, not saved yet) or Drop (the project as last saved)
-function askRestore(result) {
+// them, #542): Restore (shown again, not saved yet) or Drop (the project as last saved). Asked once the welcome card
+// is closed, not over it.
+async function askRestore(result) {
+  await welcomeClosed;
   const d = $("restore-dialog");
   $("rs-what").replaceChildren(...unsavedItems(result.left_unsaved));
   $("rs-help").textContent = t("map.restore.help", { name: result.location.name || result.location.id });
