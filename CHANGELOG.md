@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
 ### Added
 
 - **Poland's own terrain, canopy height and point cloud** (GUGiK, #550): 1 m terrain, and trees and buildings. Tried on
