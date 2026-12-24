@@ -8,8 +8,9 @@ namespace AcrPlay;
 /// The way there, in the game's own state machines (docs/play-session.md):
 /// - the start skips the logos and the legal notes, and goes on without the online login: the session is offline, so no
 ///   time is uploaded;
-/// - where the main menu would open, a state of ours (AcrmgGo) creates a single event from a row of ours in
-///   DT_RaceEventConfigurations (a copy of the game's DefaultSingleStage with the stage, weather and time);
+/// - where the main menu would open, a state of ours (AcrmgGo) creates an event from a row of ours in
+///   DT_RaceEventConfigurations (a copy of the game's DefaultFreePractice with the stage, weather and time: no rivals, and
+///   no start order, which would put the clock later than chosen);
 /// - the event's setup skips the player's saved options, which would replace that weather and time, and picks the stage
 ///   and the car as its own menus would, without saving them to the player's data.
 /// Leaving the stage goes to the main menu as always.
@@ -18,7 +19,7 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
     const string Main = "acr/Content/Data/Fsm/Templates/Main/";
     const string Selection = Main + "FSM_UserSelection", Setup = Main + "FSM_UserSetup", Client = Main + "FSM_MainPCClient",
         Event = Main + "FSM_SetupRaceEventClient", Rows = "acr/Content/Data/Database/Main/Common/DT_RaceEventConfigurations";
-    const string Row = "AcrmgStage", Copied = "DefaultSingleStage";   // our row, and the game's it is a copy of
+    const string Row = "AcrmgStage", Copied = "DefaultFreePractice";   // our row, and the game's it is a copy of
 
     /// The assets changed, with the fingerprints this was tested on in the game: a state machine's is the SHA-256 of its
     /// .uexp, the table's that of the one row copied (EventRow.Fingerprint), so other events may come and go. A game update
@@ -30,7 +31,7 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
         [Setup] = ["8a483fe21e8218065a6f6f8620a9c20c13cdf8089ca9957f9d93a2f654903499"],
         [Client] = ["528d5391aa2c6a17588795a380f3a7f0c632a4021ce57b63139fb1ab0692af0f"],
         [Event] = ["8d7ddd2526f7b498829fb37e99474053b3ec6234ab72c802f3029b90b94eed48"],
-        [Rows] = ["ba716f697c5f49fe3605ce34f0351f70402b0b13248fc9a089b24a6bc6df26d1"],
+        [Rows] = ["1c5428f5d6cfcd5d005591ce6dbf9ca929500d90e74e26c7b5b53e00a8b8154b"],
     };
 
     /// Without the online login no time is uploaded: a game that changed this one is never entered untested, not even when
@@ -93,7 +94,7 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
         s.Redirect("CheckQuickStart", "QuickStart", "StartEvent", "AcrmgSetup");
     }
 
-    /// Our row in the table: DefaultSingleStage's with its track and weather options.
+    /// Our row in the table: DefaultFreePractice's with its track and weather options.
     void AddRow(LegacyPackage t)
     {
         byte[] N(string s) => StateMachine.Name(t, s);
@@ -101,7 +102,7 @@ internal sealed record Session(string Track, string Car, byte Weather, float Hou
         var row = new EventRow(t, Copied);
         byte[] d = t.GetExportData(0), v = row.Values;
         int track = v.AsSpan().IndexOf(N("TracksVariants")) + 8, weather = track + 8, end = weather + 32;
-        if (v[weather] != 0x80 || v[weather + 1] != 0x17 || v[end] != 0 || v[end + 1] != 5) throw new InvalidOperationException("DefaultSingleStage's weather options are not where expected");
+        if (v[weather] != 0x80 || v[weather + 1] != 0x17 || v[end] != 0 || v[end + 1] != 5) throw new InvalidOperationException("DefaultFreePractice's weather options are not where expected");
         byte[] preset = [0, 7, Weather, .. F(0.5f), 0];                       // type, its strength within the type, not random
         byte[] options = [0, 0x17, .. preset, .. preset, 1, 2, 0, 0, 3, .. F(Hour * 3600), 1, .. StateMachine.Int(1234), .. F(Wetness), .. F(Snow), 4];
         byte[] values = [.. v[..track], .. N(Track), .. options, .. v[end..]];

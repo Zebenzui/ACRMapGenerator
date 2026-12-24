@@ -9,8 +9,8 @@ namespace AcrPlay;
 internal sealed class EventRow
 {
     const int First = 14, Name = 8, Size = 34, Body = 38;   // in the table: the first row; in a row: its parts
-    // where DefaultSingleStage refers to the package's names and to its class (an import), which are numbers there
-    static readonly int[] Names = [0, 14, 22, 51, 59, 69, 77, 119, 137, 145];
+    // where DefaultFreePractice refers to the package's names and to its class (an import), which are numbers there
+    static readonly int[] Names = [0, 14, 22, 43, 51, 61, 69, 111, 129, 137];
     const int Class = 30;
 
     readonly LegacyPackage _p;
