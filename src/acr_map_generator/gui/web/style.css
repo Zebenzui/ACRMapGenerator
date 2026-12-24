@@ -435,6 +435,12 @@ body.resizing-log { cursor: row-resize; user-select: none; }
 .small-dialog .warning { color: var(--warn); }
 .small-dialog code { word-break: break-all; }
 .small-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* Test play (8 · Install) */
+#play-dialog { width: min(520px, 90vw); }
+#play-dialog label > span { flex: none; width: 96px; color: var(--muted); }
+#play-dialog label[hidden] { display: none; }
+#play-dialog select { flex: 1; min-width: 0; }
+#play-dialog output { flex: none; width: 64px; text-align: right; }
 #file-warnings { color: var(--warn); font-size: 12px; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 
 /* the project line, over the steps: New, Open, Save, the project open and whether it has unsaved edits; the app at
@@ -499,7 +505,7 @@ body.step-install #step-pane { padding: 16px 20px; }
 .inst-spec { margin-top: 10px; border: 1px solid var(--line); border-radius: 4px; }
 .inst-spec .toml-head { padding: 4px 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); word-break: break-all; }
 .inst-spec pre { margin: 0; padding: 6px 8px; max-height: 260px; overflow: auto; font-size: 12px; user-select: text; }
-/* 8 · Install and 9 · Play list the stages themselves: no side panel */
+/* 8 · Install lists the stages itself: no side panel */
 body.step-install aside, body.step-install #splitter, body.step-install #toml-panel { display: none !important; }
 .inst-acts { white-space: nowrap; text-align: right; }
 .inst-acts button { font-size: 12px; padding: 2px 10px; margin-left: 4px; }
@@ -512,67 +518,9 @@ body.step-install aside, body.step-install #splitter, body.step-install #toml-pa
 .inst-reqs li.missing .mark { color: var(--error); }
 .inst-reqs li div { margin: 2px 0 2px 18px; }
 .inst-reqs code { user-select: all; word-break: break-all; }
-/* Play: the session's parts to pick on the left, what it comes to and the button on the right */
-.play-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 0 28px; align-items: start; }
-.play-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.pick { text-align: left; border-radius: 6px; padding: 7px 10px; line-height: 1.3; min-width: 0; }
-.pick:hover:not(:disabled) { border-color: var(--accent); }
-.pick.on { border-color: var(--accent); background: var(--sel); box-shadow: inset 0 0 0 1px var(--accent); }
-.pick b, .pick small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pick b { font-weight: 600; font-size: 13px; }
-.pick small { font-size: 11.5px; color: var(--muted); }
-.play-stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
-.play-stages .pick { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; }
-.play-stages svg { width: 40px; height: 40px; overflow: visible; }
-.play-stages polyline { fill: none; stroke: var(--muted); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
-.play-stages .pick.on polyline { stroke: var(--accent); }
-.play-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-.play-groups button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
-.play-groups button.on { background: var(--sel); border-color: var(--accent); }
-.play-cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
-.play-weather { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.play-weather .pick { text-align: center; padding: 8px 4px; }
-.play-weather b { font-weight: 500; font-size: 12.5px; white-space: normal; }
-.play-weather i { display: block; font: 21px/1.2 "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
-.play-sliders { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; margin: 16px 0 4px; }
-.play-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
-.play-label b { font-variant-numeric: tabular-nums; }
-.play-sliders input { appearance: none; display: block; width: 100%; height: 16px; margin: 0; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
-.play-sliders input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: 0 1px 4px #0008; }
-.play-sliders .hour { background: linear-gradient(90deg, #0b1230 0%, #0f1a40 20%, #c9786a 28%, #8fc3ee 36%, #5aa7ea 50%, #8fc3ee 72%, #e08a55 83%, #2a2350 89%, #0b1230 100%); }
-.play-sliders .wet { background: linear-gradient(90deg, #8d8a84, #5d6a78, #2b5f92); }
-.play-sliders .wet.snow { background: linear-gradient(90deg, #6f7378, #b9c4cf, #f4f8fc); }
-.play-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
-.play-side { position: sticky; top: 0; margin-top: 18px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
-.play-view { position: relative; height: 176px; color: #fff; }
-.play-view svg { position: absolute; right: 24px; top: 24px; width: 128px; height: 128px; overflow: visible; }
-.play-view polyline { fill: none; stroke: #fff; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-.play-view div { position: absolute; left: 16px; bottom: 12px; text-shadow: 0 1px 4px #000a; }
-.play-view div b { display: block; font-size: 19px; line-height: 1.2; }
-.play-view.rain::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(105deg, transparent 0 9px, #ffffff26 9px 10px, transparent 10px 17px); }
-.play-side dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; padding: 14px 16px 4px; font-size: 13px; }
-.play-side dt { color: var(--muted); }
-.play-side dd { margin: 0; }
-.play-act { padding: 10px 16px 0; }
-.play-act p { margin: 10px 0 0; }
-.play-act button { width: 100%; margin-top: 8px; }
-#play-go { font-size: 16px; font-weight: 600; padding: 11px; }
-#play-menus.off { pointer-events: none; opacity: .5; }
-.play-kept { margin: 12px 0 0; padding: 8px 16px; border-top: 1px solid var(--line); }
-.play-note { border-left: 3px solid var(--warn); background: var(--panel); padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
-.play-answers { display: flex; gap: 8px; }
-.play-steps { font-size: 13px; }
-.play-steps li { display: flex; gap: 8px; padding: 3px 0; }
-.play-steps li span { width: 16px; text-align: center; }
-.play-steps .waiting, .play-steps .cancelled { color: var(--muted); }
-.play-steps .running { font-weight: 600; }
-.play-steps .done span { color: #2e9d47; }
-.play-steps .failed { color: var(--error); }
-@media (max-width: 1080px) { .play-body { grid-template-columns: minmax(0, 1fr); } .play-side { position: static; } }
-
 /* steps joined by a line: 1 ── 2 ── 3 ── 4 */
-#steps { gap: 0; min-width: 0; }
-#steps .link { width: 36px; flex: 0 1000 auto; min-width: 4px; height: 2px; background: var(--line); } /* gives way first in a small window */
+#steps { gap: 0; }
+#steps .link { width: 36px; height: 2px; background: var(--line); flex: none; }
 #steps .step { padding: 4px 10px 4px 4px; }
 
 /* Build */

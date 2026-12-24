@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  (fork extension) Builds the session pak of the app's 9 · Play: one stage, car, weather and start time, entered straight
+  (fork extension) Builds the session pak of the app's Test play (8 · Install): one stage, car, weather and start time, entered straight
   at the service park (docs/play-session.md). Nothing is put into the game here: the app links the folder into ~mods for
   the seconds the game takes to open it.
 
@@ -14,7 +14,7 @@
     5  every change still fits: it may work, and is tried with -Try
   <work>\acr\play\version.txt is what stands for the assets as they are now (-Accept takes it).
 
-.PARAMETER Track    the stage's DT_TracksVariants row
+.PARAMETER Track    the DT_TracksVariants row: the full stage's or one of its variants'
 .PARAMETER Car      a DT_Cars row
 .PARAMETER Weather  EWeatherType: 0 clear, 1-2 clouds, 3-4 fog, 5-6 rain, 7 storm, 8-10 snow
 .PARAMETER Hour     the start time, 0-24

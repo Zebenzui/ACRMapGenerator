@@ -1,5 +1,5 @@
 "use strict";
-// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Build, 7 Menu, 8 Install, 9 Play (STEP); the stage tree stays, the
+// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Build, 7 Menu, 8 Install (STEP); the stage tree stays, the
 // toolbar and the main view change ---
 function setStep(n) {
   if (n !== STEP.route) {
@@ -19,7 +19,7 @@ function setStep(n) {
   if (before === STEP.replay) replay.leave();
   if (onTerrainStep(before) && !across) terrain.leave();
   state.stepNo = n;
-  document.body.classList.toggle("step-install", n === STEP.install || n === STEP.play); // no side panel
+  document.body.classList.toggle("step-install", n === STEP.install);
   for (const b of document.querySelectorAll("#steps .step")) b.classList.toggle("on", +b.dataset.step === n);
   for (const el of document.querySelectorAll("#topbar .step-tools")) el.hidden = !el.dataset.step.split(" ").map(Number).includes(n);
   drawFetch(); // Route only
@@ -41,7 +41,6 @@ function setStep(n) {
     inst.enter();
     askOldNamed();
   }
-  if (n === STEP.play) playView.enter();
   if (across) terrain.switchPart();
   else if (onTerrainStep(n)) terrain.enter();
   terrain.applyScenery(); // the trees and buildings stay on the map from Terrain to Cameras and in Build
@@ -446,7 +445,6 @@ What was found in it stays, so its stages still build. It is downloaded again on
       if (s) showSettings(s);
       $("st-install-error").hidden = true;
       if (state.stepNo === STEP.install) inst.refresh();
-      if (state.stepNo === STEP.play) playView.refresh();
     } catch (err) {
       $("st-install-error").textContent = err.message;
       $("st-install-error").hidden = false;

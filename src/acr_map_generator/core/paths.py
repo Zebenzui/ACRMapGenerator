@@ -129,7 +129,7 @@ def moved_project(src: Path, dst: Path) -> None:
         s["projects"] = [b if p == a else p for p in s["projects"]]
     if a in s.get("opened", {}):
         s["opened"][b] = s["opened"].pop(a)
-    if a in s.get("play", {}):  # the session chosen in 9 · Play
+    if a in s.get("play", {}):  # the session chosen last in Test play
         s["play"][b] = s["play"].pop(a)
     save_settings(s)
 

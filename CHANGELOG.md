@@ -45,15 +45,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its
   length, start, sectors, surface split, elevation, difficulty and road width, and whether it is built yet; they share
   the stage's pictures. Build once, then install again.
-- **9 · Play: straight to a stage's service park**, without the game's logos and menus. Choose the stage, the car, the
-  weather, the start time and how wet (or snowy) the road is, and press Play; the choice is kept for the project. It
-  opens the full stage (its variants are in the game's menus). A stage not in the game yet is installed first, and one
-  out of date can be updated first. The session is offline: no time is uploaded. Nothing of it stays in the game: the
-  next start from Steam is the normal one, and the game can be opened with its menus from here too. The cars are read
-  from the installed game. After a game update that changes what this relies on, Play says so: when its changes still
-  fit, it can be tried anyway and remembers it once it went well; else the game opens with its menus.
-- **A game left running in the background** (9 · Play): when its window closed but its process did not end, so that Steam
-  opens no other game, Play says so and can end it.
+- **Test play** (8 · Install, by @aleixpg in #531): a button on each installed stage's row that opens the game straight at
+  its service park, without the logos and menus. A dialog asks for the variant, the car, the weather, the start time and
+  how wet (or snowy) the road is, filled in with the last choice (the variant kept for each stage, the rest for the
+  project), so the same again is Test play and Enter. A stage out of date is played as it was installed. The session is
+  offline: no time is uploaded. Nothing of it stays in the game: the next start from Steam is the normal one. The cars
+  are read from the installed game. After a game update that changes what this relies on, the game opens with its menus.
 
 ### Changed
 

@@ -29,8 +29,6 @@
   "terms.build.note": "Step 6's action: make the Stage IR from the project",
   "terms.install": "Install",
   "terms.install.note": "Step 8's action: make the mod and put it in the game",
-  "terms.play": "Play",
-  "terms.play.note": "Step 9's action: open the game straight at a stage",
   "terms.stageIr": "Stage IR",
   "terms.stageIr.note": "What a build makes and the builder reads: not translated",
   "terms.surface": "surface",

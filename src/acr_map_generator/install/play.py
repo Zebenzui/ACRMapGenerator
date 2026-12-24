@@ -1,5 +1,5 @@
-"""Play (the app's step 9): the game opened straight at a stage's service park, with the car, weather and start time
-chosen in the app, without its logos and menus.
+"""Test play (8 · Install): the game opened straight at the service park of an installed stage, or of one of its variants,
+with the car, weather and start time chosen in the app, without its logos and menus.
 
 The builder makes a small pak of that one session (builder/scripts/play-session.ps1; how it works:
 builder/docs/play-session.md). It must not stay in the game: the next start from Steam has to be the normal one. So it is
@@ -89,7 +89,7 @@ WEATHERS = {
     "blizzard": 10,
 }
 SNOW = ("lightSnow", "heavySnow", "blizzard")
-DEFAULT = {"stage": None, "car": "AlpineA110", "weather": "clear", "hour": 10.0, "wet": 0.0}
+DEFAULT = {"variant": "", "car": "AlpineA110", "weather": "clear", "hour": 10.0, "wet": 0.0}
 
 
 def weathers(region: str | None) -> list[str]:
@@ -177,8 +177,8 @@ def read_cars() -> list[dict]:
 
 
 def clean_choice(choice: dict | None) -> dict:
-    """A choice as kept: known car and weather, hour 0-24, wet (how wet the road is at the start, or how much snow lies on
-    it when it snows) 0-1; the default for what is not."""
+    """A choice as kept: variant (its name, "" the full stage), known car and weather, hour 0-24, wet (how wet the road is
+    at the start, or how much snow lies on it when it snows) 0-1; the default for what is not."""
     c = {**DEFAULT, **{k: v for k, v in (choice or {}).items() if k in DEFAULT}}
 
     def number(key: str, top: float) -> float:
@@ -189,7 +189,7 @@ def clean_choice(choice: dict | None) -> dict:
         return min(max(v, 0.0), top) if v == v else DEFAULT[key]
 
     return {
-        "stage": c["stage"] if isinstance(c["stage"], str) else None,
+        "variant": c["variant"] if isinstance(c["variant"], str) else "",
         "car": c["car"] if c["car"] in {x["id"] for x in cars()} else DEFAULT["car"],
         "weather": c["weather"] if c["weather"] in WEATHERS else DEFAULT["weather"],
         "hour": number("hour", 23.99),
@@ -197,43 +197,61 @@ def clean_choice(choice: dict | None) -> dict:
     }
 
 
-def read_choice(project: Path | None) -> dict:
-    kept = paths.load_settings().get("play", {}) if project else {}
-    return clean_choice(kept.get(str(Path(project).resolve())) if project else None)
+def read_choice(project: Path | None, stage_id: str) -> dict:
+    """The choice made last: the car, weather, time and road of the project's, the variant of this stage's."""
+    kept = paths.load_settings().get("play", {}).get(str(Path(project).resolve()), {}) if project else {}
+    return clean_choice({**kept, "variant": (kept.get("variants") or {}).get(stage_id, "")})
 
 
-def write_choice(project: Path | None, choice: dict) -> dict:
-    """Keep the choice for the project (none: a route file not saved as a project yet, nothing is kept)."""
+def write_choice(project: Path | None, stage_id: str, choice: dict) -> dict:
+    """Keep the choice (without a project, a route file not saved as one yet, nothing is kept)."""
     choice = clean_choice(choice)
     if project:
         s = paths.load_settings()
-        s.setdefault("play", {})[str(Path(project).resolve())] = choice
+        every = s.setdefault("play", {})
+        key = str(Path(project).resolve())
+        variants = {**(every.get(key, {}).get("variants") or {}), stage_id: choice["variant"]}
+        every[key] = {**{k: v for k, v in choice.items() if k != "variant"}, "variants": variants}
         paths.save_settings(s)
     return choice
 
 
-# --- the stages ---
+# --- the stage ---
 
 
-def installed(stage_dir: Path, work: Path | None, game: Path | None) -> dict | None:
-    """The stage as it is in the game: {id, row, weather}, its ACR id, its DT_TracksVariants row (the first variant's) and
-    the game region its weather comes from; None when it is not in. Found by its Stage IR's folder in the spec, not by
-    its name: one installed before the names started with AcrMg can be played too."""
-    if work is None or game is None or not folders.specs_dir(work).is_dir():
+def installed(acr: str, work: Path | None, game: Path | None) -> dict | None:
+    """The stage as it is in the game, by its ACR id: {id, weather, installed_at, variants}; None when it is not in.
+    weather: the game region its weather comes from. variants: the ways to drive it, [{name, label, row}], the full
+    stage first (name and label ""), each with its DT_TracksVariants row: the game opens a session by that row. Those of
+    the spec it was installed from, so one added since is not among them."""
+    if work is None or game is None or acr not in set(status.read_state(work).get("ids") or []):
         return None
-    ids = set(status.read_state(work).get("ids") or [])
-    for f in sorted(folders.specs_dir(work).glob("*.json")):
-        try:
-            spec = json.loads(f.read_text(encoding="utf-8-sig"))
-            row = spec["Variants"][0]["Row"]
-            acr, ir = spec["Id"], Path(spec["IrDir"])
-        except (OSError, ValueError, KeyError, IndexError, TypeError):
-            continue
-        if ir.resolve().parent.parent != Path(stage_dir).resolve() or acr not in ids:
-            continue
-        if folders.container(acr, folders.mods_dir(game)).is_file():
-            return {"id": acr, "row": row, "weather": spec.get("Weather") or weather.TEMPLATE}
-    return None
+    container, spec_file = (
+        folders.container(acr, folders.mods_dir(game)),
+        folders.specs_dir(work) / f"{acr.lower()}.json",
+    )
+    try:
+        at = container.stat().st_mtime
+        spec = json.loads(spec_file.read_text(encoding="utf-8-sig"))
+        rows = [(v.get("Ir") or "", v["Row"]) for v in spec["Variants"]]
+        if spec_file.stat().st_mtime > at:  # built again and not put in: its variants may not be the installed ones
+            rows = rows[:1]
+        labels = _labels(Path(spec["IrDir"]))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if not rows:
+        return None
+    variants = [{"name": n, "label": labels.get(n, n), "row": row} for n, row in rows]
+    return {"id": acr, "weather": spec.get("Weather") or weather.TEMPLATE, "installed_at": at, "variants": variants}
+
+
+def _labels(ir: Path) -> dict[str, str]:
+    """The variants' names as the app shows them, from the Stage IR (export/variants.py)."""
+    try:
+        doc = json.loads((ir / "stage.json").read_text(encoding="utf-8"))
+        return {v["name"]: v.get("label") or v["name"] for v in doc.get("variants") or []}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
 
 def missing(reqs: list[dict]) -> list[dict]:
@@ -241,28 +259,25 @@ def missing(reqs: list[dict]) -> list[dict]:
     return [r for r in reqs if r["key"] in NEEDS and not r["ok"]]
 
 
-# --- a game updated since the session was checked ---
-
-
-def _version() -> str | None:
-    """What stands for the game's files a session changes, as they were at the last one (the script writes it)."""
-    work = folders.work_dir()
-    try:
-        return (work / "acr" / "play" / "version.txt").read_text(encoding="utf-8").strip() or None if work else None
-    except OSError:
-        return None
-
-
-def versions_found_good() -> list[str]:
-    return [v for v in paths.load_settings().get("play_versions", []) if isinstance(v, str)]
-
-
-def found_good() -> None:
-    """The player tried a session with the game as it is now and it was as chosen: it is made without asking from here on,
-    until the game changes again."""
-    now, good = _version(), versions_found_good()
-    if now and now not in good:
-        paths.save_settings({**paths.load_settings(), "play_versions": [*good, now]})
+def options(project: Path | None, stage_id: str, acr: str) -> dict:
+    """What the Test play dialog shows of an installed stage: its variants, the cars, the weather types its region has,
+    and the choice made last, with what is not there any more (a variant, a weather) back to the default."""
+    stage = installed(acr, folders.work_dir(), folders.game_dir())
+    if stage is None:
+        raise RuntimeError("the stage is not in the game: install it first")
+    kinds, choice = weathers(stage["weather"]), read_choice(project, stage_id)
+    if choice["weather"] not in kinds:
+        choice["weather"] = DEFAULT["weather"]
+    if choice["variant"] not in {v["name"] for v in stage["variants"]}:
+        choice["variant"] = ""
+    return {
+        "variants": [{k: v[k] for k in ("name", "label")} for v in stage["variants"]],
+        "cars": cars(),
+        "weathers": kinds,
+        "snow": list(SNOW),
+        "installed_at": stage["installed_at"],
+        "choice": choice,
+    }
 
 
 # --- the start ---
@@ -341,10 +356,7 @@ def open_game(game: Path, pak: Path | None, log: Callable[[str], None]) -> None:
 
 
 def _refuse_open() -> None:
-    state = gamewatch.state()
-    if state == "stuck":
-        raise RuntimeError("Assetto Corsa Rally is still running without a window: end it first")
-    if state != "closed":
+    if gamewatch.pids():
         raise RuntimeError("Assetto Corsa Rally is running: close it first")
 
 
@@ -358,84 +370,41 @@ def _ready() -> Path:
     return game
 
 
-def menus_job(log: Callable[[str], None]) -> jobs.InstallJob:
-    """The game started as always, with its menus."""
-    game = _ready()
-    steps = [(None, "open", lambda: open_game(game, None, log))]
-    return jobs.InstallJob("play", steps, env=dict(os.environ), cwd=folders.BUILDER, log=log)
-
-
-def play_job(
-    stage_id: str,
-    stage_dir: Path,
-    choice: dict,
-    log: Callable[[str], None],
-    install: jobs.InstallJob | None = None,
-    try_it: bool = False,
-) -> jobs.InstallJob:
-    """The session's pak made, then the game opened with it. `install`: the job that puts the stage into the game first
-    (jobs.install_job, not started), its steps run before. When the game's files are not the ones the session was checked
-    with, after a game update, the job's exit_code says so: jobs.NOT_FITTING, and the game is opened as always; or
-    jobs.UNTRIED, and it is not opened: `try_it` makes the session all the same, asked for by the player (found_good)."""
+def play_job(stage_id: str, acr: str, choice: dict, log: Callable[[str], None]) -> jobs.InstallJob:
+    """The session's pak made, then the game opened with it. When the game's files are not the ones the session was
+    checked with, after a game update, no pak is made: the job's exit_code says so (jobs.NOT_CHECKED) and the game is
+    opened as always, with its menus."""
     game, work = _ready(), folders.require_work()
     lacking = missing(needs.requirements())
     if lacking:
         raise RuntimeError(f"{lacking[0]['title']}: {lacking[0]['detail']}")
     choice = clean_choice(choice)
-    if install is None and installed(stage_dir, work, game) is None:
-        raise RuntimeError("the stage is not in the game: install it first (8 · Install)")
+    stage = installed(acr, work, game)
+    if stage is None:
+        raise RuntimeError("the stage is not in the game: install it first")
+    row = next((v["row"] for v in stage["variants"] if v["name"] == choice["variant"]), None)
+    if row is None:
+        raise RuntimeError(f"the variant {choice['variant']} is not in the game: install the stage again")
+    if choice["weather"] not in weathers(stage["weather"]):
+        raise RuntimeError(f"the weather of {stage['weather']}'s stages has no {choice['weather']}")
     out = sessions_dir(work) / f"{time.time_ns()}"
 
-    def prepare() -> list[str]:  # when the step starts: a stage installed just before has its spec now
-        stage = installed(stage_dir, work, game)
-        if stage is None:
-            raise RuntimeError("the stage is not in the game")
-        if choice["weather"] not in weathers(stage["weather"]):
-            raise RuntimeError(f"the weather of {stage['weather']}'s stages has no {choice['weather']}")
+    def prepare() -> list[str]:
         _drop_old(sessions_dir(work))
         snow = choice["weather"] in SNOW
         return jobs.pwsh(
             "scripts/play-session.ps1",
-            *("-Track", stage["row"], "-Car", choice["car"], "-Weather", str(WEATHERS[choice["weather"]])),
+            *("-Track", row, "-Car", choice["car"], "-Weather", str(WEATHERS[choice["weather"]])),
             *("-Hour", f"{choice['hour']:.4f}", "-Wetness", f"{0 if snow else choice['wet']:.3f}"),
             *("-Snow", f"{choice['wet'] if snow else 0:.3f}", "-Out", str(out)),
-            *(("-Accept", ",".join(good)) if (good := versions_found_good()) else ()),
-            *(("-Try",) if try_it else ()),
         )
 
     def open_it() -> None:
-        if job.exit_code == jobs.UNTRIED:
-            log("  the game has changed since the direct entry was checked: it may be tried")
-            return
         pak = out if (out / f"{PAK}.utoc").is_file() else None
         if pak is None:
             log("  the game has changed since the direct entry was checked: opened with its menus")
         _refuse_open()
         open_game(game, pak, log)
 
-    env = install.env if install else jobs.environment(game, work, None)
-    steps = [*(install.plan if install else []), (stage_id, "prepare", prepare), (stage_id, "open", open_it)]
-    job = jobs.InstallJob("play", steps, env=env, cwd=folders.BUILDER, log=log)
-    return job
-
-
-def states(stages: list[tuple[str, str]], rows: dict, stage_dir: Callable[[str], Path | None]) -> dict:
-    """Per stage (label, stage id), from its install state (status.stage_states): what the page shows of it and whether
-    it can be played: {stage_id, state, name, length_km, region, weathers, why?, renamed?, error?, old?}. "old": in the
-    game under its name from before AcrMg, played as it is (jobs.OLD_NAMED: installed again only after those are out)."""
-    game, work = folders.game_dir(), folders.work_dir()
-    out = {}
-    for label, sid in stages:
-        row = rows.get(label) or {}
-        s = {
-            k: row[k]
-            for k in ("state", "name", "length_km", "why", "renamed", "error", "start_narrow_m", "start_narrow_of")
-            if k in row
-        }
-        folder = stage_dir(sid)
-        there = installed(folder, work, game) if folder else None
-        if there and s.get("state") in ("none", "no_ir", None):
-            s["state"], s["old"] = "installed", True
-        region = there["weather"] if there else row.get("weather")
-        out[label] = {**s, "stage_id": sid, "region": region, "weathers": weathers(region)}
-    return out
+    steps = [(stage_id, "prepare", prepare), (stage_id, "open", open_it)]
+    return jobs.InstallJob("play", steps, env=jobs.environment(game, work, None), cwd=folders.BUILDER, log=log)

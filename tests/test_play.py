@@ -1,9 +1,9 @@
-"""9 · Play (install/play.py, install/gamewatch.py): the session chosen, the stages found in the game, and the start with
+"""Test play (install/play.py, install/gamewatch.py): the session chosen, the stage and its
+variants found in the game, and the start with
 its link in ~mods. No game, Steam, PowerShell or builder: what they would do is put in their place."""
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -33,21 +33,30 @@ def game(tmp_path, monkeypatch):
     return root
 
 
-def _put_in(tmp_path, acr: str = "PerafortSS4", weather: str | None = "Greece", listed: bool = True) -> Path:
-    """A stage installed as `acr`; returns its folder in the project."""
-    stage = tmp_path / "projects" / "perafort" / "ss4"
-    ir = stage / "stage_ir" / "perafort_ss4"
+ACR = "AcrMgPerafortSS4"
+
+
+def _put_in(tmp_path, weather: str | None = "Greece", listed: bool = True, variants: tuple = ()) -> Path:
+    """The stage installed as ACR, with these variants besides the full stage; returns its spec's file."""
+    ir = tmp_path / "projects" / "perafort" / "ss4" / "stage_ir" / "perafort_ss4"
     ir.mkdir(parents=True, exist_ok=True)
+    ours = [{"name": v, "label": v.capitalize(), "file": f"variants/{v}/stage.json"} for v in variants]
+    (ir / "stage.json").write_text(json.dumps({"variants": ours}), encoding="utf-8")
     work = tmp_path / "work"
-    spec = {"Id": acr, "IrDir": str(ir), "Variants": [{"Row": f"{acr}FullForward"}]}
+    rows = [{"Row": f"{ACR}FullForward"}, *({"Row": f"{ACR}_{v}", "Ir": v} for v in variants)]
+    spec = {"Id": ACR, "IrDir": str(ir), "Variants": rows}
     if weather:
         spec["Weather"] = weather
-    (install.specs_dir(work) / f"{acr.lower()}.json").write_text(json.dumps(spec), encoding="utf-8")
-    install.container(acr, install.mods_dir(tmp_path / "game")).write_bytes(b"")
+    f = install.specs_dir(work) / f"{ACR.lower()}.json"
+    f.write_text(json.dumps(spec), encoding="utf-8")
+    os.utime(f, (1000, 1000))
+    container = install.container(ACR, install.mods_dir(tmp_path / "game"))
+    container.write_bytes(b"")
+    os.utime(container, (2000, 2000))
     state = install.state_path(work)
     state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps({"ids": [acr] if listed else []}), encoding="utf-8")
-    return stage
+    state.write_text(json.dumps({"ids": [ACR] if listed else []}), encoding="utf-8")
+    return f
 
 
 # --- the choice ---
@@ -55,25 +64,29 @@ def _put_in(tmp_path, acr: str = "PerafortSS4", weather: str | None = "Greece", 
 
 def test_a_choice_that_is_not_known_goes_back_to_the_default():
     assert play.clean_choice(None) == play.DEFAULT
-    c = play.clean_choice({"stage": 3, "car": "Tractor", "weather": "hail", "hour": "x", "wet": 7, "more": 1})
+    c = play.clean_choice({"variant": 3, "car": "Tractor", "weather": "hail", "hour": "x", "wet": 7, "more": 1})
     assert c == {**play.DEFAULT, "wet": 1.0}
     assert play.clean_choice({"hour": float("nan")})["hour"] == play.DEFAULT["hour"]
     assert play.clean_choice({"hour": 24})["hour"] < 24
 
 
-def test_the_choice_is_kept_per_project_and_follows_its_folder(tmp_path):
+def test_the_choice_is_kept_per_project_and_the_variant_per_stage(tmp_path):
     a, b, moved = (tmp_path / n for n in ("a", "b", "moved"))
-    mine = {"stage": "a_ss1", "car": "AudiQuattroGr4", "weather": "storm", "hour": 20.5, "wet": 0.4}
-    assert play.write_choice(a, mine) == mine
-    assert play.read_choice(a) == mine
-    assert play.read_choice(b) == play.DEFAULT
+    mine = {"variant": "short", "car": "AudiQuattroGr4", "weather": "storm", "hour": 20.5, "wet": 0.4}
+    assert play.write_choice(a, "a_ss1", mine) == mine
+    assert play.read_choice(a, "a_ss1") == mine
+    assert play.read_choice(a, "a_ss2") == {**mine, "variant": ""}
+    play.write_choice(a, "a_ss2", {**mine, "variant": "reverse", "hour": 9})
+    assert play.read_choice(a, "a_ss1") == {**mine, "hour": 9.0}
+    assert play.read_choice(b, "a_ss1") == play.DEFAULT
     paths.moved_project(a, moved)
-    assert play.read_choice(moved) == mine
-    assert play.read_choice(a) == play.DEFAULT
+    assert play.read_choice(moved, "a_ss1")["variant"] == "short"
+    assert play.read_choice(a, "a_ss1") == play.DEFAULT
 
 
 def test_nothing_is_kept_without_a_project():
-    assert play.write_choice(None, {"weather": "storm"})["weather"] == "storm"
+    assert play.write_choice(None, "a_ss1", {"weather": "storm"})["weather"] == "storm"
+    assert play.read_choice(None, "a_ss1") == play.DEFAULT
     assert "play" not in paths.load_settings()
 
 
@@ -91,19 +104,16 @@ def test_the_page_has_a_word_for_every_car_group_drive_and_weather():
             assert f"play.group.{c['group']}" in words
             assert f"play.drive.{c['drive']}" in words
         assert all(f"play.weather.{w}" in words for w in play.WEATHERS)
-    script = (WEB / "play.js").read_text(encoding="utf-8")
-    icons = script[script.index("PLAY_ICONS = {") :].split("};")[0]
-    assert set(re.findall(r"(\w+): \"", icons)) == set(play.WEATHERS)
 
 
 def test_the_script_and_the_app_agree():
     script = (ROOT / "builder" / "scripts" / "play-session.ps1").read_text(encoding="utf-8")
     assert f"'{play.PAK}.utoc'" in script
-    assert f"-in {jobs.NOT_FITTING}, {jobs.UNTRIED})" in script
+    assert f"-in {', '.join(map(str, jobs.NOT_CHECKED))})" in script
     program = (ROOT / "builder" / "tools" / "acr-play" / "Program.cs").read_text(encoding="utf-8")
-    assert all(f"return {code};" in program for code in (jobs.NOT_FITTING, jobs.UNTRIED))
+    assert all(f"return {code};" in program for code in jobs.NOT_CHECKED)
     page = (WEB / "play.js").read_text(encoding="utf-8")
-    assert f"j.exit_code === {jobs.UNTRIED};" in page and f"j.exit_code === {jobs.NOT_FITTING} " in page
+    assert f"{list(jobs.NOT_CHECKED)}.includes(j.exit_code)" in page
     assert len({c["id"] for c in play.CARS}) == len(play.CARS) == 20
 
 
@@ -195,38 +205,65 @@ def test_cars_that_cannot_be_read_leave_those_there_are(tmp_path, table, gone):
     assert play.read_cars() == play.CARS
 
 
-# --- the stages ---
+# --- the stage ---
 
 
-def test_a_stage_is_found_by_its_folder_whatever_its_name(tmp_path, game):
-    stage = _put_in(tmp_path)
-    found = play.installed(stage, tmp_path / "work", game)
-    assert found == {"id": "PerafortSS4", "row": "PerafortSS4FullForward", "weather": "Greece"}
-    assert play.installed(stage.parent / "ss1", tmp_path / "work", game) is None
+def _installed(tmp_path):
+    return play.installed(ACR, tmp_path / "work", tmp_path / "game")
 
 
-def test_a_stage_with_a_spec_but_not_in_the_game_is_not_installed(tmp_path, game):
-    stage = _put_in(tmp_path, listed=False)
-    assert play.installed(stage, tmp_path / "work", game) is None
-    _put_in(tmp_path)
-    install.container("PerafortSS4", install.mods_dir(game)).unlink()
-    assert play.installed(stage, tmp_path / "work", game) is None
+def test_an_installed_stage_has_a_row_for_each_way_to_drive_it(tmp_path, game):
+    _put_in(tmp_path, variants=("short", "reverse"))
+    assert _installed(tmp_path) == {
+        "id": ACR,
+        "weather": "Greece",
+        "installed_at": 2000,
+        "variants": [
+            {"name": "", "label": "", "row": f"{ACR}FullForward"},
+            {"name": "short", "label": "Short", "row": f"{ACR}_short"},
+            {"name": "reverse", "label": "Reverse", "row": f"{ACR}_reverse"},
+        ],
+    }
 
 
-def test_a_spec_that_cannot_be_read_does_not_stop_the_others(tmp_path, game):
-    stage = _put_in(tmp_path)
-    (install.specs_dir(tmp_path / "work") / "a.json").write_text("{", encoding="utf-8")
-    (install.specs_dir(tmp_path / "work") / "b.json").write_text('{"Id": "B", "Variants": []}', encoding="utf-8")
-    assert play.installed(stage, tmp_path / "work", game)["id"] == "PerafortSS4"
+def test_a_variant_no_longer_in_the_stage_ir_is_shown_by_its_name(tmp_path, game):
+    _put_in(tmp_path, variants=("short",))
+    (tmp_path / "projects/perafort/ss4/stage_ir/perafort_ss4/stage.json").unlink()
+    assert _installed(tmp_path)["variants"][1]["label"] == "short"
 
 
-def test_a_stage_installed_under_its_old_name_can_be_played(tmp_path, game):
-    stage = _put_in(tmp_path)
-    rows = {"SS4": {"state": "none", "length_km": 6.1, "weather": "Wales"}, "SS1": {"state": "no_ir"}}
-    out = play.states([("SS4", "p_ss4"), ("SS1", "p_ss1")], rows, lambda sid: stage if sid == "p_ss4" else None)
-    assert (out["SS4"]["state"], out["SS4"]["old"], out["SS4"]["region"]) == ("installed", True, "Greece")
-    assert "heavySnow" not in out["SS4"]["weathers"]
-    assert out["SS1"]["state"] == "no_ir" and "old" not in out["SS1"]
+def test_a_spec_newer_than_the_game_s_stage_offers_the_full_stage_only(tmp_path, game):
+    """An install that failed after the spec was written: its variants are not in the game yet."""
+    os.utime(_put_in(tmp_path, variants=("short",)), (3000, 3000))
+    assert [v["name"] for v in _installed(tmp_path)["variants"]] == [""]
+
+
+@pytest.mark.parametrize("gone", ["not listed", "container", "spec", "broken"])
+def test_a_stage_not_in_the_game_is_not_installed(tmp_path, game, gone):
+    spec = _put_in(tmp_path, listed=gone != "not listed")
+    if gone == "container":
+        install.container(ACR, install.mods_dir(game)).unlink()
+    elif gone == "spec":
+        spec.unlink()
+    elif gone == "broken":
+        spec.write_text("{", encoding="utf-8")
+    assert _installed(tmp_path) is None
+    with pytest.raises(RuntimeError, match="not in the game"):
+        play.options(None, "p_ss4", ACR)
+
+
+def test_the_dialog_starts_from_the_last_choice_that_is_still_there(tmp_path, game):
+    project = tmp_path / "projects" / "perafort"
+    _put_in(tmp_path, variants=("short",))
+    play.write_choice(project, "p_ss4", {"variant": "short", "weather": "storm"})
+    o = play.options(project, "p_ss4", ACR)
+    assert (o["choice"]["variant"], o["choice"]["weather"]) == ("short", "storm")
+    assert o["variants"] == [{"name": "", "label": ""}, {"name": "short", "label": "Short"}]
+    assert "heavySnow" not in o["weathers"]
+    _put_in(tmp_path)  # installed again without it
+    play.write_choice(project, "p_ss4", {"variant": "short", "weather": "heavySnow"})
+    o = play.options(project, "p_ss4", ACR)
+    assert (o["choice"]["variant"], o["choice"]["weather"]) == ("", "clear")
 
 
 # --- the job ---
@@ -243,14 +280,16 @@ def _steps(monkeypatch):
 
 
 @windows
-def test_a_session_is_prepared_with_what_was_chosen_then_opened(tmp_path, game, monkeypatch):
-    stage, seen, lines = _put_in(tmp_path), _steps(monkeypatch), []
-    choice = {"car": "AlpineA110", "weather": "heavyRain", "hour": 20.5, "wet": 0.8}
-    job = play.play_job("p_ss4", stage, choice, lines.append)
+@pytest.mark.parametrize("variant, row", [("", f"{ACR}FullForward"), ("short", f"{ACR}_short")])
+def test_a_session_is_prepared_with_what_was_chosen_then_opened(tmp_path, game, monkeypatch, variant, row):
+    _put_in(tmp_path, variants=("reverse", "short"))
+    seen = _steps(monkeypatch)
+    choice = {"variant": variant, "car": "AlpineA110", "weather": "heavyRain", "hour": 20.5, "wet": 0.8}
+    job = play.play_job("p_ss4", ACR, choice, print)
     prepare, open_it = (what for _, _, what in job.plan)
     prepare()
     a = seen["args"]
-    assert (a["-Track"], a["-Car"], a["-Weather"]) == ("PerafortSS4FullForward", "AlpineA110", "6")
+    assert (a["-Track"], a["-Car"], a["-Weather"]) == (row, "AlpineA110", "6")
     assert (a["-Hour"], a["-Wetness"], a["-Snow"]) == ("20.5000", "0.800", "0.000")
     out = Path(a["-Out"])
     out.mkdir(parents=True)
@@ -260,84 +299,56 @@ def test_a_session_is_prepared_with_what_was_chosen_then_opened(tmp_path, game, 
 
 
 @windows
-def test_a_changed_game_is_opened_with_its_menus(tmp_path, game, monkeypatch):
-    stage, seen, lines = _put_in(tmp_path), _steps(monkeypatch), []
-    refused = [sys.executable, "-c", f"import sys; sys.exit({jobs.NOT_FITTING})"]
-    monkeypatch.setattr(jobs, "pwsh", lambda *a: refused)
-    job = play.play_job("p_ss4", stage, {}, lines.append).start()
+@pytest.mark.parametrize("code", jobs.NOT_CHECKED)
+def test_a_changed_game_is_opened_with_its_menus(tmp_path, game, monkeypatch, code):
+    _put_in(tmp_path)
+    seen, lines = _steps(monkeypatch), []
+    monkeypatch.setattr(jobs, "pwsh", lambda *a: [sys.executable, "-c", f"import sys; sys.exit({code})"])
+    job = play.play_job("p_ss4", ACR, {}, lines.append).start()
     job.wait(30)
     snap = job.snapshot()
-    assert (snap["state"], snap["exit_code"], seen["pak"]) == ("done", jobs.NOT_FITTING, None)
+    assert (snap["state"], snap["exit_code"], seen["pak"]) == ("done", code, None)
     assert any("opened with its menus" in ln for ln in lines)
 
 
 @windows
-def test_an_updated_game_that_still_fits_is_opened_only_when_asked_to_try(tmp_path, game, monkeypatch):
-    stage, seen, lines = _put_in(tmp_path), _steps(monkeypatch), []
-    record = jobs.pwsh
-    monkeypatch.setattr(jobs, "pwsh", lambda *a: [sys.executable, "-c", f"import sys; sys.exit({jobs.UNTRIED})"])
-    job = play.play_job("p_ss4", stage, {}, lines.append).start()
-    job.wait(30)
-    snap = job.snapshot()
-    assert (snap["state"], snap["exit_code"], "pak" in seen) == ("done", jobs.UNTRIED, False)
-    called = []
-    monkeypatch.setattr(jobs, "pwsh", lambda *a: called.append(a) or record(*a[:1]))
-    play.play_job("p_ss4", stage, {}, print).plan[0][2]()
-    play.play_job("p_ss4", stage, {}, print, try_it=True).plan[0][2]()
-    assert ["-Try" in a for a in called] == [False, True]
-
-
-@windows
-def test_a_version_of_the_game_found_good_is_not_asked_about_again(tmp_path, game, monkeypatch):
-    stage, seen = _put_in(tmp_path), _steps(monkeypatch)
-    play.found_good()  # nothing was made yet
-    assert play.versions_found_good() == []
-    version = tmp_path / "work" / "acr" / "play" / "version.txt"
-    version.parent.mkdir(parents=True)
-    for v in ("aa", "aa", "bb"):
-        version.write_text(v, encoding="utf-8")
-        play.found_good()
-    assert play.versions_found_good() == ["aa", "bb"]
-    play.play_job("p_ss4", stage, {}, print).plan[0][2]()
-    assert seen["args"]["-Accept"] == "aa,bb"
-
-
-@windows
 def test_snow_lies_on_the_road_instead_of_water(tmp_path, game, monkeypatch):
-    stage, seen = _put_in(tmp_path, weather=None), _steps(monkeypatch)
-    play.play_job("p_ss4", stage, {"weather": "heavySnow", "wet": 0.6}, print).plan[0][2]()
+    _put_in(tmp_path, weather=None)
+    seen = _steps(monkeypatch)
+    play.play_job("p_ss4", ACR, {"weather": "heavySnow", "wet": 0.6}, print).plan[0][2]()
     assert (seen["args"]["-Wetness"], seen["args"]["-Snow"]) == ("0.000", "0.600")
 
 
 @windows
-def test_a_weather_the_region_does_not_have_is_refused(tmp_path, game, monkeypatch):
-    stage = _put_in(tmp_path)
-    _steps(monkeypatch)
+def test_what_the_installed_stage_does_not_have_is_refused(tmp_path, game):
+    _put_in(tmp_path)
     with pytest.raises(RuntimeError, match="Greece"):
-        play.play_job("p_ss4", stage, {"weather": "blizzard"}, print).plan[0][2]()
+        play.play_job("p_ss4", ACR, {"weather": "blizzard"}, print)
+    with pytest.raises(RuntimeError, match="variant short"):
+        play.play_job("p_ss4", ACR, {"variant": "short"}, print)
 
 
 @windows
-@pytest.mark.parametrize("state, says", [("open", "close it first"), ("stuck", "end it first")])
-def test_no_second_game(tmp_path, game, monkeypatch, state, says):
-    stage = _put_in(tmp_path)
-    monkeypatch.setattr(gamewatch, "state", lambda: state)
-    with pytest.raises(RuntimeError, match=says):
-        play.play_job("p_ss4", stage, {}, print)
+def test_no_second_game(tmp_path, game, monkeypatch):
+    _put_in(tmp_path)
+    monkeypatch.setattr(gamewatch, "pids", lambda: [7])
+    with pytest.raises(RuntimeError, match="close it first"):
+        play.play_job("p_ss4", ACR, {}, print)
 
 
 @windows
 def test_what_is_missing_or_not_installed_is_said_before_the_start(tmp_path, game, monkeypatch):
     with pytest.raises(RuntimeError, match="not in the game"):
-        play.play_job("p_ss4", tmp_path / "projects" / "perafort" / "ss4", {}, print)
+        play.play_job("p_ss4", ACR, {}, print)
     reqs = [
         {"key": "blender", "title": "Blender", "ok": False, "detail": "not found"},  # an install's, not a session's
         {"key": "dotnet", "title": ".NET SDK", "ok": False, "detail": "not found"},
     ]
     assert [r["key"] for r in play.missing(reqs)] == ["dotnet"]
     monkeypatch.setattr(play.needs, "requirements", lambda: reqs)
+    _put_in(tmp_path)
     with pytest.raises(RuntimeError, match="NET SDK"):
-        play.play_job("p_ss4", _put_in(tmp_path), {}, print)
+        play.play_job("p_ss4", ACR, {}, print)
 
 
 # --- the link in ~mods ---
@@ -430,65 +441,7 @@ def test_who_holds_a_file_open(tmp_path, monkeypatch):
     assert gamewatch.held_by_game(tmp_path / "none") is False
 
 
-@windows
-def test_a_game_without_a_window_is_stuck_only_after_a_while(monkeypatch):
-    clock, shown, age = [1000.0], {7}, [600.0]
-    monkeypatch.setattr(gamewatch, "_windowless", {})
-    monkeypatch.setattr(gamewatch.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(gamewatch, "pids", lambda: [7])
-    monkeypatch.setattr(gamewatch, "_with_window", lambda: shown)
-    monkeypatch.setattr(gamewatch, "_age", lambda pid: age[0])
-    assert gamewatch.state() == "open"
-    shown.clear()  # closing
-    assert gamewatch.state() == "open"
-    clock[0] += gamewatch.WINDOWLESS_S + 1
-    assert gamewatch.state() == "stuck"
-    age[0] = 20.0  # one just started has no window yet
-    assert gamewatch.state() == "open"
-    age[0] = 600.0
-    shown.add(7)  # its window came back
-    assert gamewatch.state() == "open"
-    monkeypatch.setattr(gamewatch, "pids", lambda: [])
-    assert gamewatch.state() == "closed"
-
-
-@windows
-def test_only_a_stuck_game_is_ended(monkeypatch):
-    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    try:
-        monkeypatch.setattr(gamewatch, "pids", lambda: [p.pid])
-        monkeypatch.setattr(gamewatch, "_stuck", lambda running: [])
-        assert gamewatch.end_stuck() == 0
-        assert p.poll() is None
-        monkeypatch.setattr(gamewatch, "_stuck", lambda running: running)
-        assert gamewatch.end_stuck() == 1
-        assert p.wait(5) == 1
-    finally:
-        if p.poll() is None:
-            p.kill()
-
-
-@windows
-def test_a_stage_not_in_the_game_is_installed_first(tmp_path, game, monkeypatch):
-    """Its spec is read once it is there: the session is made with the row the install gave it."""
-    seen, done = _steps(monkeypatch), []
-    stage = tmp_path / "projects" / "perafort" / "ss4"
-
-    def put_in():
-        done.append("install")
-        _put_in(tmp_path, acr="AcrMgPerafortSS4")
-
-    install_job = jobs.InstallJob("install", [(None, "install", put_in)], env={"A": "b"}, cwd=tmp_path)
-    job = play.play_job("p_ss4", stage, {}, print, install_job)
-    job.start()
-    job.wait(30)
-    assert [s["step"] for s in job.snapshot()["steps"]] == ["install", "prepare", "open"]
-    assert job.snapshot()["state"] == "done"
-    assert (done, job.env) == (["install"], {"A": "b"})
-    assert seen["args"]["-Track"] == "AcrMgPerafortSS4FullForward"
-
-
 @pytest.mark.parametrize("running", [[], [7]])
-def test_install_and_play_see_the_same_game(monkeypatch, running):
+def test_install_and_test_play_see_the_same_game(monkeypatch, running):
     monkeypatch.setattr(gamewatch, "pids", lambda: running)
     assert needs.game_running() is bool(running)

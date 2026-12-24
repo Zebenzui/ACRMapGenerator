@@ -332,7 +332,7 @@ function renderInstallStages(r) {
   markInstallRows();
 }
 
-// a stage's own buttons, on its row: Install (Update when out of date) and Remove
+// a stage's own buttons, on its row: Install (Update when out of date), Test play and Remove
 function rowActions(o, s) {
   if (s.error) return [];
   if (s.state === "no_ir") return [el("span", { className: "muted small", textContent: t("install.row.buildFirst") })];
@@ -354,6 +354,13 @@ function rowActions(o, s) {
     out.push(b);
   }
   if (s.state === "installed" || s.state === "outdated") {
+    const play = el("button", { textContent: t("install.row.play") });
+    Object.assign(play.dataset, { act: "play", word: "play" });
+    play.onclick = (e) => {
+      e.stopPropagation();
+      openTestPlay(o); // play.js
+    };
+    out.push(play);
     const b = el("button", { textContent: t("install.row.remove"), title: t("install.row.remove.title", { stage: shown(o) }) });
     Object.assign(b.dataset, { act: "remove", word: "remove" });
     b.onclick = (e) => {
@@ -410,14 +417,17 @@ function updateInstallButtons() {
   const running = !!(inst.job && inst.job.running);
   const busy = anyJob();
   const ready = installReady();
+  const gameOpen = !!inst.states && inst.states.requirements.some((q) => q.key === "closed" && !q.ok);
   const rows = state.file && inst.states && inst.states.stages ? state.outlines.map(installRow).filter(Boolean) : [];
   const isIn = (s) => s && (s.state === "installed" || s.state === "outdated");
   // the button of the stage a job is at says so; in the steps for them all (into the game, out of it) each one's
   const at = running && state.outlines.find((x) => x.stage_id === inst.job.stage);
   const now = !running ? [] : at ? [at.label] : inst.labels || [];
   for (const b of $("inst-stages").querySelectorAll("button[data-act]")) {
-    b.disabled = busy || (b.dataset.act === "install" && !ready);
-    const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === (b.dataset.act === "install" ? "install" : "uninstall");
+    const act = b.dataset.act;
+    b.disabled = busy || (act === "install" && !ready) || (act === "play" && gameOpen);
+    if (act === "play") b.title = t(gameOpen ? "install.row.play.open" : "install.row.play.title");
+    const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === { install: "install", remove: "uninstall", play: "play" }[act];
     b.textContent = t(`install.row.${b.dataset.word}${mine ? ".running" : ""}`);
   }
   $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
@@ -430,18 +440,14 @@ function updateInstallButtons() {
 
 async function startInstallJob(call, ...args) {
   try {
-    const job = await api(call, ...args);
-    watchInstallJob(job, ["install", "uninstall"].includes(call) ? args[0] : []);
+    inst.job = await api(call, ...args);
+    inst.labels = ["install", "uninstall"].includes(call) ? args[0] : call === "test_play" ? [args[0]] : []; // the stages it is for
   } catch (e) {
     $("inst-error").textContent = e.message;
     $("inst-error").hidden = false;
     reportError(e.message);
+    return;
   }
-}
-// a job just started (Install's, and Play's: play.js), followed until it ends; labels: the stages it puts in or takes out
-function watchInstallJob(job, labels) {
-  inst.job = job;
-  inst.labels = labels;
   $("inst-error").hidden = true;
   setBusy(+1);
   updateInstallButtons();
@@ -478,7 +484,7 @@ async function pollInstall() {
   const done = j.steps.filter((s) => s.status === "done").length;
   $("inst-progress").hidden = !j.running;
   if (j.running) {
-    const step = j.kind === "play" && ["prepare", "open"].includes(j.step) ? t(`play.step.${j.step}`) : j.step; // the others as the builder's
+    const step = j.kind === "play" && j.step ? t(`play.step.${j.step}`) : j.step; // the others as the builder calls them
     const what = `${o ? shown(o) + ": " : ""}${step || "…"}`;
     const line = t("install.status.running", { doing: words[0], what, step: Math.min(done + 1, j.steps.length), steps: j.steps.length });
     setStatus(j.cancelling ? t("install.status.stopping", { status: line }) : line);
@@ -488,7 +494,6 @@ async function pollInstall() {
   updateInstallButtons();
   updateBuildButtons();
   updateFetchButtons();
-  if (j.kind === "play") playView.onJob(j);
   if (j.running) return;
   clearInterval(inst.timer);
   inst.timer = null;
@@ -497,11 +502,11 @@ async function pollInstall() {
   if (j.kind === "check" && j.state === "done") msg = t(j.exit_code === 3 ? "install.check.outdated" : "install.check.current");
   const error = failureText(j, inst.states); // the states as they were before the job: refresh reads them again
   setStatus(error ? t("install.status.doneError", { what: msg, seconds: j.seconds, error }) : t("install.status.done", { what: msg, seconds: j.seconds }));
-  if (playUntried(j)) setStatus(t("play.untried")); // nothing was opened (play.js)
-  $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : "";
-  $("inst-error").hidden = !error;
+  if (j.kind === "play" && j.state === "done") setStatus((msg = t(playedWithMenus(j) ? "play.openedMenus" : "play.opened")));
+  $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : playedWithMenus(j) ? msg : "";
+  $("inst-error").hidden = !$("inst-error").textContent;
   if (j.kind === "install" && j.state === "done") creditsNote();
-  await (j.kind === "play" ? playView.refresh() : inst.refresh());
+  await inst.refresh();
 }
 
 // why a job failed: the builder's own lines (its checks' FAIL lines, else its error), as it wrote them
@@ -528,11 +533,11 @@ function narrowText(s) {
   const width = s.start_narrow_m.toFixed(2);
   return s.start_narrow_of ? t("install.narrow.variant", { width, variant: s.start_narrow_of }) : t("install.narrow", { width });
 }
-function startsOk(list, rowOf = installRow) {
-  const narrow = list.filter((o) => (rowOf(o) || {}).start_narrow_m != null);
+function startsOk(list) {
+  const narrow = list.filter((o) => (installRow(o) || {}).start_narrow_m != null);
   if (!narrow.length) return true;
   const line = (r) => (r.start_narrow_of ? `${r.start_narrow_m.toFixed(2)} m (${r.start_narrow_of})` : `${r.start_narrow_m.toFixed(2)} m`);
-  const lines = narrow.map((o) => `${shown(o)}: ${line(rowOf(o))}`).join("\n");
+  const lines = narrow.map((o) => `${shown(o)}: ${line(installRow(o))}`).join("\n");
   return confirm(t("install.narrow.confirm", { lines }));
 }
 

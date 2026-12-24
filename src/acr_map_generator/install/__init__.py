@@ -26,8 +26,8 @@ The package, by what it does:
 - needs: what the builder needs (Install's checklist);
 - status: what is installed, and whether it is out of date (by the Stage IR's content) or its Stage IR is gone;
 - jobs: the install, uninstall, check and fix jobs that run the builder;
-- play: 9 · Play, the game opened straight at a stage (a session's pak, linked into ~mods while the game opens);
-- gamewatch: whether the game runs, has a window, holds a file open.
+- play: Test play, the game opened straight at a stage (a session's pak, linked into ~mods while the game opens);
+- gamewatch: whether the game runs, holds a file open.
 
 Each module calls the others through their module (folders.work_dir()), so a test replaces a function in the module
 that has it (monkeypatch.setattr(install.folders, "work_dir", ...)).

@@ -59,15 +59,15 @@ def main() -> None:
 
 
 def clean_play() -> None:
-    """9 · Play's link in the game's ~mods, when one was left there (install/play.py): the game started from Steam would
+    """Test play's link in the game's ~mods, when one was left there (install/play.py): the game started from Steam would
     go straight to that session. Never stops the app."""
     from ..install import play
 
     try:
         if play.clean():
-            print("9 · Play: a session left in the game's mods folder was taken out")
+            print("Test play: a session left in the game's mods folder was taken out")
     except Exception as e:  # noqa: BLE001 - no game, a folder that cannot be read
-        print(f"9 · Play: the game's mods folder was not checked ({e})")
+        print(f"Test play: the game's mods folder was not checked ({e})")
 
 
 def wait_for_port(port: int, seconds: float = 3.0) -> bool:

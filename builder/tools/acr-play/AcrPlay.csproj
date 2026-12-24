@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- fork extension: the session pak of the app's 9 · Play (docs/play-session.md). On its own, not in acr-ref: the app
+  <!-- fork extension: the session pak of the app's Test play (docs/play-session.md). On its own, not in acr-ref: the app
        takes a change to acr-ref for a new builder and asks to install every stage again. No packages: it builds without
        NuGet. Shares acr-ref's byte-exact legacy package reader/writer by linking the source, as acr-additive does. -->
   <PropertyGroup>

@@ -29,8 +29,6 @@
   "terms.build.note": "La acción del paso 6: crear el Stage IR a partir del proyecto",
   "terms.install": "Install",
   "terms.install.note": "La acción del paso 8: crear el mod y ponerlo en el juego",
-  "terms.play": "Play",
-  "terms.play.note": "La acción del paso 9: abrir el juego directamente en un tramo",
   "terms.stageIr": "Stage IR",
   "terms.stageIr.note": "Lo que crea un Build y lee el builder: no se traduce",
   "terms.surface": "superficie",

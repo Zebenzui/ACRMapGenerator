@@ -1,8 +1,12 @@
-# Play: straight to a stage's service park
+# Test play: straight to a stage's service park
 
-(fork extension) The app's **9 · Play** opens the game at the service park of one stage, with the car, weather, start
-time and road condition chosen in the app, without the logos, the login and the menus. `scripts/play-session.ps1`
-makes the pak of that one session with `tools/acr-play`; the app (`install/play.py`) starts the game with it.
+(fork extension) The app's **Test play** (8 · Install) opens the game at the service park of one installed stage, or of
+one of its variants, with the car, weather, start time and road condition chosen in the app, without the logos, the login
+and the menus. `scripts/play-session.ps1` makes the pak of that one session with `tools/acr-play`; the app
+(`install/play.py`) starts the game with it.
+
+`-Track` is a row of `DT_TracksVariants`. The game's own events name one there too (`DefaultSingleStage`'s `Track` is
+`WelesS3HafrenNorthFullForward`), and the full stage is one of the variants: `<Id>FullForward`, the others `<Id>_<name>`.
 
 ```powershell
 pwsh scripts/play-session.ps1 -Track AcrMgLaFaugeSS1FullForward -Car AlpineA110 -Weather 6 -Hour 20.5 -Wetness 0.8 -Out work\acr\play\sessions\1
@@ -49,12 +53,12 @@ no pak, and the exit code (the script's too) says what can be done:
 | Exit code | When | The app |
 |---|---|---|
 | 4 | an edit finds other bytes than it expects, or `FSM_UserSetup` changed | opens the game with its menus |
-| 5 | every edit still fits | opens nothing, says so and offers **Try it anyway** (`-Try`) |
+| 5 | every edit still fits | the same |
 
-After a try the app asks whether the session was as chosen. On a yes it keeps what stands for the five assets
-(`version:`, in `work\acr\play\version.txt`) in its settings and passes it on from then on (`-Accept`): that player is
-not asked again until the game changes. `FSM_UserSetup` is never tried: it is where the online login is passed over,
-and with it changed the session might not be offline.
+`-Try` makes the pak with exit code 5's assets all the same, to check a new version by hand, and `-Accept` takes what
+stands for the five assets (`version:`, in `work\acr\play\version.txt`) as found good. The app uses neither.
+`FSM_UserSetup` is never tried: it is where the online login is passed over, and with it changed the session might not
+be offline.
 
 To check a new version for everyone: extract the five assets, see what changed in the states named above, add the new
 fingerprints (`acr-play` prints them), and try in the game that

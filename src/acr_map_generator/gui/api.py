@@ -1691,14 +1691,9 @@ class Api:
     def install(self, keys: list) -> dict:
         """Build these stages' containers from their Stage IRs and install them, with every other stage installed by
         the app (in the background; see install_status)."""
-        self._busy()
-        self._install = self._install_job(keys).start()
-        return self._install.snapshot()
-
-    def _install_job(self, keys: list):
-        """The job that installs these stages, not started (Install, and Play for a stage not in the game yet)."""
         from .. import install
 
+        self._busy()
         if self._session is None:
             raise RuntimeError("open a project first")
         s = self._session
@@ -1719,7 +1714,8 @@ class Api:
                 raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
             todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
         options = install.spec_options(loc, ids, read)  # the info box: all the project's stages
-        return install.install_job(todo, options, log=s.log.append)
+        self._install = install.install_job(todo, options, log=s.log.append).start()
+        return self._install.snapshot()
 
     @_safe
     def uninstall(self, keys: list) -> dict:
@@ -1807,106 +1803,43 @@ class Api:
         if self._install:
             self._install.cancel()
 
-    # --- Play (9): the game opened straight at a stage (install/play.py) ---
+    # --- Test play (8 · Install): the game opened straight at an installed stage (install/play.py) ---
 
-    def _play_project(self) -> Path | None:
-        """The open project's folder, None without one (a route file not saved as a project)."""
+    def _play_stage(self, key: str) -> tuple[Path | None, str, str]:
+        """The open project's folder (None: a route file not saved as a project), the stage's id and its ACR id."""
+        from .. import install
         from ..core import stage as stage_mod
 
         if self._session is None:
-            return None
-        project = stage_mod.project_dir(self._session.location["id"])
-        return project if stage_mod.is_project(project) else None
+            raise RuntimeError("open a project first")
+        loc, sid = self._session.location["id"], self._session.stage(key).stage_id
+        project = stage_mod.project_dir(loc)
+        return project if stage_mod.is_project(project) else None, sid, install.acr_id(loc, sid)
 
     @_safe
-    def play_states(self) -> dict:
-        """What Play shows: the cars, the weather types, what is missing to make a session (install.play.NEEDS), the game's
-        state, and of the open project its stages with their state in the game and the session chosen last."""
-        from .. import install
-        from ..core.stage import stage_path
-        from ..install import gamewatch, play
-
-        out: dict = {
-            "cars": play.cars(),
-            "weathers": list(play.WEATHERS),
-            "snow": list(play.SNOW),
-            "missing": play.missing(install.requirements()),
-            "game": gamewatch.state(),
-            "job": self._install.snapshot() if self._install else None,
-        }
-        if self._session:
-            loc = self._weather_location()
-            stages = [(st.label, st.stage_id) for st in self._session.stages]
-            rows = install.stage_states(stages, loc["id"], install.spec_options(loc, [sid for _, sid in stages]))
-
-            def folder(sid: str) -> Path | None:
-                f = stage_path(sid)
-                return f.parent if f else None
-
-            out["stages"] = play.states(stages, rows, folder)
-            out["choice"] = play.read_choice(self._play_project())
-        return out
-
-    @_safe
-    def set_play(self, choice: dict) -> dict:
-        """The session chosen, kept for the project (install.play.write_choice)."""
+    def test_play_options(self, key: str) -> dict:
+        """What the Test play dialog shows of an installed stage (install.play.options)."""
         from ..install import play
 
-        return play.write_choice(self._play_project(), choice)
+        return play.options(*self._play_stage(key))
 
     @_safe
-    def play_cars(self) -> list:
+    def test_play_cars(self) -> list:
         """The installed game's cars, read from it when they were not yet (install.play.read_cars)."""
         from ..install import play
 
         return play.read_cars()
 
     @_safe
-    def play_found_good(self) -> None:
-        """The session just tried with an updated game was as chosen (install.play.found_good)."""
-        from ..install import play
-
-        play.found_good()
-
-    @_safe
-    def play(self, key: str, choice: dict, put_in: bool = False, try_it: bool = False) -> dict:
-        """Open the game at this stage's service park with the session chosen (in the background; see install_status);
-        put_in: install the stage first, as Install does; try_it: also with an updated game it was not checked with."""
-        from ..core.stage import stage_file_for
+    def test_play(self, key: str, choice: dict) -> dict:
+        """Open the game at this stage's service park with the session chosen, kept for the next time (in the background;
+        see install_status)."""
         from ..install import play
 
         self._busy()
-        if self._session is None:
-            raise RuntimeError("open a project first")
-        s = self._session
-        st = s.stage(key)
-        first = self._install_job([key]) if put_in else None
-        play.write_choice(self._play_project(), choice)
-        folder = stage_file_for(st.stage_id, s.location["id"]).parent
-        self._install = play.play_job(st.stage_id, folder, choice, s.log.append, first, try_it).start()
+        project, sid, acr = self._play_stage(key)
+        self._install = play.play_job(sid, acr, play.write_choice(project, sid, choice), self._log()).start()
         return self._install.snapshot()
-
-    @_safe
-    def play_menus(self) -> dict:
-        """Open the game as always, with its menus."""
-        from ..install import play
-
-        self._busy()
-        self._install = play.menus_job(self._log()).start()
-        return self._install.snapshot()
-
-    def play_game(self) -> str:
-        """The game's state (install.gamewatch.state): the page asks again and again while Play is shown."""
-        from ..install import gamewatch
-
-        return gamewatch.state()
-
-    @_safe
-    def play_end_stuck(self) -> dict:
-        """End a game that was closed and whose process stayed, with no window (asked for by its button)."""
-        from ..install import gamewatch
-
-        return {"ended": gamewatch.end_stuck(), "game": gamewatch.state()}
 
     @_safe
     def built_view(self, key: str, opts: dict | None = None) -> dict:

@@ -29,8 +29,6 @@
   "terms.build.note": "6단계의 동작: 프로젝트로 Stage IR을 만듭니다",
   "terms.install": "설치",
   "terms.install.note": "8단계의 동작: 모드를 만들어 게임에 넣습니다",
-  "terms.play": "플레이",
-  "terms.play.note": "9단계의 동작: 게임을 스테이지에서 바로 엽니다",
   "terms.stageIr": "Stage IR",
   "terms.stageIr.note": "번역하지 않음",
   "terms.surface": "노면",
