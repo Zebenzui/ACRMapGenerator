@@ -250,10 +250,11 @@ boxes.draw = function () {
         L.polyline(pts, { pane: "boxes", color: terrain.colour(r), weight: 3, opacity: 0.35, interactive: false }).addTo(boxes.layer);
         continue;
       }
+      const [from, to] = span ? variants.drivenPart(v.line, r.from_m, r.to_m) : [r.from_m, r.to_m];
       // what it is on hover; a click goes on to the map (bubbles), so the road under it still takes a new call
       L.polyline(pts, { pane: "boxes", color: kind.casing, weight: 6, opacity: 0.9, bubblingMouseEvents: true })
         .bindTooltip(
-          `${t("pacenotes.props.run", { name: kind.name, side: sideName(r.side), from: km(r.from_m / 1000), to: km(r.to_m / 1000), metres: Math.round(r.to_m - r.from_m) })}<br><span class="muted">${t("pacenotes.changedInProps")}</span>`,
+          `${t("pacenotes.props.run", { name: kind.name, side: sideName(r.side), from: km(from / 1000), to: km(to / 1000), metres: Math.round(r.to_m - r.from_m) })}<br><span class="muted">${t("pacenotes.changedInProps")}</span>`,
           { sticky: true }
         )
         .addTo(boxes.layer);

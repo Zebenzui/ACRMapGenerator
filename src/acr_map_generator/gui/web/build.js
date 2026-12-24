@@ -1698,9 +1698,10 @@ async function drawCanopy(v) {
       if (on && a < 0) a = i;
       if (!on && a >= 0) {
         if (i - a > 1) {
+          const [from, to] = variants.drivenPart(v.line, v.line.m[a], v.line.m[i - 1]);
           L.polyline(pts.slice(a, i), { color: "#0b3d17", weight: 9, opacity: 0.85, interactive: false }).addTo(ln);
           L.polyline(pts.slice(a, i), { color: "#9be15d", weight: 3, dashArray: "2 6", opacity: 1 })
-            .bindTooltip(t("build.canopy.under", { from: km(v.line.m[a] / 1000), to: km(v.line.m[i - 1] / 1000) }), { sticky: true })
+            .bindTooltip(t("build.canopy.under", { from: km(from / 1000), to: km(to / 1000) }), { sticky: true })
             .addTo(ln);
           underKm += (v.line.m[i - 1] - v.line.m[a]) / 1000;
         }
@@ -1798,7 +1799,7 @@ function drawJunctions(v, g) {
     const name = r.name ? ` "${r.name}"` : "";
     const stop = t(`build.junction.stop.${r.stop}`, { len: r.length_m, defaultValue: `${r.length_m} m` });
     const tip =
-      t("build.junction.tip", { at: km(r.m / 1000), side: t(`build.junction.side.${r.side}`, { defaultValue: r.side }), what: `${r.highway}${name}${r.acr_surface ? ` · ${r.acr_surface}` : ""}`, stop }) +
+      t("build.junction.tip", { at: km((v.line ? variants.driven(v.line, r.m) : r.m) / 1000), side: t(`build.junction.side.${r.side}`, { defaultValue: r.side }), what: `${r.highway}${name}${r.acr_surface ? ` · ${r.acr_surface}` : ""}`, stop }) +
       (r.enabled ? "" : ` · ${t("build.junction.off")}`);
     L.polyline(pts, { color: "#1d2228", weight: r.enabled ? 6 : 4, opacity: 0.6, interactive: false }).addTo(jg);
     L.polyline(pts, { color: r.enabled ? JUNCTION_COLOR : "#c8c8c8", weight: r.enabled ? 3.5 : 2, dashArray: r.enabled ? null : "3 4", opacity: 1 })
