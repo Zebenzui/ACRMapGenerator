@@ -50,6 +50,7 @@
   "route.variants.addShort.title": "Añade una más corta: arrastra su salida y su meta en el mapa",
   "route.variants.addReverse": "+ Sentido contrario",
   "route.variants.addReverse.title": "Añade el tramo recorrido en sentido contrario, de su meta a su salida",
+  "route.variants.addReverse.has": "El tramo ya tiene su sentido contrario",
   "route.variants.noFile": "Haz primero el Fetch del tramo",
   "route.variants.most": "como máximo {{most}} además del tramo completo",
   "route.variants.pick": "Mostrarla en el mapa y editarla",

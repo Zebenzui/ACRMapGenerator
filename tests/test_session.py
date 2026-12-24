@@ -1137,3 +1137,97 @@ def test_a_stage_file_left_behind_is_put_right_on_any_save(tmp_path):
     text = ss3.read_text(encoding="utf-8")
     assert 'name = "Chambon"' in text and 'title = "SS3 Chambon"' in text
     assert (p / "ss1" / "ss1.toml").read_bytes() == ss1
+
+
+def test_the_looks_read_each_stage_file_once_and_a_change_answers_for_its_stage(tmp_path, monkeypatch):
+    """2 · Terrain (#552): looks() checks each stage file once; set_look answers with that stage's row only (its file
+    checked as it is written, then read once), not every stage's again."""
+    from acr_map_generator.core import stage as stage_mod
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    s.looks()
+    assert len(reads) == len(s.stages)
+    del reads[:]
+    row = s.set_look("SS1 Test", {"guardrails": True})
+    assert len(reads) == 2  # the write's check, then its row: whatever the other stages
+    assert row["guardrails"] is True and row == s.looks()["SS1 Test"]
+
+
+def test_whether_the_route_changed_is_told_without_checking_the_whole_file_again(tmp_path, monkeypatch):
+    """1 · Route and 6 · Build (#552): route_changed compares the stage file as it would be written with the file, so
+    the whole file is not checked again on every edit; written (stage_text, Save), it is."""
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    checks, real = [], route_import.parse_stage
+    monkeypatch.setattr(route_import, "parse_stage", lambda *a, **k: checks.append(1) or real(*a, **k))
+    assert s.route_changed("SS1 Test") is False
+    assert checks == []
+    s.stage_text("SS1 Test")
+    assert len(checks) == 2  # the file before and after
+
+
+def test_changes_not_saved_left_are_asked_about_at_the_next_open_and_dropped_on_dont_save(tmp_path, monkeypatch):
+    """#542: a project opened with drafts left (the app stopped) says so (left_unsaved); discard_unsaved drops each
+    stage's pacenote and Terrain drafts and 7 · Menu's, and the project shows as last saved."""
+    from acr_map_generator import menu_pictures
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.gui.api import Api
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.save()
+    s.write("SS1 Test")
+    sid = s.stage("SS1 Test").stage_id
+    project = stage_mod.project_dir(s.location["id"])
+    api = Api()
+    api._session = s
+    assert "left_unsaved" not in api.open_file(str(project))  # nothing left: not asked
+
+    s = api._session
+    s.set_look("SS1 Test", {"walls": True})  # a Terrain draft
+    stage_mod.pacenotes_draft_path(sid).write_text("{}", encoding="utf-8")
+    menu_pictures._write_draft(project, {"tile": {"image": "removed", "placement": dict(menu_pictures.DEFAULT)}})
+    info = api.open_file(str(project))  # as at the next start
+    assert info["left_unsaved"] == {"pacenotes": [sid], "terrain": [sid], "menu": True}
+
+    r = api.discard_unsaved()
+    assert not stage_mod.terrain_draft_path(sid).exists() and not stage_mod.pacenotes_draft_path(sid).exists()
+    f = r["file"]
+    assert f["terrain_unsaved"] == [] and f["pacenotes_unsaved"] == [] and f["menu_unsaved"] is False
+    assert "left_unsaved" not in api.open_file(str(project))
+
+
+def test_dont_save_drops_a_rename_not_saved_and_the_drafts_under_the_old_names(tmp_path, monkeypatch):
+    """#542: a rename not saved has the ids changed already, the drafts still under the old ones: Don't save reads
+    the project again from its file first, so the rename goes and its drafts are found and dropped. The project open
+    reopened where it moved (the work folder changed) does not ask about its own drafts."""
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.gui.api import Api
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.save()
+    s.write("SS1 Test")
+    sid = s.stage("SS1 Test").stage_id
+    project = stage_mod.project_dir(s.location["id"])
+    api = Api()
+    api.open_file(str(project))
+    s = api._session
+    s.set_look("SS1 Test", {"walls": True})
+    assert "left_unsaved" not in api.open_file(str(project), False)  # reopened where it moved: its own drafts
+    s = api._session
+    s.edit_location(name="Somewhere Else")
+    assert s.location["id"] != project.name and s.planned_moves()
+
+    api.discard_unsaved()
+    assert not stage_mod.terrain_draft_path(sid).exists()
+    assert api._session.location["id"] == project.name and not api._session.location_edited

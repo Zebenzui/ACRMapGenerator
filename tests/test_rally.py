@@ -703,11 +703,11 @@ def test_the_marshals_are_the_installs_not_the_builds(example_location):
     stages = example_location()
     step = pipeline.BY_NAME["stage_ir"]
     before = step.params(stage_mod.load_stage("x_t"))
-    assert not stage_spec.marshals("x_t")
+    assert not stage_spec.marshals(stage_mod.load_stage("x_t"))
     text = (stages / "t.toml").read_text(encoding="utf-8")
     (stages / "t.toml").write_text(text + "\n[rally]\nmarshals = true\n", encoding="utf-8")
     assert step.params(stage_mod.load_stage("x_t")) == before
-    assert stage_spec.marshals("x_t")
+    assert stage_spec.marshals(stage_mod.load_stage("x_t"))
     assert "-Marshals" in stage_spec.spec_args(Path("ir"), "X", {}, out_dir=Path("o"), marshals=True)
     assert "-Marshals" not in stage_spec.spec_args(Path("ir"), "X", {}, out_dir=Path("o"))
 

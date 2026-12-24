@@ -70,6 +70,8 @@ def _surface_out(st: Stage) -> list[Path | None]:
 def _fetch(kind: str) -> Callable[[Stage], Path]:
     def run(st: Stage) -> Path:
         p = registry.select(kind, st.area)
+        if note := registry.passed_over(kind, st.area):
+            print(f"  {note}")
         out = p.fetch(st.area, st.area.kind_dir(kind))
         manifest.record(st.area, p, out)
         return out
@@ -728,11 +730,14 @@ def _fingerprint(st: Stage, step: Step, recorded: dict) -> str:
 
 
 def source_changed(st: Stage, layer: str, kind: str) -> tuple[str, str] | None:
-    """(the provider that made the layer, the one selected now) when they differ, else None."""
+    """(the provider that made the layer, the one selected now) when they differ, else None. A canopy made from the point
+    cloud because the selected one's server failed is not asked for again: it serves as well, and the server is slow."""
     made = manifest.made_by(st.area, layer)
     try:
         now = registry.select(kind, st.area).info.id
     except LookupError:
+        return None
+    if layer == "canopy" and (manifest.load(st.area)["layers"].get(layer) or {}).get("fallback_from") == now:
         return None
     return (made, now) if made and made != now else None
 

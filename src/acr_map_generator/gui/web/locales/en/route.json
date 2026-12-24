@@ -50,6 +50,7 @@
   "route.variants.addShort.title": "Add a shorter one: drag its start and finish on the map",
   "route.variants.addReverse": "+ Opposite direction",
   "route.variants.addReverse.title": "Add the stage driven the other way, from its finish to its start",
+  "route.variants.addReverse.has": "The stage has its reverse already",
   "route.variants.noFile": "Fetch the stage first",
   "route.variants.most": "at most {{most}} besides the full stage",
   "route.variants.pick": "Show it on the map, and change it",

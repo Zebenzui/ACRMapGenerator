@@ -3,15 +3,18 @@
 // and Esc wait), then it is not shown again until the next version (Api.welcome_seen).
 "use strict";
 const WELCOME_WAIT = 5; // s before it can be closed
+let welcomeClosed = Promise.resolve(); // a question asked as the app starts waits for the card (askRestore, #542)
 
 async function showWelcome(openUrl) {
+  let closed;
+  welcomeClosed = new Promise((done) => (closed = done)); // set before the first await: the project opens meanwhile
   let w;
   try {
     w = await api("welcome");
   } catch {
-    return;
+    w = null;
   }
-  if (!w) return;
+  if (!w) return closed();
   const d = $("welcome-dialog");
   const close = $("welcome-close");
   const text = $("welcome-close-text");
@@ -32,6 +35,7 @@ async function showWelcome(openUrl) {
     d.close();
     api("welcome_seen").catch(() => {});
   };
+  d.addEventListener("close", closed, { once: true }); // the button, or Esc once the countdown is over
   tick();
   d.showModal();
   d.focus(); // not the first link: Enter must not open a support page

@@ -152,7 +152,7 @@ def test_the_install_page_offers_the_stage_irs_credits_too(example_location, tmp
     monkeypatch.setattr(install.folders, "work_dir", lambda: None)
     ir = tmp_path / "ir"
     ir.mkdir()
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda stage_id: ir)
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: ir)
     monkeypatch.setattr(install.stage_spec, "ir_head", lambda ir: None)
     assert "ir_credits" not in install.stage_states([("T", "x_t")], "x", {})["T"]
     credits.write(stage, ir / credits.FILE)

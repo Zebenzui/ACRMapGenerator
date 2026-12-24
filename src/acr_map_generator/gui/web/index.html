@@ -610,6 +610,31 @@
     <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="copy" data-i18n="map.mv.copy">Copy</button><button value="move" class="primary" data-i18n="map.mv.move">Move</button></div>
   </form>
 </dialog>
+<dialog id="leave-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="lv-heading"></h2>
+    <p id="lv-note" hidden></p>
+    <p data-i18n="map.leave.what">Not saved yet:</p>
+    <ul id="lv-what"></ul>
+    <p class="muted small" data-i18n="map.leave.help">Don't save drops them: the project opens next time as last saved.</p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="discard" data-i18n="map.leave.discard">Don't save</button><button value="save" class="primary" data-i18n="map.leave.save">Save</button></div>
+  </form>
+</dialog>
+<dialog id="close-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.close.anyway">Close anyway?</h2>
+    <p id="cl-note"></p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="close" class="primary" data-i18n="map.close.close">Close</button></div>
+  </form>
+</dialog>
+<dialog id="restore-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.restore.heading">Changes not saved from last time</h2>
+    <ul id="rs-what"></ul>
+    <p id="rs-help" class="muted small"></p>
+    <div class="actions"><button value="drop" data-i18n="map.restore.drop">Drop them</button><button value="restore" class="primary" data-i18n="map.restore.restore">Restore</button></div>
+  </form>
+</dialog>
 <dialog id="old-projects-dialog" class="small-dialog">
   <form method="dialog">
     <h2 data-i18n="map.op.heading">Projects now go in a Projects folder</h2>
@@ -625,6 +650,18 @@
     <p class="muted small" data-i18n="install.on.help">The stages' names in the game's tables now start with AcrMg, so they no longer clash with other stage mods. The old ones are taken out of the game; the other stages stay installed. Then install each project's stages again in 8 · Install: their personal records start fresh. Nothing is installed until the old ones are out.</p>
     <p id="on-state" class="small"></p>
     <div class="actions"><button value="later" data-i18n="install.on.later">Later</button><button id="on-go" type="button" class="primary" data-i18n="install.on.go">Take them out</button></div>
+  </form>
+</dialog>
+<dialog id="play-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="play-heading"></h2>
+    <p class="muted small" data-i18n="play.intro">Opens the game straight at the stage's service park, without its logos and menus. The session is offline: no time is uploaded.</p>
+    <label id="play-variant-row"><span data-i18n="play.variant">Variant</span><select id="play-variant"></select></label>
+    <label><span data-i18n="play.car">Car</span><select id="play-car"></select></label>
+    <label><span data-i18n="play.weather">Weather</span><select id="play-weather"></select></label>
+    <label><span data-i18n="play.hour">Start time</span><input type="range" id="play-hour" min="0" max="23.75" step="0.25"><output id="play-hour-v" for="play-hour"></output></label>
+    <label><span id="play-wet-name"></span><input type="range" id="play-wet" min="0" max="1" step="0.05"><output id="play-wet-v" for="play-wet"></output></label>
+    <div class="actions"><button id="play-cancel" type="button" data-i18n="map.cancel">Cancel</button><button id="play-go" value="play" class="primary" data-i18n="play.go">▶ Play</button></div>
   </form>
 </dialog>
 <section id="log-panel" hidden>
@@ -665,6 +702,7 @@
 <script src="edges.js"></script>
 <script src="build.js"></script>
 <script src="install.js"></script>
+<script src="play.js"></script>
 <script src="weather.js"></script>
 <script src="logo.js"></script>
 <script src="menu.js"></script>

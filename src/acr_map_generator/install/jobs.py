@@ -22,6 +22,10 @@ ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in it
 # a line of ~ under it, then the message on lines of "     | ...".
 PS_ERROR = re.compile(r"^(?:[A-Za-z.]*Exception|Write-Error|[A-Za-z]*Error): ")
 PS_LINE = re.compile(r"^\s*(?:Line|\d+)?\s*\|(?: (.*))?$")
+# a step's exit codes that are an answer, not a failure (the job's exit_code has it): the check's "out of date", and Test
+# play's when the game's files are not the ones the session was checked with (scripts/play-session.ps1)
+OUT_OF_DATE, NOT_CHECKED = 3, (4, 5)
+ANSWERS = {("check", "check"): (OUT_OF_DATE,), ("play", "prepare"): NOT_CHECKED}
 
 
 def failure_reasons(lines: list[str]) -> list[str]:
@@ -125,7 +129,7 @@ class InstallJob(Job):
         log: Callable[[str], None] | None = None,
     ):
         super().__init__(log)
-        self.kind = kind  # install, uninstall, check, mappings, extract
+        self.kind = kind  # install, uninstall, check, mappings, extract, play
         self.plan = steps
         self.env = env
         self.cwd = cwd
@@ -202,7 +206,7 @@ class InstallJob(Job):
                         self.exit_code = code
                 if self._cancel.is_set() and code != 0:
                     raise Cancelled()
-                ok = code == 0 or (self.kind == "check" and code == 3)  # -Check: 3 = out of date
+                ok = code == 0 or code in ANSWERS.get((self.kind, name), ())
                 with self._lock:
                     self.steps[i]["status"] = "done" if ok else "failed"
                 if not ok:
@@ -350,9 +354,12 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
         raise RuntimeError(gone)
     steps: list = []
     for i, (sid, ir, acr) in enumerate(stages):
+        st, error = stage_spec.read_stage(sid)  # once: what the spec takes of the stage file
+        if st is None:
+            raise RuntimeError(f"{sid}: {error or 'no stage file'}")
         sky = stage_spec.stage_sky(ir, options.get("country"))
         tz = sky["utc_offset"] if sky else None
-        looks = stage_spec.road_look(sid)
+        looks = stage_spec.road_look(st)
         style = stage_spec.road_style(ir, looks)
         spec = folders.pending_dir(work) / f"{acr.lower()}.json"
         args = stage_spec.spec_args(
@@ -363,9 +370,9 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
             style,
             out_dir=folders.pending_dir(work),
             styles=stage_spec.road_styles(ir, looks),
-            native=ntt.stage_value(sid),
-            marshals=stage_spec.marshals(sid),
-            art=menu_pictures.for_stage(sid),
+            native=ntt.stage_value(st),
+            marshals=stage_spec.marshals(st),
+            art=menu_pictures.for_stage(st),
         )
         steps.append((sid, "spec", pwsh("scripts/gen-ir-spec.ps1", *args)))
         build = ["-Stages", str(spec), "-Prefix", folders.PREFIX, "-SkipRegistry"]

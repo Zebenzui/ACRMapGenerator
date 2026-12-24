@@ -5,7 +5,7 @@
 // 5 · Cameras its cameras (#537); what is not its own is faded on their maps. 2 · Terrain is the full stage's. ---
 const VARIANT_COLOR = "#1a73e8";
 const ROOM_COLOR = "#2e9d4f"; // where a point dragged may go
-const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
+const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], hasTurned: false, open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
 
 // the steps the list shows in, the one picked counting there (7 · Menu lists them all: #530)
 variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes || n === STEP.replay || n === STEP.build;
@@ -50,8 +50,8 @@ variants.follow = function () {
 };
 
 variants.show = function (r) {
-  const { variants: list = [], most = 0, file = false, full_m = 0, full_turned_splits: fullTurned = [] } = r || {};
-  Object.assign(variants, { list, most, file, full_m, fullTurned });
+  const { variants: list = [], most = 0, file = false, full_m = 0, full_turned_splits: fullTurned = [], full_turned: hasTurned = false } = r || {};
+  Object.assign(variants, { list, most, file, full_m, fullTurned, hasTurned });
   variants.drawn++; // (span's: worked out again)
   // the one picked removed (Route, or Ctrl+Z of its adding): the full stage, for every step
   const gone = variants.open !== null && r && !list.some((v) => v.name === variants.open);
@@ -325,7 +325,7 @@ variants.rows = function () {
       "li",
       { className: "todo add" },
       button(t("route.variants.addShort"), why(t("route.variants.addShort.title")), !variants.file || full, () => variants.add(variants.middle())),
-      button(t("route.variants.addReverse"), why(t("route.variants.addReverse.title")), !variants.file || full, () => variants.add({ reverse: true, splits: variants.fullTurned }))
+      button(t("route.variants.addReverse"), variants.hasTurned ? t("route.variants.addReverse.has") : why(t("route.variants.addReverse.title")), variants.hasTurned || !variants.file || full, () => variants.add({ reverse: true, splits: variants.fullTurned }))
     )
   );
 };

@@ -1047,7 +1047,7 @@ class Session:
         if path is None:
             return None
         try:
-            now = self.stage_text(key, **opts)
+            now = self.stage_text(key, check=False, **opts)  # compared only: the whole file is checked as it is written
         except Exception:  # noqa: BLE001 - an analysis error shows in Route
             return None
 
@@ -1124,8 +1124,9 @@ class Session:
             "menu": menu,
         }
 
-    def stage_text(self, key: str, **opts) -> str:
-        """The stage file as it would be written (no check views; raises on the analysis' errors)."""
+    def stage_text(self, key: str, check: bool = True, **opts) -> str:
+        """The stage file as it would be written (no check views; raises on the analysis' errors). check=False: only
+        the tables written are checked, not the whole file (route_import.stage_text), to compare it."""
         st = self.stage(key)
         a = self.analyse(key, **opts)
         if a.errors:
@@ -1135,7 +1136,15 @@ class Session:
         a = self._with_side_roads(st.label, a)
         path, created, text = load_stage(st.stage_id, self.location["id"])
         return stage_text(
-            a, text, created, self.location, path, self._names.get(st.label), self._places.get(st.label), self.author
+            a,
+            text,
+            created,
+            self.location,
+            path,
+            self._names.get(st.label),
+            self._places.get(st.label),
+            self.author,
+            check=check,
         )
 
     # --- road and roadside choices (GUI Terrain step): into the stage's Terrain draft, the stage file on Save (or with
@@ -1149,51 +1158,50 @@ class Session:
         `surfaces`: its road's ACR categories as far as the stage file tells ([] without one); `placed`: how many of
         each kind the stage file places ([roadside] runs: {kind: n}), None when the build places them by the rules;
         `error`: why its stage file does not read (the defaults shown), else None."""
-        out = {}
-        for st in self.stages:
-            row = dict(stage_mod.LOOK_DEFAULTS)
-            has = stage_exists(st.stage_id)
-            surfaces: list[str] = []
-            placed = None
-            error = None
-            if has:
-                f = stage_file_for(st.stage_id)
-                try:  # one stage file that does not read leaves the others shown (it shows why)
-                    text = stage_mod.terrain_text(st.stage_id)  # with the Terrain edits not saved yet
-                    row |= stage_mod.read_look(text)
-                    surfaces = self._categories(text, f)
-                    placed = self._placed(text, f)
-                except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
-                    error = f"{f.name}: {e}"
-            with self._lock:
-                kept = dict(self._looks.get(st.label, {}))
-            adv = kept.pop("advanced", None)  # only the ones changed: over the defaults
-            row |= kept
-            if adv:
-                row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
-            out[st.label] = row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
-        return out
+        return {st.label: self._look_row(st) for st in self.stages}
+
+    def _look_row(self, st) -> dict:
+        """looks()' row of one stage: its stage file (with the Terrain edits not saved yet) read and checked once."""
+        row = dict(stage_mod.LOOK_DEFAULTS)
+        has = stage_exists(st.stage_id)
+        surfaces: list[str] = []
+        placed = None
+        error = None
+        if has:
+            f = stage_file_for(st.stage_id)
+            try:  # one stage file that does not read leaves the others shown (it shows why)
+                text = stage_mod.terrain_text(st.stage_id)  # with the Terrain edits not saved yet
+                row |= stage_mod.read_look(text)
+                try:
+                    cfg = stage_mod.parse_stage_file(text, f)  # once: its surfaces and its runs
+                except StageError:
+                    cfg = None
+                surfaces, placed = self._categories(cfg), self._placed(cfg)
+            except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
+                error = f"{f.name}: {e}"
+        with self._lock:
+            kept = dict(self._looks.get(st.label, {}))
+        adv = kept.pop("advanced", None)  # only the ones changed: over the defaults
+        row |= kept
+        if adv:
+            row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
+        return row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
 
     @staticmethod
-    def _placed(text: str, f) -> dict[str, int] | None:
-        """How many of each roadside kind a stage file places ([roadside] runs: {kind: n}, every kind); None
-        without runs (the build places them by the rules) or when the file does not load."""
-        try:
-            runs = stage_mod.parse_stage_file(text, f).roadside.runs
-        except StageError:
-            return None
+    def _placed(cfg) -> dict[str, int] | None:
+        """How many of each roadside kind a stage file places ([roadside] runs: {kind: n}, every kind; cfg: the file
+        as read, None when it does not load); None without runs (the build places them by the rules) or without cfg."""
+        runs = cfg.roadside.runs if cfg is not None else None
         if runs is None:
             return None
         return {k: sum(r.kind == k for r in runs) for k in stage_mod.ROADSIDE_KINDS}
 
     @staticmethod
-    def _categories(text: str, f) -> list[str]:
-        """The ACR menu categories (Tarmac, Gravel, Snow) of a stage file's road surfaces: the project's location
-        surface when it sets one, else the start surface's and its changes' (the build picks the longest); [] when
-        the file does not load."""
-        try:
-            cfg = stage_mod.parse_stage_file(text, f)
-        except StageError:
+    def _categories(cfg) -> list[str]:
+        """The ACR menu categories (Tarmac, Gravel, Snow) of a stage file's road surfaces (cfg: the file as read, None
+        when it does not load): the project's location surface when it sets one, else the start surface's and its
+        changes' (the build picks the longest); [] without cfg."""
+        if cfg is None:
             return []
         if cfg.location.surface:
             return [cfg.location.surface]
@@ -1224,7 +1232,7 @@ class Session:
                 if "advanced" in look:
                     look["advanced"] = stage_mod.merge_advanced(kept.get("advanced", {}), look["advanced"])
                 self._looks[st.label] = kept | look
-        return self.looks()[st.label]
+        return self._look_row(st)  # this stage's only: the others did not change
 
     @staticmethod
     def _write_look(stage_id: str, look: dict) -> None:
@@ -1439,7 +1447,13 @@ class Session:
         config = stage_mod.read_scenery(stage_mod.terrain_text(st.stage_id) if has else "")
         with self._lock:
             config |= self._scenery.get(st.label, {})
-        support = self._scenery_support(st.stage_id, has)
+        stage, error = None, None  # read once: its data's support and its Stage IR
+        if has:
+            try:
+                stage = stage_mod.load_stage(st.stage_id)
+            except (StageError, OSError) as e:
+                error = e
+        support = self._scenery_support(stage, has, error)
         from .export.scenery import auto_palette  # the export's tables: loaded when the Terrain step asks
 
         auto, known = auto_palette(support.get("country"))
@@ -1455,16 +1469,17 @@ class Session:
             "auto_palette_known": known,
             "clearance_min": stage_mod.SCENERY_CLEARANCE_M,
             "file": has,
-            "data": self._scenery_data(st.stage_id) if has else None,
+            "data": self._scenery_data(st.stage_id, stage) if has else None,
         }
 
     @staticmethod
-    def _scenery_data(stage_id: str) -> dict:
+    def _scenery_data(stage_id: str, stage=None) -> dict:
         """What the trees and buildings cost, in bytes: on this computer, the point cloud downloaded for the stage's
         project (`lidar`: _lidar_dirs, shared by its stages, also read for the road's surface; downloaded again only
         when a step must read it again) and the scenery step's files (`scenery`); in the game, about how much the last Stage IR's
         trees, houses and ground cover add to the installed stage (`mod`: {trees, houses, ground_cover, total}, from
-        export.scenery.mod_bytes; None before a build with them)."""
+        export.scenery.mod_bytes; None before a build with them, or when the stage, as read by the caller, does not
+        load)."""
 
         def size(d: Path) -> int:
             return sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.is_dir() else 0
@@ -1474,7 +1489,7 @@ class Session:
         mod = None
         from .install import ir_folder
 
-        ir = ir_folder(stage_id)
+        ir = ir_folder(stage) if stage is not None else None
         f = ir / "stage.json" if ir is not None else None
         if f is not None and f.is_file():
             key = (str(f), f.stat().st_mtime_ns)
@@ -1520,19 +1535,17 @@ class Session:
         return self.scenery(key)
 
     @staticmethod
-    def _scenery_support(stage_id: str, has: bool) -> dict:
-        """process.scenery.data_support for the stage; without a stage file, or one that does not load, not ok and
-        why (in notes)."""
+    def _scenery_support(stage, has: bool, error: Exception | None = None) -> dict:
+        """process.scenery.data_support for the stage (as read by the caller); without a stage file, or one that does
+        not load (error), not ok and why (in notes)."""
         out = {"ok": False, "trees": False, "buildings": False, "pointcloud": None, "pointcloud_title": None,
                "density": None, "classes": None, "landcover": None, "notes": [], "checked": None}  # fmt: skip
         if not has:
             return out | {"notes": ["no stage file yet: Fetch the stage first (Route), then its data is checked"]}
         from .process.scenery import data_support
 
-        try:
-            stage = stage_mod.load_stage(stage_id)
-        except (StageError, OSError) as e:
-            return out | {"notes": [f"the stage file does not load: {e}"]}
+        if stage is None:
+            return out | {"notes": [f"the stage file does not load: {error}"]}
         return data_support(stage) | {"country": stage.config.location.country}
 
     def set_scenery(self, key: str, change: dict) -> dict:

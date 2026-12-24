@@ -28,8 +28,6 @@ line fetches nothing again), else the line as it is now (Stage.reach).
 
 from __future__ import annotations
 
-import contextlib
-import contextvars
 import datetime as _dt
 import json
 import os
@@ -1823,12 +1821,17 @@ def save_terrain(stage_id: str) -> bool:
 
 def load_stage_terrain(stage_id: str) -> Stage:
     """load_stage with the Terrain step's choices not saved yet (its draft's tables), for the step's own views."""
+    return with_terrain_draft(load_stage(stage_id))
+
+
+def with_terrain_draft(st: Stage) -> Stage:
+    """A stage already read (load_stage) with the Terrain step's choices not saved yet (its draft's tables); itself
+    without a draft."""
     from dataclasses import replace as _replace
 
-    st = load_stage(stage_id)
-    if not terrain_draft_path(stage_id).is_file():
+    if not terrain_draft_path(st.name).is_file():
         return st
-    cfg = parse_stage_file(terrain_text(stage_id), st.path)
+    cfg = parse_stage_file(terrain_text(st.name), st.path)
     update = {k: getattr(cfg, k) for k in TERRAIN_TABLES}
     return _replace(st, config=st.config.model_copy(update=update))
 
@@ -1838,36 +1841,7 @@ def parse_stage_file(text: str, path: Path) -> StageConfig:
     return parse_stage(text, str(path), read_location(project_of(path)))
 
 
-_READ: contextvars.ContextVar[dict[str, Stage] | None] = contextvars.ContextVar("stages_read", default=None)
-
-
-@contextlib.contextmanager
-def read_once():
-    """While this is open (in this thread), load_stage reads a stage's files once and gives the same Stage again: for an
-    answer to the page that asks many things of every stage (@read_once()). Only for what changes no stage, neither its
-    files nor the Stage it is given. The next answer reads them again, so an edit is always seen. One inside another is
-    part of it."""
-    if _READ.get() is not None:
-        yield
-        return
-    token = _READ.set({})
-    try:
-        yield
-    finally:
-        _READ.reset(token)
-
-
 def load_stage(name: str) -> Stage:
-    """The stage of an id or a stage file's path, read from its files (once within read_once)."""
-    read = _READ.get()
-    if read is None:
-        return _load_stage(name)
-    if name not in read:
-        read[name] = _load_stage(name)
-    return read[name]
-
-
-def _load_stage(name: str) -> Stage:
     path = stage_path(name)
     if path is None:
         raise FileNotFoundError(f"no stage {name!r} in the projects")

@@ -7,8 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
 ### Added
 
+- **Poland's own terrain, canopy height and point cloud** (GUGiK, #550): 1 m terrain, and trees and buildings. Tried on
+  one real stage, 1.7 km near Kraków. The servers seem to answer only from the EU (#548). Where they do not answer, a
+  stage there is built from the worldwide terrain as before, and the Log says so. A request they are slow to answer is
+  waited for up to 480 s, three tries in all, and the Log names it. The canopy height is asked for in as few requests as
+  can be: its server can take minutes for each.
+- **The canopy made from the point cloud where the canopy model's server fails** (#550): the Fetch goes on instead of
+  stopping, if a point cloud with ground and vegetation covers the stage.
+- **A country's servers are asked whether they answer from here** when the map is zoomed in there (from zoom 9) or a stage
+  there needs them, for the sources that name theirs (now Poland's). The Log says what was found.
 - **Variants of a stage: a shorter one, and the other direction** (1 · Route, under the stage chosen in Stages): listed
   beside the stage in the game's menu, as the game's own stages have them, each with its own length, calls, times, map and elevation. + Shorter adds
   one whose start and finish are dragged along the road on the map; + Opposite direction adds the stage driven from its
@@ -24,7 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   marshals stand at the start and finish of the one chosen. Each one has its own replay cameras: when it is made it
   takes the full stage's beside its road (those the last build placed and those set by hand, and the places turned
   off), and from then on they are its own, moved, turned off or placed again in 5 · Cameras with it picked (#537). Each one's calls are changed in 4 · Pacenotes; a
-  shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
+  shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish, and a
+  shorter reversed one those of the stage's reverse (#539). The stage has one reverse at most. A new
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
   removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes, 5 · Cameras and 6 · Build, and the
   one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,
@@ -36,13 +48,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its
   length, start, sectors, surface split, elevation, difficulty and road width, and whether it is built yet; they share
   the stage's pictures. Build once, then install again.
+- **Test play** (8 · Install, by @aleixpg in #531): a button on each installed stage's row that opens the game straight at
+  its service park, as a Free Practice, without the logos and menus. A dialog asks for the variant, the car, the weather, the start time and
+  how wet (or snowy) the road is, filled in with the last choice (the variant kept for each stage, the rest for the
+  project), so the same again is Test play and Enter. A stage out of date is updated first. The session is
+  offline: no time is uploaded. Nothing of it stays in the game: the next start from Steam is the normal one. The cars
+  are read from the installed game. After a game update that changes what this relies on, the game opens with its menus.
 
 ### Changed
 
+- **8 · Install opens sooner**: whether the game is running is asked of Windows directly, without starting a program for
+  it (about half a second each time).
 - **Each stage has its own data layers** (the builder; groundwork for variants of a stage, #428): its route, timing and
   start are in a layer of its own instead of Hafren South's, with a second, empty one for its rally props, the pair each
   of the game's own variants has. Nothing changes in the game; stages built before keep working, and get their own
   layers when built again.
+- **Closing without saving drops what is not saved** (#542): closing the app, or opening another project, with
+  changes not saved asks Save, Don't save or Cancel. Don't save drops them all, Pacenotes', Terrain's (props, variants,
+  cameras, trees, scenery) and 7 · Menu's too, which used to come back at the next open and go into the next Save. A
+  project opened with such changes left (the app stopped or crashed, or an earlier app closed it) asks whether to
+  restore or drop them.
 - **7 · Menu and 8 · Install show their stages sooner**: each stage's files are read once every time, not several
   times (with 8 stages, 1.6 s less in Install and 0.6 s less in Menu).
 

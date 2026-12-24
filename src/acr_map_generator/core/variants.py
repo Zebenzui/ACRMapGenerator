@@ -77,6 +77,18 @@ def filled(at: dict[str, float], main: TimingPlan, length: float, room: tuple[fl
     return {n: at[n] for n in names}
 
 
+def full_turned(ways: Iterable[tuple], main: TimingPlan, built: tuple[float, float], length: float):
+    """The stage's reverse among its variants: the first driven the other way over (nearly) all of the full stage, or None.
+    ways: each (the variant, its points as filled, or None when it cannot be placed); main, built: the full stage's points
+    and the road built, along the route. The shorter reversed ones take its changed calls, as those driven the stage's way
+    take the full stage's."""
+    whole = filled({}, main, length, as_driven(built, length, True), True)
+    for v, at in ways:
+        if v.reverse and at and all(abs(at[n] - whole[n]) < SAME_M for n in ("start", "finish")):
+            return v
+    return None
+
+
 def problem(at: dict[str, float], room: tuple[float, float], reverse: bool) -> str | None:
     """What keeps a variant with these points (filled) from being built, or None."""
     lo, hi = room
@@ -241,7 +253,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     (`limits`: [from, to], as parts of the line), and the same part of the road driven the other way (`turned`: its start,
     splits and finish, as set_text takes them; `has_turned`: the stage or another variant is that). `full_turned_splits`:
     the full stage's splits for a new variant in the other direction, in the order it is driven (+ Opposite direction),
-    as the game's own reversed stages have them.
+    as the game's own reversed stages have them; `full_turned`: whether the stage has its reverse already (full_turned).
     Each with its own rally day items too (`rally`, None: none placed), for set_text to bring a removed one back with
     them. Only a first look: the build places them on the road it measures."""
     from pyproj import Transformer
@@ -268,7 +280,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     full_at = {"start": plan.start, **{f"split {i + 1}": m for i, m in enumerate(full_splits)}, "finish": plan.finish}
     _, back_splits, _ = turned(full_at, length, built)
 
-    out = []
+    out, ways = [], []
     driven = [(False, plan.start, plan.finish)]  # each: reversed, and its start and finish along the route
     back = []  # each one's other direction, the same way
     for v in variants:
@@ -279,6 +291,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
         given = {n: on_line(p.lon, p.lat) for n, p in named_points(v).items()}
         room = as_driven(built, length, v.reverse)
         at = filled({n: way(m) for n, (m, _) in given.items()}, plan, length, room, v.reverse)
+        ways.append((v, at))
         far = [f"its {n} is {d:.0f} m from the road" for n, (_, d) in given.items() if d > MAX_OFF_M]
         mine = (v.reverse, way(at["start"]), way(at["finish"]))  # along the route, as those in driven
         a, b = sorted(mine[1:])
@@ -314,4 +327,9 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     turned_splits = (
         [{"lon": lon, "lat": lat} for lon, lat in lonlat([length - m for m in back_splits])] if back_splits else []
     )
-    return {"full_m": round(plan.finish - plan.start, 1), "variants": out, "full_turned_splits": turned_splits}
+    return {
+        "full_m": round(plan.finish - plan.start, 1),
+        "variants": out,
+        "full_turned_splits": turned_splits,
+        "full_turned": full_turned(ways, plan, built, length) is not None,
+    }
