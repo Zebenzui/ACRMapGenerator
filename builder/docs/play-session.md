@@ -7,6 +7,8 @@ and the menus. `scripts/play-session.ps1` makes the pak of that one session with
 
 `-Track` is a row of `DT_TracksVariants`. The game's own events name one there too (`DefaultFreePractice`'s `Track` is
 `WelesS3HafrenNorthFullForward`), and the full stage is one of the variants: `<Id>FullForward`, the others `<Id>_<name>`.
+A name that ends in a number (`<Id>_reverse_2`) is written as the game keeps it, `<Id>_reverse` and the number apart:
+written whole it is another name to the game, which finds no such row and crashes on the way to the service park.
 
 ```powershell
 pwsh scripts/play-session.ps1 -Track AcrMgLaFaugeSS1FullForward -Car AlpineA110 -Weather 6 -Hour 20.5 -Wetness 0.8 -Out work\acr\play\sessions\1

@@ -17,14 +17,27 @@ internal sealed class StateMachine(LegacyPackage p, string cls)
     public static int ReadInt(byte[] d, int at) => BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(at));
     static byte[] Text(string s) => [.. Int(s.Length + 1), .. Encoding.ASCII.GetBytes(s), 0];
 
-    /// An FName as serialized: its index in the package's names (added when it has none) and number 0.
+    /// An FName as serialized: its index in the package's names (added when it has none) and its number. The game keeps a
+    /// number at the end apart, AcrMgX_reverse_2 being AcrMgX_reverse with number 3 (one more than written, 0 is none):
+    /// written whole it is another name, the game finds no such row and crashes.
     public static byte[] Name(LegacyPackage p, string s)
     {
-        int i = p.FindName(s);
-        return [.. Int(i < 0 ? p.AddExportName(s) : i), 0, 0, 0, 0];
+        var (text, number) = Split(s);
+        int i = p.FindName(text);
+        return [.. Int(i < 0 ? p.AddExportName(text) : i), .. Int(number)];
     }
+
+    /// As the engine splits a name: digits after the last _, without a leading zero, that fit an int.
+    static (string text, int number) Split(string s)
+    {
+        int at = s.LastIndexOf('_');
+        string digits = s[(at + 1)..];
+        bool number = at > 0 && digits.Length > 0 && digits.All(char.IsAsciiDigit) && (digits[0] != '0' || digits.Length == 1);
+        return number && int.TryParse(digits, out int n) && n < int.MaxValue ? (s[..at], n + 1) : (s, 0);
+    }
+
     byte[] N(string s) => Name(p, s);
-    byte[] Existing(string s) => p.FindName(s) >= 0 ? N(s) : throw new InvalidOperationException($"{cls}: no name {s}");
+    byte[] Existing(string s) => p.FindName(Split(s).text) >= 0 ? N(s) : throw new InvalidOperationException($"{cls}: no name {s}");
 
     static int IndexOf(byte[] d, byte[] what, int from = 0)
     {
