@@ -66,6 +66,7 @@ class SpainMdt50:
         attribution="Obra derivada de MDT50cm-cob3 2022-2025 y MDT05 CC-BY 4.0 scne.es",
         url="https://pnoa.ign.es/pnoa-lidar/productos-a-descarga",
         country="ES",
+        by_hand=True,
         envelope=SpainMdt.info.envelope,
     )
     coarse = SpainMdt()

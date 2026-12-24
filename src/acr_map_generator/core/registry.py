@@ -110,6 +110,8 @@ class SourceInfo:
     # The servers it needs, where they do not answer from everywhere: select() then takes it only where they do
     # (core/reach.py). (): not asked, a server that does not answer fails the Fetch.
     hosts: tuple[str, ...] = ()
+    # Its files are given to a person only: it serves once the user has put them in their folder (sources/cnig.py).
+    by_hand: bool = False
 
     @property
     def border(self) -> str:

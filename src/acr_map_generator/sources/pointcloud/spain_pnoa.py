@@ -114,6 +114,7 @@ class SpainPnoa:
             attribution="Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es",
             url="https://pnoa.ign.es/web/portal/pnoa-lidar/tercera-cobertura",
             country="ES",
+            by_hand=True,
             envelope=borders.bounds("ES"),
             crs=CRS[zone],
             density=5.0,  # as stated; without the overlap points 5.5 to 6.7 on four tiles north of Valencia
