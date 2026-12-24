@@ -56,6 +56,9 @@ src/acr_map_generator/
                                  pointcloud/poland_gugik.py: LAZ per map sheet, found in a WFS index
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
+    cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folder
+                                 (core/downloaded.py); read by terrain/spain_mdt50.py (50 cm, the 5 m model where no sheet is)
+                                 and pointcloud/spain_pnoa.py (LAZ per 1 km tile, a provider per UTM zone)
     pointcloud/icgc_lidar.py     ICGC LiDAR Territorial 2021-2023 (25 pts/m², classified LAZ per 1 km sheet, downloaded whole)
     landcover/icgc_mcsc.py       ICGC Cobertes del Sòl 2024 (1 m land cover COG): the kind of tree ([scenery])
     landuse/wfs.py               what the land use providers read from a WFS share: pages, a second try, layers at once

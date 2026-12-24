@@ -1380,6 +1380,45 @@ class Api:
                 out[st.label] = {**out[st.label], "state": "update", "todo": ["route"], "route_changed": True}
         return {"stages": out, "job": self._job.snapshot() if self._job else None}
 
+    def _cnig_needs(self, key: str) -> dict | None:
+        """sources/cnig.needs for a stage's line as it is now, with the reach of its trees and buildings."""
+        from ..core.stage import SceneryConfig
+        from ..process import corridor, pointcloud
+        from ..sources import cnig
+
+        st = self._session.stage(key)
+        cfg = load_stage(st.stage_id).config.scenery if stage_exists(st.stage_id) else SceneryConfig()
+        line = [tuple(c[:2]) for c in self._session.outline(key)["trace"]]
+        return cnig.needs(line, corridor.BUFFER, pointcloud.scenery_band(cfg))
+
+    @_safe
+    def site_files(self, key: str) -> dict:
+        """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py), and the
+        folder they go in: {} where there are none, else {"folder", "terrain", "points"}, each {"share" of the road
+        that has them, "links" to search the rest on the site, "missing": tiles named}."""
+        from ..sources import cnig
+
+        need = self._cnig_needs(key)
+        if need is None:
+            return {}
+        return {
+            "folder": str(cnig.folder()),
+            **{
+                k: {"share": v["share"], "links": cnig.links(series, v["places"]), "missing": v.get("missing", [])}
+                for k, series in (("terrain", cnig.TERRAIN), ("points", cnig.POINTS))
+                for v in [need[k]]
+            },
+        }
+
+    @_safe
+    def open_site_files(self) -> dict:
+        """The folder those files go in, made when it is not there yet, shown."""
+        from ..sources import cnig
+
+        folder = cnig.folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        return _open_path(folder)
+
     @_safe
     def search_place(self, text: str) -> dict:
         """Places for the map's search box: a position typed in, else names from OSM's Nominatim (gui/places.py)."""

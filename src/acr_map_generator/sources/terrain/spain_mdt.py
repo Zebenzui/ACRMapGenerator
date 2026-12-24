@@ -27,7 +27,7 @@ from rasterio.transform import from_origin
 
 from ...core import warp
 from ...core.area import Area
-from ...core.registry import USER_AGENT, SourceInfo, register
+from ...core.registry import USER_AGENT, SourceInfo
 
 SERVICE = "https://servicios.idee.es/wcs-inspire/mdt"
 MAINLAND = ("Elevacion25830_5", "EPSG:25830")  # with the Balearics: all of it in UTM 30
@@ -135,4 +135,4 @@ class SpainMdt:
             return warp.write_grid([src], bbox, res, crs, out)
 
 
-register(SpainMdt())
+# registered by spain_mdt50.py, after its own: this one is for where no 50 cm sheet is in the folder

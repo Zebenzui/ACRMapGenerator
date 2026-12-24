@@ -13,6 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   30 m model; Catalonia keeps its own 50 cm one. Nothing to set or download by hand. A stage in Spain made before gets it
   at its next Fetch, which makes its later steps again; to keep the 30 m terrain, put
   `sources = { terrain = "copernicus_dem30" }` in the `[terrain]` table of its stage file.
+- **Spain's 50 cm terrain and LiDAR point cloud, from files you download** (CNIG, 3rd coverage, #63, #547): the CNIG's site
+  gives them to a person only, so the app downloads nothing there. For a stage in Spain (Catalonia aside: the app has its
+  data by itself), 1 · Route says how much of the road has them, and **Files to download…** names the folder they go in
+  (`Downloaded data/Spain (CNIG)` in the work folder, for every project), lists what is missing and opens the site's
+  search there in your browser. Fetch then uses what is in the folder: the 50 cm terrain where there is some, the 5 m one on the rest, and
+  the point cloud for the road's surface, trees and buildings. A file added later makes the stage's data out of date, so
+  the next Fetch takes it in.
 
 ## [0.12.0] - 2026-12-24
 

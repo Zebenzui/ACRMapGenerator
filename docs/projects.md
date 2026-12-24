@@ -52,6 +52,7 @@ when it opens, whether to move them into its `Projects`.
 
 ```
 ACR Map Generator/              the work folder
+  Downloaded data/              files you downloaded by hand, for every project (Spain: see data-sources.md)
   Projects/                     the projects folder
     la_fauge/                     a project (folder name = location id)
       la_fauge.acrmg                the project file: [location] id, menu name, country; [author]; [install]; app_version

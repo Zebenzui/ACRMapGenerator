@@ -129,6 +129,7 @@ async function loadFetchChecks() {
   const o = state.stage;
   const box = $("fetch-checks");
   build.hl.clearLayers();
+  loadSiteFiles();
   if (!o) {
     hideProfile();
     return box.replaceChildren();
@@ -205,11 +206,57 @@ function landuseNote(label) {
   if (f.answers) return el("div", { className: "notice", textContent: `${was} ${t("route.landuse.answers")}` });
   return el("div", { className: "muted", textContent: `${was} ${f.answers === false ? t("route.imagery.stillDown") : t("route.imagery.asking")}` });
 }
+// the files a stage needs that the country's site gives to a person only (Spain): what is missing, where they go
+const siteFiles = { o: null, v: null };
+async function loadSiteFiles() {
+  const o = state.stage;
+  if (siteFiles.o !== o) Object.assign(siteFiles, { o, v: null });
+  drawSiteFiles();
+  if (!o) return;
+  let v;
+  try {
+    v = await api("site_files", o.label);
+  } catch (e) {
+    return reportError(e.message);
+  }
+  if (state.stage !== o) return;
+  siteFiles.v = v.folder ? v : null;
+  drawSiteFiles();
+}
+function drawSiteFiles() {
+  const v = siteFiles.v;
+  const pct = (x) => `${Math.floor(x.share * 100)}%`;
+  if (!v) return $("site-files").replaceChildren();
+  const all = v.terrain.share === 1 && v.points.share === 1;
+  const note = el("div", { className: all ? "muted" : "notice", textContent: t(all ? "route.site.all" : "route.site.note", { terrain: pct(v.terrain), points: pct(v.points) }) });
+  const more = el("button", { type: "button", textContent: t("route.site.show") });
+  more.onclick = () => $("site-files-dialog").showModal();
+  $("site-files").replaceChildren(note, more);
+  $("sf-folder").textContent = v.folder;
+  $("sf-what").replaceChildren(
+    ...["terrain", "points"].map((k) => {
+      const kids = [el("p", { textContent: t(`route.site.${k}`, { share: pct(v[k]) }) })];
+      if (v[k].missing.length) kids.push(el("p", { className: "muted small", textContent: t("route.site.missing", { names: v[k].missing.join(", ") }) }));
+      for (let i = 0; i < v[k].links.length; i++) {
+        const b = el("button", { type: "button", textContent: v[k].links.length > 1 ? t("route.site.searchPart", { n: i + 1, total: v[k].links.length }) : t("route.site.search") });
+        b.onclick = () => window.pywebview.api.open_url(v[k].links[i]);
+        kids.push(b);
+      }
+      return el("div", {}, ...kids);
+    })
+  );
+}
+$("sf-open").onclick = () => api("open_site_files").catch((e) => reportError(e.message));
+$("sf-again").onclick = async () => {
+  await loadSiteFiles();
+  refreshFetch(); // a file put there makes the stage's data out of date
+};
 // another language (Settings): the Fetch buttons, the stage's data steps and checks, the tree's marks and the map's
 // stretches with no data, in it (from what was read last: nothing is asked again)
 onLanguage(() => {
   updateFetchButtons();
   if (!state.file) return;
+  drawSiteFiles();
   renderFetchSteps();
   markFetch();
   drawFetch();

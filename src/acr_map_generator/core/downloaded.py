@@ -1,5 +1,5 @@
-"""Data files got by hand or ordered on a country's site, for every project: "Downloaded data" in the app's work folder,
-next to Projects (#63), a folder per kind and in it one per source (pointcloud/es_pnoa_laz/)."""
+"""Data files a country's site gives to a person only: put by hand in "Downloaded data" in the app's work folder, next to
+Projects (#63), for every project. A folder per site, whatever the kind of the files."""
 
 from __future__ import annotations
 
@@ -10,6 +10,6 @@ from . import paths
 FOLDER = "Downloaded data"
 
 
-def folder(kind: str, source: str) -> Path:
-    """The folder of a source's files (not made here)."""
-    return paths.work_dir() / FOLDER / kind / source
+def folder(site: str) -> Path:
+    """The folder of a site's files (not made here)."""
+    return paths.work_dir() / FOLDER / site

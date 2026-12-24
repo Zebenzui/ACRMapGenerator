@@ -91,7 +91,7 @@ def _area_params(kind: str) -> Callable[[Stage], dict]:
         }
         if getattr(provider, "params", None):  # what the provider fetches (e.g. the OSM road classes)
             out["provider_params"] = provider.params
-        return out
+        return {**out, **_files_there(st, kind)}
 
     return params
 
@@ -129,7 +129,8 @@ def _corridor_params(st: Stage) -> dict:
     from .process import corridor as c
     from .process.junctions import SIDE_BUFFER
 
-    return {"res": c.FINE_RES, "tile": c.TILE, "buffer": c.BUFFER, "overlap": c.OVERLAP, "side_buffer": SIDE_BUFFER}
+    return {"res": c.FINE_RES, "tile": c.TILE, "buffer": c.BUFFER, "overlap": c.OVERLAP, "side_buffer": SIDE_BUFFER,
+            **_files_there(st, "terrain")}  # fmt: skip
 
 
 def _canopy(st: Stage):
