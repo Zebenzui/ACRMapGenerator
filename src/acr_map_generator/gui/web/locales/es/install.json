@@ -89,6 +89,7 @@
   "install.row.play.running": "Abriendo…",
   "install.row.play.title": "Abrir el juego directamente en este tramo: elige la variante, el coche, el tiempo, la hora de salida y la carretera",
   "install.row.play.open": "El juego está abierto: ciérralo primero",
+  "install.row.play.outdated": "Desactualizado: actualízalo antes, para probar el tramo tal como está ahora",
   "install.row.remove": "Eliminar",
   "install.row.remove.title": "Sacar {{stage}} del juego (los demás se quedan)",
   "install.row.remove.confirm": "¿Sacar {{stage}} del juego? Los demás tramos se quedan instalados.",

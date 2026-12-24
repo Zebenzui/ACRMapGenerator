@@ -217,7 +217,6 @@ def test_an_installed_stage_has_a_row_for_each_way_to_drive_it(tmp_path, game):
     assert _installed(tmp_path) == {
         "id": ACR,
         "weather": "Greece",
-        "installed_at": 2000,
         "variants": [
             {"name": "", "label": "", "row": f"{ACR}FullForward"},
             {"name": "short", "label": "Short", "row": f"{ACR}_short"},

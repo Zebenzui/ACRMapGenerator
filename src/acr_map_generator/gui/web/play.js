@@ -64,8 +64,6 @@ async function openTestPlay(o) {
   $("play-hour").value = c.hour;
   $("play-wet").value = c.wet;
   drawPlayValues();
-  $("play-old").hidden = row.state !== "outdated";
-  $("play-old").textContent = t("play.outdated", { date: new Date(s.installed_at * 1000).toLocaleString(instLocale(), { dateStyle: "medium", timeStyle: "short" }) });
   d.returnValue = "";
   d.addEventListener(
     "close",

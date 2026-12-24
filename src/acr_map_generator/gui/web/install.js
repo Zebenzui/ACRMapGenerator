@@ -355,7 +355,7 @@ function rowActions(o, s) {
   }
   if (s.state === "installed" || s.state === "outdated") {
     const play = el("button", { textContent: t("install.row.play") });
-    Object.assign(play.dataset, { act: "play", word: "play" });
+    Object.assign(play.dataset, { act: "play", word: "play", state: s.state });
     play.onclick = (e) => {
       e.stopPropagation();
       openTestPlay(o); // play.js
@@ -425,8 +425,9 @@ function updateInstallButtons() {
   const now = !running ? [] : at ? [at.label] : inst.labels || [];
   for (const b of $("inst-stages").querySelectorAll("button[data-act]")) {
     const act = b.dataset.act;
-    b.disabled = busy || (act === "install" && !ready) || (act === "play" && gameOpen);
-    if (act === "play") b.title = t(gameOpen ? "install.row.play.open" : "install.row.play.title");
+    b.disabled = busy || (act === "install" && !ready) || (act === "play" && (gameOpen || b.dataset.state === "outdated"));
+    // out of date: what is in the game is not the stage as it is now, so it is updated first
+    if (act === "play") b.title = t(b.dataset.state === "outdated" ? "install.row.play.outdated" : gameOpen ? "install.row.play.open" : "install.row.play.title");
     const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === { install: "install", remove: "uninstall", play: "play" }[act];
     b.textContent = t(`install.row.${b.dataset.word}${mine ? ".running" : ""}`);
   }

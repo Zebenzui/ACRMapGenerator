@@ -48,7 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Test play** (8 · Install, by @aleixpg in #531): a button on each installed stage's row that opens the game straight at
   its service park, as a Free Practice, without the logos and menus. A dialog asks for the variant, the car, the weather, the start time and
   how wet (or snowy) the road is, filled in with the last choice (the variant kept for each stage, the rest for the
-  project), so the same again is Test play and Enter. A stage out of date is played as it was installed. The session is
+  project), so the same again is Test play and Enter. A stage out of date is updated first. The session is
   offline: no time is uploaded. Nothing of it stays in the game: the next start from Steam is the normal one. The cars
   are read from the installed game. After a game update that changes what this relies on, the game opens with its menus.
 

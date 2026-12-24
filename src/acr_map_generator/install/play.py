@@ -220,7 +220,7 @@ def write_choice(project: Path | None, stage_id: str, choice: dict) -> dict:
 
 
 def installed(acr: str, work: Path | None, game: Path | None) -> dict | None:
-    """The stage as it is in the game, by its ACR id: {id, weather, installed_at, variants}; None when it is not in.
+    """The stage as it is in the game, by its ACR id: {id, weather, variants}; None when it is not in.
     weather: the game region its weather comes from. variants: the ways to drive it, [{name, label, row}], the full
     stage first (name and label ""), each with its DT_TracksVariants row: the game opens a session by that row. Those of
     the spec it was installed from, so one added since is not among them."""
@@ -242,7 +242,7 @@ def installed(acr: str, work: Path | None, game: Path | None) -> dict | None:
     if not rows:
         return None
     variants = [{"name": n, "label": labels.get(n, n), "row": row} for n, row in rows]
-    return {"id": acr, "weather": spec.get("Weather") or weather.TEMPLATE, "installed_at": at, "variants": variants}
+    return {"id": acr, "weather": spec.get("Weather") or weather.TEMPLATE, "variants": variants}
 
 
 def _labels(ir: Path) -> dict[str, str]:
@@ -275,7 +275,6 @@ def options(project: Path | None, stage_id: str, acr: str) -> dict:
         "cars": cars(),
         "weathers": kinds,
         "snow": list(SNOW),
-        "installed_at": stage["installed_at"],
         "choice": choice,
     }
 

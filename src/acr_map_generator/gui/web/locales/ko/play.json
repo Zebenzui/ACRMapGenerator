@@ -36,7 +36,6 @@
   "play.snow.mid": "조금",
   "play.snow.high": "많음",
   "play.go": "▶ 플레이",
-  "play.outdated": "최신이 아님: {{date}}에 설치한 스테이지로 달립니다. 그 뒤에 바꾼 내용을 보려면 먼저 업데이트하세요.",
   "play.opened": "게임이 열렸습니다: 약 40초 뒤에 서비스 파크가 나옵니다",
   "play.openedMenus": "게임이 업데이트되어 이 버전의 앱으로는 스테이지로 바로 들어갈 수 없습니다: 메뉴와 함께 열렸습니다",
   "play.step.prepare": "세션 만드는 중",

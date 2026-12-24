@@ -36,7 +36,6 @@
   "play.snow.mid": "Some",
   "play.snow.high": "A lot",
   "play.go": "▶ Play",
-  "play.outdated": "Out of date: this plays the stage as installed on {{date}}. Update it first to try the changes since.",
   "play.opened": "The game is open: the service park comes up in about 40 seconds",
   "play.openedMenus": "The game was updated and this version of the app can't go straight to the stage: it opened with its menus",
   "play.step.prepare": "making the session",

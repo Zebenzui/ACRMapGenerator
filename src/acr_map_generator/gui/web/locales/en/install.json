@@ -89,6 +89,7 @@
   "install.row.play.running": "Opening…",
   "install.row.play.title": "Open the game straight at this stage: choose the variant, car, weather, start time and road",
   "install.row.play.open": "The game is open: close it first",
+  "install.row.play.outdated": "Out of date: update it first, so that what you try is the stage as it is now",
   "install.row.remove": "Remove",
   "install.row.remove.title": "Take {{stage}} out of the game (the others stay)",
   "install.row.remove.confirm": "Take {{stage}} out of the game? The other stages stay installed.",

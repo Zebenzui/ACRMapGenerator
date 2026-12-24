@@ -36,7 +36,6 @@
   "play.snow.mid": "Algo",
   "play.snow.high": "Mucha",
   "play.go": "▶ Jugar",
-  "play.outdated": "Desactualizado: se juega el tramo tal como se instaló el {{date}}. Actualízalo antes para probar los cambios posteriores.",
   "play.opened": "El juego está abierto: el parque de asistencia aparece en unos 40 segundos",
   "play.openedMenus": "El juego se ha actualizado y esta versión de la app no puede ir directamente al tramo: se ha abierto con sus menús",
   "play.step.prepare": "preparando la sesión",
