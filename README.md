@@ -64,7 +64,7 @@ folder, then open `la_fauge.acrmg` in it.
 ## Where it works
 
 The terrain comes from the country's own open LiDAR in **France** (Corsica included), **Wales**, **Estonia** and
-**Catalonia**, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
+**Catalonia**, at 5 m in the rest of **Spain**, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
 country's own aerial imagery in France, Switzerland, Austria, Spain, Czechia, Estonia, the USA, Japan and Québec,
 and satellite imagery elsewhere. All of it: [docs/data-sources.md](docs/data-sources.md#what-the-tool-uses).
 
