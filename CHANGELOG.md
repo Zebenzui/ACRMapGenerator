@@ -33,7 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   marshals stand at the start and finish of the one chosen. Each one has its own replay cameras: when it is made it
   takes the full stage's beside its road (those the last build placed and those set by hand, and the places turned
   off), and from then on they are its own, moved, turned off or placed again in 5 · Cameras with it picked (#537). Each one's calls are changed in 4 · Pacenotes; a
-  shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish. A new
+  shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish, and a
+  shorter reversed one those of the stage's reverse (#539). The stage has one reverse at most. A new
   one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
   removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes, 5 · Cameras and 6 · Build, and the
   one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,

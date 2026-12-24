@@ -50,6 +50,7 @@
   "route.variants.addShort.title": "짧은 버전 추가: 지도에서 출발점과 도착점을 끌어서 정하세요",
   "route.variants.addReverse": "+ 반대 방향",
   "route.variants.addReverse.title": "스테이지를 반대로, 도착점에서 출발점 쪽으로 달리는 버전 추가",
+  "route.variants.addReverse.has": "스테이지의 반대 방향이 이미 있습니다",
   "route.variants.noFile": "먼저 스테이지를 Fetch하세요",
   "route.variants.most": "전체 스테이지 외에 최대 {{most}}개",
   "route.variants.pick": "지도에 표시하고 수정",

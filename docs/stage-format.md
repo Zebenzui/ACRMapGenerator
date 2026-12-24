@@ -340,7 +340,7 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 | `label` | its name in the menu; without it, the stage's with `name`: "Maurines (Reverse)" |
 | `reverse` | true: driven from the route's end to its beginning |
 | `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3; one alone is kept (the app adds them one at a time) and left out by the build, as the full stage's one split placemark. The app's + Opposite direction gives a new one the full stage's splits turned round, numbered in the order it meets them; + Shorter gives none. In 1 · Route, with a variant open, the tree lists these under it (the full stage's it takes faded), the map shows only them, and a start, finish, stop or split clicked on the road (E) is its own |
-| `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish |
+| `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish; a shorter reversed one has those of the stage's reverse the same way ([below](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app)) |
 | `replay` | its own replay cameras set by hand and places turned off (5 · Cameras, with it chosen), as `[replay]` has the full stage's, in a sub-table after its keys: `[variants.replay]` with `cameras` and `off`. When it is made in the app it takes the full stage's beside its road (its start to its stop): the cameras the last build placed and those set by hand, as its own set by hand, and the places turned off; with none to take (nothing built or set) it is empty and the build places them all. From then on each is its own. Empty: its own, none set. Without it (a stage file from before): the full stage's `[replay]` |
 | `rally` | its own rally day items (3 · Props, with it chosen): the control signs with the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes, as the entries of `[rally] objects` (`rally = [ { kind = "start", at = [lon, lat], heading = 328.5 }, ... ]`, one entry a line). None of the other kinds: those stand once, in `[rally] objects`, for every drive. Without it: none placed yet; `rally = []`: all taken away |
 
@@ -437,11 +437,14 @@ A stage with [`[[variants]]`](#variants-optional-written-by-the-app) has each va
 file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), picked in the list under the stage (Stages) while in the Pacenotes step.
 They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
 edits too (those outside its start and finish left out), its own winning where both change a corner (but a corner the
-full stage deletes stays deleted); a reversed one has only its own. A variant removed in Route keeps its edits here
-under its name, which a new variant is not given. In 4 · Pacenotes' 3D, a variant built is driven on its own road (as
-6 · Build shows it), either way. One not built yet is shown on the full stage's line: in the stage's direction it is
-driven from its own start, its finish called at its own finish, and the car stops where its build will end its road
-(its stop, or the run-out after its finish); a reversed one is seen, not driven, until it is built.
+full stage deletes stays deleted). A shorter reversed one has the edits of the stage's reverse the same way: the
+variant driven the other way with its start and finish within 100 m of the full stage's opposite ones (the first in
+the list, if a file has two). That one has only its own, as has every reversed one of a stage without it. A variant
+removed in Route keeps its edits here under its name, which a new variant is not given. In 4 · Pacenotes' 3D, a
+variant built is driven on its own road (as 6 · Build shows it), either way. One not built yet is shown on the full
+stage's line: in the stage's direction it is driven from its own start, its finish called at its own finish, and the
+car stops where its build will end its road (its stop, or the run-out after its finish); a reversed one is seen, not
+driven, until it is built.
 
 ### `[junctions]` (optional, written by `import-route` and the app)
 
