@@ -43,6 +43,7 @@ def main() -> None:
     api._window = window
     window.events.closing += lambda: confirm_close(api)
     clear_web_cache(storage_dir())
+    clean_play()
     from . import tile_cache
 
     tile_cache.prune_in_background()  # the map's tile cache under its size
@@ -54,6 +55,19 @@ def main() -> None:
         private_mode=False,  # keeps per-viewer settings (panel width) between runs
         storage_path=str(storage_dir()),  # the app's own browser data: not shared with other WebView2 windows
     )
+    clean_play()  # closed in the seconds the game was opening
+
+
+def clean_play() -> None:
+    """Test play's link in the game's ~mods, when one was left there (install/play.py): the game started from Steam would
+    go straight to that session. Never stops the app."""
+    from ..install import play
+
+    try:
+        if play.clean():
+            print("Test play: a session left in the game's mods folder was taken out")
+    except Exception as e:  # noqa: BLE001 - no game, a folder that cannot be read
+        print(f"Test play: the game's mods folder was not checked ({e})")
 
 
 def wait_for_port(port: int, seconds: float = 3.0) -> bool:

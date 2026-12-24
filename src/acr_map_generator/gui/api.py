@@ -1803,6 +1803,44 @@ class Api:
         if self._install:
             self._install.cancel()
 
+    # --- Test play (8 · Install): the game opened straight at an installed stage (install/play.py) ---
+
+    def _play_stage(self, key: str) -> tuple[Path | None, str, str]:
+        """The open project's folder (None: a route file not saved as a project), the stage's id and its ACR id."""
+        from .. import install
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        loc, sid = self._session.location["id"], self._session.stage(key).stage_id
+        project = stage_mod.project_dir(loc)
+        return project if stage_mod.is_project(project) else None, sid, install.acr_id(loc, sid)
+
+    @_safe
+    def test_play_options(self, key: str) -> dict:
+        """What the Test play dialog shows of an installed stage (install.play.options)."""
+        from ..install import play
+
+        return play.options(*self._play_stage(key))
+
+    @_safe
+    def test_play_cars(self) -> list:
+        """The installed game's cars, read from it when they were not yet (install.play.read_cars)."""
+        from ..install import play
+
+        return play.read_cars()
+
+    @_safe
+    def test_play(self, key: str, choice: dict) -> dict:
+        """Open the game at this stage's service park with the session chosen, kept for the next time (in the background;
+        see install_status)."""
+        from ..install import play
+
+        self._busy()
+        project, sid, acr = self._play_stage(key)
+        self._install = play.play_job(sid, acr, play.write_choice(project, sid, choice), self._log()).start()
+        return self._install.snapshot()
+
     @_safe
     def built_view(self, key: str, opts: dict | None = None) -> dict:
         """The built stage on the map: LiDAR centre line, width, grade, timing points, where the start goes."""

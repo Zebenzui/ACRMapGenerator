@@ -124,7 +124,9 @@ src/acr_map_generator/
                    its Stage IR is gone; old_named: built before the AcrMg prefix, taken out before anything is
                    installed again),
                    jobs.py (InstallJob: the builder's scripts one after the other; a failed one says why, from the
-                   builder's FAIL lines or its error: failure_reasons)
+                   builder's FAIL lines or its error: failure_reasons),
+                   play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
+                   into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open)
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
   session.py       a project (or a route file being imported) turned into stage files (stages, outlines, per-stage preview data, write),
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage

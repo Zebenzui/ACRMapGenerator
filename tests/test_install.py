@@ -381,7 +381,7 @@ def test_an_installed_stage_whose_ir_is_gone_stops_the_install_before_the_builds
 
 @pytest.mark.parametrize("running", [False, True])
 def test_the_game_is_looked_for_once(builder, monkeypatch, running):
-    """Each look runs tasklist (0.25 s), and the Install page asks every time it is shown."""
+    """The row and its detail are of the same look: the game may close between two."""
     looks = []
     monkeypatch.setattr(install.needs, "_run", lambda args: None)
     monkeypatch.setattr(install.needs, "game_running", lambda: looks.append(1) or running)

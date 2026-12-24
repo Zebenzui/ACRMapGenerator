@@ -435,6 +435,12 @@ body.resizing-log { cursor: row-resize; user-select: none; }
 .small-dialog .warning { color: var(--warn); }
 .small-dialog code { word-break: break-all; }
 .small-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* Test play (8 · Install) */
+#play-dialog { width: min(520px, 90vw); }
+#play-dialog label > span { flex: none; width: 96px; color: var(--muted); }
+#play-dialog label[hidden] { display: none; }
+#play-dialog select { flex: 1; min-width: 0; }
+#play-dialog output { flex: none; width: 64px; text-align: right; }
 #file-warnings { color: var(--warn); font-size: 12px; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 
 /* the project line, over the steps: New, Open, Save, the project open and whether it has unsaved edits; the app at
