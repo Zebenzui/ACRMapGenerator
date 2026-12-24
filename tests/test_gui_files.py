@@ -149,6 +149,7 @@ def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monk
             return {}
 
     monkeypatch.setattr(app, "ask_save", lambda title, text: "discard")
+    monkeypatch.setattr(app.sys, "platform", "win32")  # the system's box asks at once (elsewhere: below)
     api = FakeApi()
     assert app.confirm_close(api) is False  # the page asks: the window stays until it answers
     assert "askClose(" in scripts[0] and '"terrain": ["ss1"]' in scripts[0] and closed == []
@@ -161,6 +162,12 @@ def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monk
     assert app.confirm_close(api) is False and closed == [1, 1]  # not waited for: the system's box asks
     api._may_close = True  # answered: closes
     assert app.confirm_close(api) is True
+    # elsewhere (Qt: its boxes only on the GUI thread) the next click on close asks with the system's box
+    monkeypatch.setattr(app.sys, "platform", "linux")
+    monkeypatch.setattr(Window, "evaluate_js", lambda self, script: None)
+    api = FakeApi()
+    assert app.confirm_close(api) is False and closed == [1, 1] and api._ask_natively
+    assert app.confirm_close(api) is True and not api._ask_natively  # asked natively: Don't save, closes
 
 
 def test_a_location_folder_opens_its_route_file(tmp_path):
