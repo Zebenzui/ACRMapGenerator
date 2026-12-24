@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Spain's own terrain, 5 m** (IGN MDT05, #38): the mainland, the Balearics and the Canaries, instead of the worldwide
+  30 m model; Catalonia keeps its own 50 cm one. Nothing to set or download by hand. A stage in Spain made before gets it
+  at its next Fetch, which makes its later steps again; to keep the 30 m terrain, put
+  `sources = { terrain = "copernicus_dem30" }` in the `[terrain]` table of its stage file.
+
 ## [0.12.0] - 2026-12-24
 
 ### Added
