@@ -20,7 +20,7 @@ import numpy as np
 from pyproj import Transformer
 
 from ..core.placement import TimingPlan
-from ..core.variants import as_driven, place
+from ..core.variants import as_driven, full_turned, place
 from . import difficulty
 
 DIR = "variants"  # in the Stage IR's folder: <name>/stage.json each
@@ -111,11 +111,15 @@ def write_variants(
     stage.json and its part of the road (_Section); runs: the stretches along the whole route; frame: its frame, every
     variant's too; codes: mesh material -> surface code; own: each drive's own rally day items
     (rally_objects.drive_objects), none: no `drive_objects`."""
-    return [_write(stage, out, ir, full, runs, d, frame, codes, own or {}) for d in drives]
+    length = float(drives[0].road.s[-1]) if drives else 0.0
+    main = TimingPlan(full.start, [], full.finish, full.plan.stop)
+    ways = [(d.variant, {"start": d.sec.start, "finish": d.sec.finish}) for d in drives]
+    turned = full_turned(ways, main, (full.s0, full.s1), length)
+    return [_write(stage, out, ir, full, runs, d, frame, codes, own or {}, turned) for d in drives]
 
 
 def _write(
-    stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, codes: dict[str, str], own: dict
+    stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, codes: dict[str, str], own: dict, turned
 ) -> dict:
     from . import stage_ir as base
     from .pacenotes import make_pacenotes, road_grip
@@ -129,8 +133,13 @@ def _write(
     g = base._gates(road, sec, st)
     if v.reverse:
         runs = reversed_runs(runs, length)
-    # driven the same way: the full stage's edits under its own, those outside its start and finish left out
-    inherited = [] if v.reverse else base._pacenote_edits(stage, frame, stage.config.pacenotes.edits)
+    # under its own edits, those of the full stage, or driven the other way those of the stage's reverse (turned), which
+    # has its own alone; those outside its start and finish are left out
+    if v.reverse:
+        taken = turned.pacenotes if turned is not None and turned is not v else []
+    else:
+        taken = stage.config.pacenotes.edits
+    inherited = base._pacenote_edits(stage, frame, taken)
     edits = [*({**e, "inherited": True} for e in inherited), *base._pacenote_edits(stage, frame, v.pacenotes)]
     crests = stage.config.pacenotes.crests
     pacenotes = make_pacenotes(

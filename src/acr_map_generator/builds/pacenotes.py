@@ -21,7 +21,8 @@ def pacenote_view(stage_id: str, variant: str | None = None) -> dict:
     export does, with the stage file's edits. Each corner with its span (lon, lat), its middle point and the point
     where it is read; the edits themselves (the deleted calls show there). variant: one of the stage's [[variants]] (by
     name) instead of the full stage: its line as it is driven (turned round for the other direction), from its start to its
-    finish, with its own edits (and, driven the same way, the full stage's under them, as export/variants.py has it)."""
+    finish, with its own edits (and under them the full stage's, or driven the other way those of the stage's reverse, as
+    export/variants.py has it)."""
     from ..core.pacenote_words import (
         CHANGES,
         CUTS,
@@ -69,11 +70,13 @@ def pacenote_view(stage_id: str, variant: str | None = None) -> dict:
     inv = Transformer.from_crs(st.area.crs, "EPSG:4326", always_xy=True)
     runs = st.surface_runs(0.0, float(s[-1]), cl[:, :2], s)
     stop = plan.stop
-    base = []  # a variant driven the same way: the full stage's edits, under its own (no index: not its own to change)
+    base = []  # the edits a variant takes, under its own (no index: not its own to change)
     if mine is not None:
         try:
             kept = ir.kept_road(float(s[-1]), start, finish, plan.start is not None, stop)
-            cl, hw, s, at = _variant_drive(st, mine, cl, hw, s, TimingPlan(start, [], finish, stop), kept)
+            main = TimingPlan(start, [], finish, stop)
+            turned = _full_turned(st, shown, cl, hw, s, main, kept) if mine.reverse else None
+            cl, hw, s, at = _variant_drive(st, mine, cl, hw, s, main, kept)
         except PlacementError as e:
             return {**built, "error": str(e)}
         start, finish, stop = at["start"], at["finish"], at.get("stop")
@@ -81,10 +84,12 @@ def pacenote_view(stage_id: str, variant: str | None = None) -> dict:
             from ..export.variants import reversed_runs
 
             runs = reversed_runs(runs, float(s[-1]))
-        else:
-            # those outside its start and finish are not its calls (export/pacenotes.apply_edits)
-            base = [{**e.model_dump(exclude={"at"}), "xy": fwd.transform(*e.at), "inherited": True} for e in in_use]
-        in_use = [PacenoteEdit.model_validate(e) for e in variant_edits(stage_id, st).get(mine.name, [])]
+        own = {k: [PacenoteEdit.model_validate(e) for e in v] for k, v in variant_edits(stage_id, st).items()}
+        if mine.reverse:  # the stage's reverse has its own alone
+            in_use = own.get(turned.name, []) if turned is not None and turned is not mine else []
+        # those outside its start and finish are not its calls (export/pacenotes.apply_edits)
+        base = [{**e.model_dump(exclude={"at"}), "xy": fwd.transform(*e.at), "inherited": True} for e in in_use]
+        in_use = own.get(mine.name, [])
     edits = list(base)
     for k, e in enumerate(in_use):
         x, y = fwd.transform(*e.at)
@@ -191,6 +196,20 @@ def _variant_drive(st, v, cl, hw, s, main, built: tuple[float, float]):
     if v.reverse:
         cl, hw, s = cl[::-1].copy(), hw[::-1].copy(), s[-1] - s[::-1]
     return cl, hw, s, place(st, v, cl[:, :2], s, main, built)
+
+
+def _full_turned(st, shown, cl, hw, s, main, built: tuple[float, float]):
+    """The variant that is the stage's reverse (core/variants.full_turned), or None; as _variant_drive."""
+    from ..core.placement import PlacementError
+    from ..core.variants import full_turned
+
+    def at(v):
+        try:
+            return _variant_drive(st, v, cl, hw, s, main, built)[3]
+        except PlacementError:
+            return None
+
+    return full_turned(((v, at(v)) for v in shown if v.reverse), main, built, float(s[-1]))
 
 
 def _ir_origin(st) -> tuple[float, float] | None:
