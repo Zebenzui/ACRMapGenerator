@@ -78,9 +78,14 @@ The app downloads nothing from it and reads no order file (`.jnlp`) of it: the u
 puts them, names unchanged, in `Downloaded data/Spain (CNIG)` in the work folder, where every project finds them.
 
 - **MDT50cm, 3rd coverage** (GeoTIFF per 1:5000 sheet, about 3.6 x 2.3 km): the terrain. A sheet is known by its cells and
-  its place, not by its name. Ground on no sheet is from the 5 m model, so there can be a step of some decimetres where
-  one ends: have the whole road on them.
-- **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings.
+  its place, not by its name. Fetch needs them for the whole road and 60 m either side: a cell of the 5 m model is wider
+  than the road. That model fills only the ground further out, and the distance; there can be a step of some decimetres
+  where a sheet ends. The 3rd coverage is still being published: where the site has no sheet yet, **Fetch with 5 m there**
+  goes on after a warning (`coarse = true` in the stage file's `[terrain]` table), and the sheets are taken once they
+  are in the folder. A stage whose file names its own terrain (`sources = { terrain = "es_ign_mdt05" }` or
+  `"copernicus_dem30"` in its `[terrain]` table) is fetched without them.
+- **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Recommended, not
+  needed.
 
 1 · Route says how much of a stage's road has them; **Files to download…** there lists what is missing and opens the site's
 search at it, by plain links. Catalonia is not concerned: the ICGC's data is downloaded by the app.

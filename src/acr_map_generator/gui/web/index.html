@@ -656,9 +656,10 @@
 <dialog id="site-files-dialog" class="small-dialog">
   <form method="dialog">
     <h2 data-i18n="route.site.heading">Spain: files to download by hand</h2>
-    <p data-i18n="route.site.why">Spain's finest data is given to a person only, on the site of the CNIG. Download the files there and put them in this folder: every project uses them.</p>
+    <p data-i18n="route.site.why">Spain's finest data is given to a person only, on the site of the CNIG. The 50 cm terrain must be there for the whole road before Fetch: a cell of the 5 m model is wider than the road. Download the files there and put them in this folder: every project uses them.</p>
     <p><code id="sf-folder"></code> <button id="sf-open" type="button" data-i18n="route.site.openFolder">Open the folder</button></p>
     <div id="sf-what"></div>
+    <p id="sf-none" class="muted small" hidden><span data-i18n="route.site.none">No 50 cm terrain on the site for this place? It is still being published.</span> <button id="sf-coarse" type="button" data-i18n="route.site.useCoarse">Fetch with 5 m there</button></p>
     <p class="muted small" data-i18n="route.site.help">Each button opens the site's search in your browser at some of the places where files are missing. Leave the files' names as they are. Then press Fetch: it uses what is in the folder.</p>
     <div class="actions"><button id="sf-again" type="button" data-i18n="route.site.again">Look again</button><button value="close" class="primary" data-i18n="common.close">Close</button></div>
   </form>

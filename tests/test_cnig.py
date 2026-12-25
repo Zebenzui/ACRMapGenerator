@@ -118,3 +118,42 @@ def test_kept_tiles_go_when_the_sheets_change(tmp_path):
     assert f.exists()
     manifest.drop_other_source(a, "terrain_fine", p.info.id, [f], ["a.tif", "b.tif"])
     assert not f.exists()
+
+
+def test_the_whole_road_must_have_the_50_cm_terrain(folder):
+    assert cnig.lacks(line(), 60, {}) == 1
+    raster(folder / "a.tif", E, N, 1000, 1000, 1.0)
+    assert 0 < cnig.lacks(line(), 60, {}) < 1
+    assert cnig.lacks(line(), 60, {"terrain": "copernicus_dem30"}) is None  # the stage file's own choice
+    raster(folder / "b.tif", E + 1000, N, 1000, 1000, 1.0)
+    assert cnig.lacks(line(), 60, {}) is None
+    assert cnig.lacks([(9.15, 42.15), (9.16, 42.16)], 60, {}) is None  # Corsica
+
+
+def test_a_fetch_stops_without_it_and_says_where_the_files_go(folder, capsys):
+    from types import SimpleNamespace
+
+    from acr_map_generator import pipeline
+    from acr_map_generator.core.stage import StageError
+
+    terrain = SimpleNamespace(coarse=False)
+    st = SimpleNamespace(name="z", line=line(), area=area(), config=SimpleNamespace(terrain=terrain))
+    for step in (pipeline._terrain, pipeline._corridor):
+        with pytest.raises(StageError, match="100% of the road has no 50 cm terrain") as e:
+            step(st)
+        assert str(cnig.folder()) in str(e.value)
+    terrain.coarse = True
+    pipeline._by_hand(st)
+    assert "WARNING: 100% of the road has no 50 cm terrain" in capsys.readouterr().out
+
+
+def test_the_5_m_terrain_accepted_is_kept_in_the_stage_file():
+    import tomllib
+
+    from acr_map_generator.core.stage import accept_coarse
+
+    text = '[stage]\nname = "Z"\n\n# the ground\n[terrain]\ncrs = "EPSG:25830"  # Spain\n\n[[links]]\ntitle = "t"\n'
+    new = accept_coarse(text)
+    assert tomllib.loads(new) == tomllib.loads(text) | {"terrain": {"crs": "EPSG:25830", "coarse": True}}
+    assert "# the ground" in new and accept_coarse(new) == new
+    assert tomllib.loads(accept_coarse('[stage]\nname = "Z"\n'))["terrain"] == {"coarse": True}

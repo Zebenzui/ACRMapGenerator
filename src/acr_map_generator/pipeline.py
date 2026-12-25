@@ -108,9 +108,28 @@ def _reach(st: Stage):
     return build_reach(st)
 
 
+def _by_hand(st: Stage) -> None:
+    """Stops where the road's terrain is in files the user has yet to download (Spain), but for a stage that takes the 5 m
+    model there ([terrain] coarse): the files may not be out yet."""
+    from .core.stage import StageError
+    from .process.corridor import BUFFER
+    from .sources import cnig
+
+    if lacks := cnig.lacks([p[:2] for p in st.line], BUFFER, st.area.sources):
+        share = f"{max(1, round(lacks * 100))}% of the road"
+        if st.config.terrain.coarse:
+            print(f"  WARNING: {share} has no 50 cm terrain: the 5 m model there, too rough for the shape of a road")
+            return
+        raise StageError(
+            f"{st.name}: {share} has no 50 cm terrain yet. Spain's is downloaded by hand: "
+            f"1 · Route, Files to download… says what is missing. The files go in {cnig.folder()}"
+        )
+
+
 def _terrain(st: Stage) -> Path:
     from .process.shafts import fill_shafts
 
+    _by_hand(st)
     out = _fetch("terrain")(st)
     fill_shafts(st, tiles_too=False)  # the corridor's are fetched later
     return out
@@ -120,6 +139,7 @@ def _corridor(st: Stage):
     from .process.corridor import fetch_corridor
     from .process.shafts import fill_shafts
 
+    _by_hand(st)  # the line may have grown since the terrain was fetched
     out = fetch_corridor(st)
     fill_shafts(st)
     return out

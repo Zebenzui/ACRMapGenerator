@@ -228,11 +228,12 @@ function drawSiteFiles() {
   const pct = (x) => `${Math.floor(x.share * 100)}%`;
   if (!v) return $("site-files").replaceChildren();
   const all = v.terrain.share === 1 && v.points.share === 1;
-  const note = el("div", { className: all ? "muted" : "notice", textContent: t(all ? "route.site.all" : "route.site.note", { terrain: pct(v.terrain), points: pct(v.points) }) });
+  const note = el("div", { className: v.must ? "error" : v.coarse ? "notice" : all ? "muted" : "notice", textContent: t(all ? "route.site.all" : v.must ? "route.site.must" : v.coarse ? "route.site.coarse" : "route.site.note", { terrain: pct(v.terrain), points: pct(v.points) }) });
   const more = el("button", { type: "button", textContent: t("route.site.show") });
   more.onclick = () => $("site-files-dialog").showModal();
   $("site-files").replaceChildren(note, more);
   $("sf-folder").textContent = v.folder;
+  $("sf-none").hidden = !v.must;
   $("sf-what").replaceChildren(
     ...["terrain", "points"].map((k) => {
       const kids = [el("p", { textContent: t(`route.site.${k}`, { share: pct(v[k]) }) })];
@@ -247,6 +248,13 @@ function drawSiteFiles() {
   );
 }
 $("sf-open").onclick = () => api("open_site_files").catch((e) => reportError(e.message));
+// the site has no 50 cm terrain there yet: the 5 m one on the rest of the road, after a warning
+$("sf-coarse").onclick = () => {
+  const o = siteFiles.o;
+  if (!o || !confirm(t("route.site.coarseAsk"))) return;
+  $("site-files-dialog").close();
+  startFetch([o.label], true);
+};
 $("sf-again").onclick = async () => {
   await loadSiteFiles();
   refreshFetch(); // a file put there makes the stage's data out of date
@@ -312,7 +320,7 @@ function markFetch() {
     span.title = s === "none" || s === "update" ? t(`route.fetch.tree.${s}`) : "";
   }
 }
-async function startFetch(labels) {
+async function startFetch(labels, coarse = false) {
   if (!labels.length) return;
   // the fetch reads the project as saved (the stages' route files): edits not saved are saved first
   if (anyEdits()) {
@@ -322,8 +330,24 @@ async function startFetch(labels) {
     labels = labels.filter((k) => state.outlines.some((o) => o.label === k));
     if (!labels.length) return;
   }
+  // files the user has yet to download (Spain's 50 cm terrain): those stages wait, the others are fetched
+  const wait = [];
   try {
-    build.job = await api("fetch", labels, state.opts);
+    for (const k of coarse ? [] : labels) if ((await api("site_files", k)).must) wait.push(k);
+  } catch (e) {
+    return reportError(e.message);
+  }
+  if (wait.length) {
+    labels = labels.filter((k) => !wait.includes(k));
+    if (state.stage && wait.includes(state.stage.label)) {
+      await loadSiteFiles();
+      $("site-files-dialog").showModal();
+    }
+    setStatus(t("route.site.wait", { stages: wait.map((k) => codeOf(state.outlines.find((o) => o.label === k)) || k).join(", ") }));
+    if (!labels.length) return;
+  }
+  try {
+    build.job = await api("fetch", labels, state.opts, coarse);
   } catch (e) {
     reportError(e.message);
     return;

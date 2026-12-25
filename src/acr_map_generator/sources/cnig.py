@@ -1,7 +1,8 @@
 """The CNIG's download centre (Spain): the finest data of the country, given to a person only (#63, discussion #547).
 The app downloads nothing there. It says which files a stage needs and opens the site's search at them; the user
 downloads them on the site and puts them in folder(), where the providers read them:
-- the 50 cm terrain (terrain/spain_mdt50.py);
+- the 50 cm terrain (terrain/spain_mdt50.py), which a stage must have all along its road (lacks): a road cannot be made
+  from the 5 m model, wider than the road in a cell;
 - the classified point cloud (pointcloud/spain_pnoa.py).
 Both are of the 3rd LiDAR coverage (2022-2025)."""
 
@@ -77,6 +78,15 @@ def needs(line: list[tuple[float, float]], around: float, far: float) -> dict | 
         "missing": [f"{e}-{n}-H{z}" for z, e, n in missing],
     }
     return out
+
+
+def lacks(line: list[tuple[float, float]], around: float, sources: dict[str, str]) -> float | None:
+    """The share (0-1) of a stage's road without the 50 cm terrain it must have, or None: all of it is there, the app has
+    the country's finest by itself, or the stage file names its own terrain ([terrain] sources)."""
+    if sources.get("terrain") or (need := needs(line, around, around)) is None:
+        return None
+    share = need["terrain"]["share"]
+    return 1 - share if share < 1 else None
 
 
 def _lonlat(xy: Iterable[tuple[float, float]], back: Transformer) -> list[tuple[float, float]]:
