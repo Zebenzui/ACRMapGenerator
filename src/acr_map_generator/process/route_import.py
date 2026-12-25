@@ -60,6 +60,7 @@ from ..core.trace import (
     stage_labels,
     surface_hint,
 )
+from ..native_terrain_texturing import start_text
 from .route import SNAP_WARN_M, Node, RoadGraph, _dijkstra, _key
 
 MATCH_SIGMA_M = 20.0  # edge cost grows with (distance to trace / sigma)^2
@@ -1059,6 +1060,7 @@ def stage_text(
         new_text = set_keys(new_text, "export.package", {"id": package_id(a.stage_id)})
     if created:  # the stage's working CRS (its country's, core.crs), whatever the template says
         new_text = set_keys(new_text, "terrain", {"crs": a.crs})
+        new_text = start_text(new_text, (read_location(project_of(path)) or location or {}).get("country"))
 
     # checks: the result parses and the written tables are valid
     new_raw = tomllib.loads(new_text)

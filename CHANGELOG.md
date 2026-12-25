@@ -28,6 +28,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   heights stay the same in the stages tried; its measured width can change a little (about 10 cm). Edges drawn by hand
   are kept.
 
+### Changed
+
+- **A new stage's ground is drawn in the game's own textures**, no longer in the aerial photo: 2 · Terrain, **Ground look**
+  starts with the regional style of the stage's country, and with its fields, meadows and forest where the app has a
+  land cover map (France, Estonia). The photo looked stretched and blurred on banks beside the road. It is still in the same list.
+  Stages made before keep the look they have.
+
 ### Fixed
 
 - **Distances with a variant picked are counted from its own start, the way it is driven**: under the mouse on the road

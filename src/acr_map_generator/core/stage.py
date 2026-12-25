@@ -1960,11 +1960,14 @@ def _off(line, ref) -> float:
 def new_stage(stage_id: str, location_id: str | None = None) -> Path:
     """Create <project>/<stage>/<stage>.toml from the template (and the project file, with TODOs, when the project
     is new)."""
+    from ..native_terrain_texturing import start_text
+
     if stage_path(stage_id) is not None:
         raise FileExistsError(stage_path(stage_id))
     out = stage_file_for(stage_id, location_id)
     write_location(out.parent.parent, {"id": out.parent.parent.name})
     out.parent.mkdir(parents=True, exist_ok=True)
     text = TEMPLATE.read_text(encoding="utf-8").replace("{{stage_id}}", stage_id)
+    text = start_text(text, (read_location(out.parent.parent) or {}).get("country"))
     out.write_text(text, encoding="utf-8", newline="\n")
     return out

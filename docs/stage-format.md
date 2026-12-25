@@ -794,11 +794,14 @@ changes are on their way to the game: not saved yet; saved but not in the last b
 `replay/cameras.json` was placed with another `[replay]`; Build the cameras runs the `replay_cameras` step now, as
 6 · Build does); or in the last build, so that 8 · Install puts them in the game.
 
-### `[native_ground]` (optional, off unless enabled)
+### `[native_ground]` (optional; on in a new stage file)
 
 The ground in the game drawn with the game's own tiling textures instead of the aerial imagery (the app's
 2 · Terrain, Ground look; `native_terrain_texturing.py`). Only the look: heights, triangles and what the car drives on
 stay the same, so a change needs no new build, only installing the stage again (8 · Install says it is out of date).
+
+A new stage file has it on, in the style of the stage's country and with `land_cover`. A stage file without the table has
+the aerial photo.
 
 The app shows one choice: the aerial photo (`enabled = false`), or the game's textures in a regional style, Wales (the
 defaults), Alsace, Monte Carlo or Greece. A style sets `grass`, `dirt`,
