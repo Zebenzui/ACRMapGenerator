@@ -29,6 +29,9 @@ if (Test-Path $Python) { $Python = (Resolve-Path $Python).Path }   # a path, not
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 New-Item -ItemType Directory -Force $Out, $Work, (Join-Path $Out 'bin') | Out-Null
 
+# MSBuild takes environment variables as properties, and release.yml's VERSION may be a commit: not a version to it
+Remove-Item env:VERSION -ErrorAction SilentlyContinue
+
 # the SDK 10, also where a newer one is there too (GitHub's machines): dotnet takes the global.json of the folder it runs in
 Set-Content (Join-Path $Work 'global.json') '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }'
 Push-Location $Work
