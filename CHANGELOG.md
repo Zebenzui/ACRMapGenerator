@@ -11,9 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Spain's 50 cm terrain and LiDAR point cloud, from files you download** (CNIG, 3rd coverage, #38, #63, #547): the
   CNIG's site gives them to a person only, so the app downloads nothing there. For a stage in Spain (Catalonia aside: the
-  app has its data by itself), Fetch needs the 50 cm terrain for the whole road; the point cloud, for the road's surface,
-  trees and buildings, is recommended. 1 · Route says how many of the files are there (3/5), and **Files to download…**
-  names the folders they go in (the project's `_cache/terrain/` and `_cache/lidar/`), lists what is missing and opens the
+  app has its data by itself), Fetch needs the 50 cm terrain for the whole road; a finished stage needs the point cloud too, as there are
+  no trees or buildings where a file of it is missing. 1 · Route says how many of the files are there (3/5), and **Files to download…**
+  names the folders they go in (the project's `_cache/terrain/` and `_cache/lidar/`), lists what is missing, the files with the most of the road first, and opens the
   site's search there in your browser. It counts a file put in its folder by itself, and has a **Fetch** button once the
   terrain is complete. Where the
   site has no 50 cm terrain yet, **Fetch with 5 m there** goes on after a warning: that is too rough for the shape of a

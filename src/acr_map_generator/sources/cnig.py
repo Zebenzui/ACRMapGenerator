@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import itertools
 import json
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -70,7 +71,8 @@ def needs(line: list[tuple[float, float]], around: float, far: float, there: Pat
     """What a stage's line (lon, lat) needs from the site: None where the app has the country's finest data by itself
     (outside Spain, Catalonia). Else {"terrain", "points"}, each {"share": of the road that has its files in the folder
     (0-1), "files": (there, needed), None where the sheets are not known (the Canaries), "places": [(lon, lat)] to search
-    the missing ones at}, and for the points "missing": the tiles' names. around: m of terrain either side of the road; far: m of points; there: a path
+    the missing ones at}, and for the points "missing": [{"name", "road":
+    share of the road on that tile}], the one with the most of it first, as their places. around: m of terrain either side of the road; far: m of points; there: a path
     in the project (project_of)."""
     from .pointcloud import spain_pnoa
     from .terrain import spain_mdt, spain_mdt50
@@ -104,12 +106,13 @@ def needs(line: list[tuple[float, float]], around: float, far: float, there: Pat
 
     zone = int(crs[-2:])  # stage_crs: EPSG:258xx, the Canaries' too
     want, have = spain_pnoa.squares(pts, far, zone), spain_pnoa.have(there)
-    missing = sorted(want - have.keys())
+    road = Counter((zone, int(x // 1000), int(y // 1000) + 1) for x, y in pts)
+    missing = sorted(want - have.keys(), key=lambda k: (-road[k], k))
     out["points"] = {
         "share": (len(want) - len(missing)) / len(want),  # 1 of 5 is 0.2: 1 - 4/5 is a hair less, shown as 19%
         "files": (len(want) - len(missing), len(want)),
         "places": _lonlat([((e + 0.5) * 1000, (n - 0.5) * 1000) for _, e, n in missing], back),
-        "missing": [f"{e}-{n}-H{z}" for z, e, n in missing],
+        "missing": [{"name": f"{e}-{n}-H{z}", "road": road[z, e, n] / len(pts)} for z, e, n in missing],
     }
     return out
 

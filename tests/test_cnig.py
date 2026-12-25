@@ -88,12 +88,16 @@ def test_ground_on_no_sheet_is_from_the_5_m_model(folder, build, monkeypatch):
 def test_what_a_stage_needs(folder):
     need = cnig.needs(line(), 60, 95, folder)
     assert need["terrain"]["share"] == 0 and need["points"]["share"] == 0
-    assert need["points"]["missing"] == ["288-4076-H30", "289-4076-H30"]
+    assert [m["name"] for m in need["points"]["missing"]] == ["288-4076-H30", "289-4076-H30"]
+    assert sum(m["road"] for m in need["points"]["missing"]) == pytest.approx(1)
+    points = cnig.needs([BACK.transform(E + x, N - 500) for x in (900, 1800)], 60, 95, folder)["points"]
+    assert points["missing"][0]["name"] == "289-4076-H30"  # the most road first
+    assert points["places"][0] == pytest.approx(BACK.transform(289_500, 4_075_500))
     raster(folder / "a.tif", E, N, 1000, 1000, 1.0)
     (folder / "PNOA_2024_AND_288-4076_H30_NPC02.laz").write_bytes(b"")
     need = cnig.needs(line(), 60, 95, folder)
     assert need["terrain"]["share"] == pytest.approx(740 / 1600, abs=0.03)  # up to 60 m from the sheet's edge
-    assert need["points"]["share"] == 0.5 and need["points"]["missing"] == ["289-4076-H30"]
+    assert need["points"]["share"] == 0.5 and [m["name"] for m in need["points"]["missing"]] == ["289-4076-H30"]
     raster(folder / "b.tif", E + 1000, N, 1000, 1000, 1.0)
     need = cnig.needs(line(), 60, 95, folder)
     assert need["terrain"] == {"share": 1.0, "files": (1, 1), "places": []}

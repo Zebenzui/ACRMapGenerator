@@ -1409,7 +1409,7 @@ class Api:
         """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py): {} where
         there are none, else {"must": whether Fetch waits for them, "coarse": whether the user took the 5 m terrain on
         the rest, "terrain", "points"}, the last two {"folder" they go in, "share" of the road that has them,
-        "files": [there, needed] or None (not known), "links" to search the rest on the site, "missing": tiles named}."""
+        "files": [there, needed] or None (not known), "links" to search the rest on the site, "missing": the points' tiles, {"name", "road": share of the road on it}}."""
         from ..sources import cnig
 
         need = self._cnig_needs(key)

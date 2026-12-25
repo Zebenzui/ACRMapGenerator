@@ -84,11 +84,11 @@ puts them, names unchanged, in the project's `_cache/terrain/` and `_cache/lidar
   goes on after a warning (`coarse = true` in the stage file's `[terrain]` table), and the sheets are taken once they
   are in the folder. A stage whose file names its own terrain (`sources = { terrain = "es_ign_mdt05" }` or
   `"copernicus_dem30"` in its `[terrain]` table) is fetched without them.
-- **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Recommended, not
-  needed.
+- **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Fetch works
+  without it, but where a tile is missing there are no trees or buildings, so a finished stage needs it.
 
 1 · Route says how many of a stage's files are there (for the terrain in the Canaries, whose sheets the app does not know,
-how much of the road has them); **Files to download…** there lists what is missing and opens the site's search at it, by
+how much of the road has them); **Files to download…** there lists what is missing, the tiles with the most of the road first, and opens the site's search at it, by
 plain links. While it is open it looks at the folders every 2 seconds: a file put there is counted once it is copied whole,
 and **Fetch** appears when the road's terrain is complete. Catalonia is not concerned: the ICGC's data is downloaded by the app.
 

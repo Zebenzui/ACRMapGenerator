@@ -207,7 +207,7 @@ function landuseNote(label) {
   return el("div", { className: "muted", textContent: `${was} ${f.answers === false ? t("route.imagery.stillDown") : t("route.imagery.asking")}` });
 }
 // the files a stage needs that the country's site gives to a person only (Spain): what is missing, where they go
-const siteFiles = { o: null, v: null };
+const siteFiles = { o: null, v: null, open: false };
 // asks what is there; true when that is not what was shown
 async function loadSiteFiles() {
   const o = state.stage;
@@ -255,7 +255,8 @@ function drawSiteFiles() {
   $("sf-what").replaceChildren(
     ...["terrain", "points"].map((k) => {
       const kids = [el("p", {}, `${t(`route.site.${k}`)} `, el("b", { textContent: `${there(v[k])}${v[k].share === 1 ? " ✓" : ""}` }))];
-      if (v[k].missing.length) kids.push(el("p", { className: "muted small", textContent: t("route.site.missing", { names: v[k].missing.join(", ") }) }));
+      kids.push(el("p", { className: "muted small", textContent: t(v[k].share === 1 ? "route.site.complete" : `route.site.${k}Name`) }));
+      if (v[k].missing.length) kids.push(missingFiles(v[k].missing));
       for (let i = 0; i < v[k].links.length; i++) {
         const b = el("button", { type: "button", textContent: v[k].links.length > 1 ? t("route.site.searchPart", { n: i + 1, total: v[k].links.length }) : t("route.site.search") });
         b.onclick = () => window.pywebview.api.open_url(v[k].links[i]);
@@ -267,6 +268,15 @@ function drawSiteFiles() {
       return el("div", {}, ...kids);
     })
   );
+}
+// the files missing, those with the most of the road first: that one in a line, which opens to all of them
+function missingFiles(files) {
+  const name = (m) => `${m.name} (${m.road ? t("route.site.onRoad", { share: `${Math.max(1, Math.round(m.road * 100))}%` }) : t("route.site.beside")})`;
+  const first = name(files[0]);
+  const more = files.length - 1;
+  const list = el("details", { className: "small", open: siteFiles.open }, el("summary", { textContent: more ? t("route.site.missingMore", { first, more }) : t("route.site.missing", { first }) }), el("ul", {}, ...files.map((m) => el("li", { textContent: name(m) }))));
+  list.firstChild.onclick = () => (siteFiles.open = !list.open); // kept when the window is drawn again
+  return list;
 }
 // the site has no 50 cm terrain there yet: the 5 m one on the rest of the road, after a warning
 $("sf-coarse").onclick = () => {
