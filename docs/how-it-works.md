@@ -147,6 +147,10 @@ meadow, forest, scrub, yard, wetland, or none (water, the road, other open land)
 are left out: too narrow for the ground's triangles in the game, they would show here and there only. In France
 several maps lie over each other, woods over the farm parcels ([data-sources.md](data-sources.md#france)).
 
+**Woods the map misses come from the point cloud** (`process/tree_cover.py`; Spain now): where the map says scrub, bare
+ground or a watercourse and trees over 3 m cover half of the 22 m around, the ground is forest. Nothing is downloaded for
+it.
+
 **A field's state is read from the aerial photo**, as the map only knows that it is a field: the median of its pixels, 5 m
 in from the outline, so one field has one class and a shadow on it does not count. Green, or ripe and harvested; never
 bare soil, which colour does not tell from ripe cereal. A vineyard is told the same way: grass between the rows, or bare earth. It is the state on the day of the photo, and a field the map has

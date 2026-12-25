@@ -202,7 +202,10 @@ class LandUseProvider(Provider, Protocol):
     the year); changed, the squares kept are fetched again.
 
     Optional, `square`: m, how large a square is asked for at a time, where 4 km (process/landuse.py) holds more than the
-    server gives in good time."""
+    server gives in good time.
+
+    Optional, `may_be_wood(feature)`: whether the source says too little of what stands there (bare ground, a mixture)
+    to rule out a wood; the point cloud then decides (process/tree_cover.py)."""
 
     params: dict
 

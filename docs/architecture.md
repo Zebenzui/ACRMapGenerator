@@ -90,6 +90,7 @@ src/acr_map_generator/
     imagery.py     aerial imagery tiles around the route (two tiers, no finer than the source; projected grid, cached JPEG)
     landuse.py     the land use outlines along the route, kept by 4 km squares; a server that is down stops nothing
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
+    tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
     centreline.py  LiDAR road centreline, width, crossfall, bridges
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
@@ -267,7 +268,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | vista | reach | 25 m DTM ~5 km around the route |
 | imagery | reach | aerial imagery around the route |
 | landuse | reach | outlines of fields, meadows, forest, yards and wetland around the route (France: BD TOPO, RPG; Estonia: ETAK; Spain: SIOSE AR, SIGPAC), by squares of 4 km (Spain 1 km); a server that fails leaves a warning and the squares not there, asked for again by the next Fetch (a build leaves them) |
-| ground_classes | reach, landuse, imagery | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
+| ground_classes | reach, landuse, imagery, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |

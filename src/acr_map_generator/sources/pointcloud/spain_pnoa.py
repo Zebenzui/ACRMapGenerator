@@ -128,6 +128,10 @@ class SpainPnoa:
         """The files a stage there is built from: one added makes its steps out of date (pipeline)."""
         return [f.name for f in self._over(area.projected_bbox(), area.root)]
 
+    def whole_files(self, area: Area) -> list[Path]:
+        """The user's files over the stage (process/tree_cover.py)."""
+        return self._over(area.projected_bbox(), area.root)
+
     def _over(self, bbox: tuple[float, float, float, float], there: Path | None) -> list[Path]:
         out = []
         for (zone, e, n), f in sorted(have(there).items()):

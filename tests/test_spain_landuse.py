@@ -162,6 +162,17 @@ def test_what_lies_on_top():
     assert at((CROP, "5"), lake) == "" and at((CROP, "330"), field) == "crop"
 
 
+def test_what_can_be_a_wood_all_the_same():
+    """Scrub, mixtures, bare ground and a ravine; no lake, no declared crop, no olive grove."""
+    p = _provider()
+
+    def maybe(layer, *kinds):
+        return {k for k in kinds if p.may_be_wood({"layer": layer, "type": k})}
+
+    assert maybe(SIOSE, *es.COVER) == {"260", "330", "340", "354", "511"}
+    assert maybe(CROP, *es.CROPS) == set()
+
+
 def test_requests(server):
     """Each service in its own CRS, longitude first; what comes in the stage's; a farmer's file number is not kept."""
     p = _provider()

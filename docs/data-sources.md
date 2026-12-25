@@ -265,7 +265,7 @@ With Catalonia, the Balearics and the Canaries. Two sources (no key; checked 202
 
 | Source | What | Class |
 |---|---|---|
-| Water of SIOSE AR | rivers, lakes, reservoirs, pools, the sea | none, whatever lies below |
+| Water of SIOSE AR | rivers, lakes, reservoirs, pools, the sea | none, whatever lies below; a river's parcel can be a wood (below) |
 | SIGPAC `cultivo_declarado` | cereals, sunflower, pulses, vegetables, fallow, stubble | field: green or ripe, by the aerial photo |
 | | olives, vines, almonds, citrus and other fruit, nuts | grass or bare earth between the rows (meadow or soil), by the aerial photo |
 | | lucerne, clover, sown grass | meadow |
@@ -290,7 +290,12 @@ With Catalonia, the Balearics and the Canaries. Two sources (no key; checked 202
   come without their use there, so they are not asked for.
 - **Looked at** over the aerial photo in eight places of 1 km² (Castellón, Jaén, Asturias, Navarre, Galicia, Tenerife,
   Mallorca, Catalonia): fields, terraces, woods, scrub and villages lie where the photo has them. Not right: a wood
-  felled after 2017 stays a wood, and open ground in a town (streets, squares) has no class.
+  felled after 2017 stays a wood where the map has it as one, and open ground in a town (streets, squares) has no class.
+- **Woods the map does not have**: SIOSE has pine woods as scrub (330), and a dry ravine 50 m wide as a watercourse
+  (511: the land register's whole parcel). Its scrub, mixtures (340, 260), bare ground (354) and watercourses are
+  therefore checked against the LiDAR point cloud, and are forest where trees over 3 m stand close together (half of the
+  22 m around; `process/tree_cover.py`). On a 1 km stage in Castellón that is 17 ha more, and they lie on the woods of the
+  photo. Only files the stage has are read: where none is, the map stands as it is.
 - **Time**: SIOSE gives about 100 outlines a second, so Spain is asked by squares of 1 km, not 4: the 6 squares of a 1 km
   stage in Castellón took 50 s. They are kept, as everywhere.
 - Not taken: SIOSE's edition of 2020 (not on the service), the land use layer of the same WFS (what land is used for, not
@@ -309,6 +314,8 @@ With Catalonia, the Balearics and the Canaries. Two sources (no key; checked 202
    Else the functions of `LandUseProvider` ([architecture.md](architecture.md#data-kinds-and-providers)).
 3. List every sort of land the source has, also those without a class: `""` where what lies below
    shows, `CLEAR` where nothing may (water, rock). One not listed is warned of at each build.
+   Sorts that are often a wood in truth (scrub, bare ground) go in the layer's `unsure`: the point cloud decides there, if
+   its provider has `whole_files` (Spain and Catalonia now).
 4. A country without a provider of any kind yet needs its border (`scripts/make_borders.py`).
 5. Look at the classes over the aerial photo (the map's Land cover view), then add the source here, in
    [licensing.md](licensing.md#source-data) and in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). A test
