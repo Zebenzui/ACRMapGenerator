@@ -7,7 +7,8 @@
 # - acr_map_generator\: the package's sources, not only its bytecode: the pipeline hashes each step's .py files to
 #   know which steps are out of date (pipeline._code_hash), and the window serves gui\web\.
 # - builder\, tools\, locations\_template.toml, examples\: as in the source tree (builder\ without work\ or build
-#   output). The builder's tools are still built on the user's PC by Install (.NET SDK, cargo).
+#   output). Its tools, finished, are put into _internal\prebuilt\ by the workflow afterwards (packaging/prebuilt.ps1);
+#   a package made without them builds its tools on the user's PC (.NET SDK, cargo), as the source tree does.
 # The workflow puts the licences next to the programs, where they are seen.
 
 import os

@@ -186,8 +186,8 @@ Function OpenProjectPage
   ExecShell "open" "${URL}"
 FunctionEnd
 
-; What 6 · Install needs besides the app (install.requirements checks them and gives the winget commands): the builder
-; still builds its tools on the PC. Each line links its download page.
+; What 8 · Install needs besides the app (install.requirements checks it and gives the winget command). The builder's
+; tools are in the package (packaging/prebuilt.ps1). The line links its download page.
 !macro REQUIREMENT y name url
   ${NSD_CreateLabel} 0u ${y}u 130u 10u "${name}"
   Pop $0
@@ -198,16 +198,13 @@ FunctionEnd
 !macroend
 
 Function RequirementsPage
-  !insertmacro MUI_HEADER_TEXT "What else you need" "Only to put stages in the game (6 · Install)."
+  !insertmacro MUI_HEADER_TEXT "What else you need" "Only to put stages in the game (8 · Install)."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0u 0u 300u 36u "Drawing routes and building stages works with the app alone. To put the stages in the game, 6 · Install builds the builder's tools on this PC and needs these; install them now or later, the app checks them and says what is missing:"
+  ${NSD_CreateLabel} 0u 0u 300u 36u "Drawing routes and building stages works with the app alone. To put the stages in the game, 8 · Install needs PowerShell 7, which is free; install it now or later, the app checks it and says when it is missing:"
   Pop $0
   !insertmacro REQUIREMENT 42 "PowerShell 7" "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"
-  !insertmacro REQUIREMENT 56 ".NET SDK 10" "https://dotnet.microsoft.com/download/dotnet/10.0"
-  !insertmacro REQUIREMENT 70 "Rust (cargo)" "https://rustup.rs"
-  !insertmacro REQUIREMENT 84 "C++ Build Tools (for Rust)" "https://visualstudio.microsoft.com/visual-cpp-build-tools/"
-  ${NSD_CreateLabel} 0u 104u 300u 30u "In the C++ Build Tools installer, choose the workload Desktop development with C++. The game itself (Assetto Corsa Rally, from Steam) is found by the app."
+  ${NSD_CreateLabel} 0u 62u 300u 30u "The game itself (Assetto Corsa Rally, from Steam) is found by the app."
   Pop $0
   nsDialogs::Show
 FunctionEnd
