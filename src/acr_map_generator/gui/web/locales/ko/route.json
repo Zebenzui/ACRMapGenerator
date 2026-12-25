@@ -114,7 +114,7 @@
   "route.site.points": "2. LiDAR 포인트 클라우드. 스테이지를 완성하려면 필요: 파일이 없는 곳에는 나무와 건물이 나오지 않습니다. 파일:",
   "route.site.missing": "없는 파일: {{first}}",
   "route.site.terrainName": "MDT50CM-….tif (MDT50 cm, 3차)",
-  "route.site.pointsName": "PNOA_….laz (LiDAR, 3차). 없어도 Fetch해서 도로를 먼저 볼 수 있습니다.",
+  "route.site.pointsName": "PNOA_….laz (LiDAR, 3차). 없어도 Fetch해서 도로를 먼저 볼 수 있습니다. 이 목록에 있는 파일만 필요합니다. 사이트에는 같은 땅이 두 UTM 구역(H30, H31)의 파일로 두 번 나올 수 있습니다.",
   "route.site.complete": "다 있습니다. 더 받을 것이 없습니다.",
   "route.site.missingMore": "없는 파일: {{first}} 외 {{more}}개",
   "route.site.onRoad": "도로의 {{share}}",

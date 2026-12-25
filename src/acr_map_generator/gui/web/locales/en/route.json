@@ -114,7 +114,7 @@
   "route.site.points": "2. LiDAR point cloud. Needed for a finished stage: where a file is missing there are no trees or buildings. Files:",
   "route.site.missing": "Missing: {{first}}",
   "route.site.terrainName": "MDT50CM-….tif (MDT50 cm, 3rd coverage)",
-  "route.site.pointsName": "PNOA_….laz (LiDAR, 3rd coverage). Fetch works without it, to look at the road first.",
+  "route.site.pointsName": "PNOA_….laz (LiDAR, 3rd coverage). Fetch works without it, to look at the road first. Only the files listed here are needed: the site can list the same ground twice, for two UTM zones (H30, H31).",
   "route.site.complete": "All there, nothing more to download.",
   "route.site.missingMore": "Missing: {{first}} and {{more}} more",
   "route.site.onRoad": "{{share}} of the road",

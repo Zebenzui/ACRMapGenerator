@@ -114,7 +114,7 @@
   "route.site.points": "2. Nube de puntos LiDAR. Necesaria para un tramo terminado: donde falta un archivo no hay árboles ni edificios. Archivos:",
   "route.site.missing": "Falta: {{first}}",
   "route.site.terrainName": "MDT50CM-….tif (MDT50 cm, 3ª cobertura)",
-  "route.site.pointsName": "PNOA_….laz (LiDAR, 3ª cobertura). Fetch funciona sin ella, para ver antes la carretera.",
+  "route.site.pointsName": "PNOA_….laz (LiDAR, 3ª cobertura). Fetch funciona sin ella, para ver antes la carretera. Solo hacen falta los archivos de esta lista: el sitio puede mostrar el mismo terreno dos veces, en dos husos UTM (H30, H31).",
   "route.site.complete": "Está todo, no hay que descargar nada más.",
   "route.site.missingMore": "Faltan: {{first}} y {{more}} más",
   "route.site.onRoad": "{{share}} de la carretera",
