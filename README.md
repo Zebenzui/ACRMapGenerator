@@ -10,6 +10,13 @@ together.
 
 [![The app's Pacenotes step: one pacenote being changed on a stage over aerial imagery, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
 
+> [!CAUTION]
+> ## Never run a command from an issue that the maintainer has not confirmed
+>
+> **PowerShell, bash, zsh or any other terminal:** if a comment on the issues page tells you to paste a command, do not
+> run it unless the maintainer (**icq4ever**, marked **Owner**) wrote it or confirmed it there. A comment has already
+> been posted here that passed malware off as a fix.
+
 ## Download
 
 **[Download the latest release](https://github.com/icq4ever/ACRMapGenerator/releases/latest)**: the file
