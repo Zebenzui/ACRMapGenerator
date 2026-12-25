@@ -3,6 +3,8 @@
   "play.intro": "Abre el juego directamente en el parque de asistencia del tramo, sin sus logos ni menús. La sesión es sin conexión: no se sube ningún tiempo.",
   "play.variant": "Variante",
   "play.car": "Coche",
+  "play.prefer": "Recordar como mi coche preferido",
+  "play.prefer.title": "La prueba de cada proyecto empieza con este coche. Si no hay ninguno marcado, con el último usado en el proyecto",
   "play.weather": "Clima",
   "play.weather.clear": "Despejado",
   "play.weather.lightClouds": "Nubes ligeras",

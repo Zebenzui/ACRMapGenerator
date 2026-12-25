@@ -40,6 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   placing.
 - **Spectator groups that are not all alike** (3 · Props, #420): each one stands another way, in parties and not in
   rows, and Shuffle on its card changes it. Ctrl+D adds a group of as many people, standing another way.
+- **A preferred car for Test play** (8 · Install): tick **Remember as my preferred car** under the car, and every project's
+  Test play starts with it. Another car can be picked for once; it stays the preferred one until it is unticked. Without
+  one, a project starts with the car it was played with last, as before.
 
 ### Changed
 

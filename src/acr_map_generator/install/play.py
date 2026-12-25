@@ -89,6 +89,7 @@ WEATHERS = {
     "blizzard": 10,
 }
 SNOW = ("lightSnow", "heavySnow", "blizzard")
+PREFERRED = "play_car"  # settings.json: the car every project's Test play starts with; not set: the project's last one
 DEFAULT = {"variant": "", "car": "AlpineA110", "weather": "clear", "hour": 10.0, "wet": 0.0}
 
 
@@ -197,9 +198,31 @@ def clean_choice(choice: dict | None) -> dict:
     }
 
 
+def preferred_car() -> str | None:
+    """The car kept as the preferred one; None without one, or when the game does not have it."""
+    car = paths.load_settings().get(PREFERRED)
+    return car if car in {x["id"] for x in cars()} else None
+
+
+def prefer_car(car: str | None) -> str | None:
+    """Keep a car as the preferred one, for every project (None: none any more)."""
+    if car is not None and car not in {x["id"] for x in cars()}:
+        raise ValueError(f"no such car in the game: {car}")
+    s = paths.load_settings()
+    s.pop(PREFERRED, None)
+    if car:
+        s[PREFERRED] = car
+    paths.save_settings(s)
+    return preferred_car()
+
+
 def read_choice(project: Path | None, stage_id: str) -> dict:
-    """The choice made last: the car, weather, time and road of the project's, the variant of this stage's."""
-    kept = paths.load_settings().get("play", {}).get(str(Path(project).resolve()), {}) if project else {}
+    """The choice made last: the car, weather, time and road of the project's, the variant of this stage's. The
+    preferred car, when there is one, goes before the project's last."""
+    s = paths.load_settings()
+    kept = s.get("play", {}).get(str(Path(project).resolve()), {}) if project else {}
+    if car := preferred_car():
+        kept = {**kept, "car": car}
     return clean_choice({**kept, "variant": (kept.get("variants") or {}).get(stage_id, "")})
 
 
@@ -273,6 +296,7 @@ def options(project: Path | None, stage_id: str, acr: str) -> dict:
     return {
         "variants": [{k: v[k] for k in ("name", "label")} for v in stage["variants"]],
         "cars": cars(),
+        "preferred": preferred_car(),
         "weathers": kinds,
         "snow": list(SNOW),
         "choice": choice,
