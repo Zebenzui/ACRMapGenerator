@@ -268,7 +268,8 @@ function drawDetail(p, relabel = false) {
         best = j;
       }
     }
-    hover.setTooltipContent(`${km(cum[best])} · ${roadAt(p.road_runs, cum[best])}`);
+    // with a variant open, its km the way it is driven
+    hover.setTooltipContent(`${km(variants.routeKm(p.route, cum[best]))} · ${roadAt(p.road_runs, cum[best])}`);
   });
 
   drawStageMarks();

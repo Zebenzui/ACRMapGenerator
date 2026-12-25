@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the point cloud for the road's surface, trees and buildings. A file added later makes the stage's data out of date, so
   the next Fetch takes it in.
 
+### Fixed
+
+- **Distances with a variant picked are counted from its own start, the way it is driven**: under the mouse on the road
+  and on the surface marks in 1 · Route, on the roadside in 4 · Pacenotes, 5 · Cameras and 6 · Build, and on the side
+  roads and the stretches under trees in 6 · Build. They were the full stage's, so a reversed variant's went down towards
+  its finish. A place before its start is less than 0.
+
 ## [0.12.0] - 2026-12-24
 
 ### Added
