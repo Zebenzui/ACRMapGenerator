@@ -72,7 +72,7 @@ def needs(line: list[tuple[float, float]], around: float, far: float) -> dict | 
     want, have = spain_pnoa.squares(pts, far, zone), spain_pnoa.have()
     missing = sorted(want - have.keys())
     out["points"] = {
-        "share": 1 - len(missing) / len(want),
+        "share": (len(want) - len(missing)) / len(want),  # 1 of 5 is 0.2: 1 - 4/5 is a hair less, shown as 19%
         "places": _lonlat([((e + 0.5) * 1000, (n - 0.5) * 1000) for _, e, n in missing], back),
         "missing": [f"{e}-{n}-H{z}" for z, e, n in missing],
     }
