@@ -30,6 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **8 · Install: the .NET tools it builds on your PC (`acr-additive`, `acr-ref`, `acr-play`) are one `.exe` each**, no longer an
+  `.exe` with about 30 DLLs. Windows' Smart App Control stopped `acr-additive.dll` on a PC that has it on, so the mappings
+  could not be checked (#573). Not tried on such a PC yet: Windows may still stop the `.exe` or the Oodle library. What the
+  tools make is the same.
 - **Distances with a variant picked are counted from its own start, the way it is driven**: under the mouse on the road
   and on the surface marks in 1 · Route, on the roadside in 4 · Pacenotes, 5 · Cameras and 6 · Build, and on the side
   roads and the stretches under trees in 6 · Build. They were the full stage's, so a reversed variant's went down towards
