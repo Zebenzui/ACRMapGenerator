@@ -451,7 +451,7 @@ def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
             (
                 None,
                 "check tool",
-                ["dotnet", "build", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
+                ["dotnet", "publish", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
             ),
             # any game build: the one acr-mappings was verified on is older than the game soon after each update, and
             # validate tells whether the mappings are good. --force: those that failed it are not taken from the cache.
