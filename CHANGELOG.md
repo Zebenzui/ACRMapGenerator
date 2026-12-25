@@ -33,6 +33,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   stage. Where the map has scrub, bare ground or a watercourse and the LiDAR has trees standing close together, it is
   forest. A stage in Spain made before gets it with its next Fetch and Build. Land use from a WFS that gives GML only, or an OGC API, can now be
   read for other countries too.
+- **Quicker placing of the rally items by hand** (3 · Props, #420): what a tool puts is seen under the cursor, with its
+  model and colour, and Shift with the mouse wheel turns it 15° a step (with Ctrl too 5°; Q and E now 1°, were 5°, and with Shift 15°) before the click, as it
+  turns the one picked. The turn is kept from the road, so the next ones follow its bends. Ctrl+D adds another like the one
+  picked, with its model, colour and turn. The tool's card chooses the model and the colour before
+  placing.
+- **Spectator groups that are not all alike** (3 · Props, #420): each one stands another way, in parties and not in
+  rows, and Shuffle on its card changes it. Ctrl+D adds a group of as many people, standing another way.
 
 ### Changed
 

@@ -270,6 +270,7 @@ variants.middle = function () {
 // name: null for the full stage. quiet: the step that picks it shows it already (its Ctrl+Z), the others are not told
 variants.pick = function (name, quiet = false) {
   const was = variants.open;
+  if (name !== was) rally.settle(); // a turn still shown only goes to the variant it was made on
   variants.open = name;
   variants.naming = false;
   variants.redraw();
