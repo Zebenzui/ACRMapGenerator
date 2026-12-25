@@ -38,8 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   turns the one picked. The turn is kept from the road, so the next ones follow its bends. Ctrl+D adds another like the one
   picked, with its model, colour and turn. The tool's card chooses the model and the colour before
   placing.
-- **Spectator groups that are not all alike** (3 · Props, #420): each one stands another way, and Shuffle on its card
-  changes it.
+- **Spectator groups that are not all alike** (3 · Props, #420): each one stands another way, in parties and not in
+  rows, and Shuffle on its card changes it. Ctrl+D adds a group of as many people, standing another way.
 
 ### Changed
 

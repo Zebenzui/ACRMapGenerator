@@ -116,6 +116,7 @@
   "props.group.count.title": "Cuántas personas, de {{least}} a {{most}}; el siguiente grupo tendrá las mismas",
   "props.group.faceRoad": "Mirar hacia la carretera",
   "props.group.faceRoad.title": "Todo el grupo hacia la carretera que tiene al lado",
+  "props.group.more.title": "Otro grupo con las mismas personas, con el mismo giro respecto a la carretera y colocadas de otra forma: haz clic dónde (Ctrl+D)",
   "props.group.shuffle": "Barajar",
   "props.group.shuffle.title": "Las mismas personas en el mismo sitio, colocadas de otra manera",
   "props.group.split": "Separar",

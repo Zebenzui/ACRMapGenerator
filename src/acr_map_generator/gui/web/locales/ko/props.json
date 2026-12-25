@@ -115,6 +115,7 @@
   "props.group.count.title": "사람 수 {{least}}~{{most}}명. 다음 그룹도 같은 수로 놓습니다",
   "props.group.faceRoad": "도로 쪽으로",
   "props.group.faceRoad.title": "그룹 전체를 옆 도로 쪽으로 돌립니다",
+  "props.group.more.title": "도로에서 같은 각도로 같은 인원의 그룹을 하나 더(서 있는 모습은 다름): 놓을 곳을 클릭(Ctrl+D)",
   "props.group.shuffle": "다시 섞기",
   "props.group.shuffle.title": "같은 자리에 같은 수의 사람을 다르게 세웁니다",
   "props.group.split": "나누기",

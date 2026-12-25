@@ -116,6 +116,7 @@
   "props.group.count.title": "How many people, {{least}} to {{most}}; the next group has as many",
   "props.group.faceRoad": "Face the road",
   "props.group.faceRoad.title": "The whole group to the road beside it",
+  "props.group.more.title": "Another group of as many, turned from the road as it is, its people standing another way: click where (Ctrl+D)",
   "props.group.shuffle": "Shuffle",
   "props.group.shuffle.title": "As many people in the same place, standing another way",
   "props.group.split": "Split",

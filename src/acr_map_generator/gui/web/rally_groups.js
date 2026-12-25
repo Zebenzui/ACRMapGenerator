@@ -11,24 +11,36 @@ const groupCount = (n) => Math.min(GROUP_MOST, Math.max(GROUP_LEAST, Math.round(
 rally.groupSize = 8; // the next one's: what the last one's card said
 
 // how many people stand, seen from the middle of the front row, in metres: x to their right, y forward (0 at the
-// front, less behind), turn in degrees. They stand in files of one to four, some closer together than others, at least
-// half a metre apart; another seed, another way
+// front, less behind), turn in degrees. They stand in parties of one to four, each person at one of the free places beside
+// their party, rather nearer the front: no rows and no files; another seed, another way
 rally.newSeed = () => 1 + Math.floor(Math.random() * 9999);
 rally.groupLayout = function (n, seed) {
-  const by = (i, k) => {
-    const v = Math.sin(i * 12.9898 + k * 78.233 + seed * 37.719) * 43758.5453;
-    return v - Math.floor(v); // 0 to 1, the same for the same person and seed
+  const APART = 0.6; // m between two at least
+  let state = seed * 2654435761;
+  const by = (a, b) => {
+    // from a to b, the same ones again from the same seed (mulberry32)
+    state = (state + 0x6d2b79f5) | 0;
+    let v = Math.imul(state ^ (state >>> 15), 1 | state);
+    v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
+    return a + (((v ^ (v >>> 14)) >>> 0) / 4294967296) * (b - a);
   };
-  const deep = n < 5 ? 1 : n < 16 ? 3 : 4;
+  const beside = () => by(-1, 1) + by(-1, 1) + by(-1, 1); // mostly near 0
+  const wide = 1.5 + 0.5 * n;
   const out = [];
-  for (let file = 0, x = 0; out.length < n; file++) {
-    const many = Math.min(n - out.length, 1 + Math.floor(by(file, 4) * deep));
-    for (let k = 0, y = -by(file, 5) * 0.8; k < many; k++) {
-      const i = out.length;
-      out.push({ x: x + (by(i, 1) - 0.5) * 0.25, y, turn: (by(i, 3) - 0.5) * 60 });
-      y -= 0.95 + by(i, 2) * 0.5;
+  while (out.length < n) {
+    const middle = by(-wide / 2, wide / 2);
+    for (let left = Math.min(n - out.length, Math.floor(by(1, 5))); left > 0; left--) {
+      let best = null;
+      for (let spread = 0.8; !best; spread += 0.2) {
+        const room = by(APART, 1); // (nothing free beside them: further along)
+        for (let k = 0; k < 12; k++) {
+          const at = { x: middle + beside() * spread, y: -by(0, 2.8), turn: by(-30, 30) };
+          const back = -at.y + by(0, 1.2);
+          if ((!best || back < best.back) && out.every((p) => Math.hypot(p.x - at.x, p.y - at.y) >= room)) best = { ...at, back };
+        }
+      }
+      out.push(best);
     }
-    x += 0.8 + by(file, 6) ** 2 * 1.2;
   }
   const xs = out.map((p) => p.x);
   const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
@@ -164,7 +176,7 @@ rally.groupCard = function (i) {
   deg.onchange = () => turn(+deg.value || 0, "props.did.turned");
   const road = el("button", { textContent: t("props.group.faceRoad"), title: t("props.group.faceRoad.title") });
   road.onclick = () => turn(rally.facing("spectator", L.latLng(frame.at[1], frame.at[0])), "props.did.turned");
-  const more = el("button", { textContent: t("props.card.more"), title: t("props.card.more.title") });
+  const more = el("button", { textContent: t("props.card.more"), title: t("props.group.more.title") });
   more.onclick = () => rally.oneMore(i);
   const split = el("button", { textContent: t("props.group.split"), title: t("props.group.split.title") });
   split.onclick = () => {
