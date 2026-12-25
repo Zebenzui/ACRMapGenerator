@@ -1,6 +1,7 @@
 """The ground's look in the game: the game's own tiling textures instead of the aerial imagery.
 
-A stage file's [native_ground] (the app's 2 · Terrain, Ground look): off by default. On, 8 · Install builds the stage
+A stage file's [native_ground] (the app's 2 · Terrain, Ground look): a new stage file has it on (start_text), one
+without the table keeps the aerial imagery. On, 8 · Install builds the stage
 with the builder's native ground (builder/config/native-ground.toml, tools/acr-ref/NativeGround.cs; gen-ir-spec.ps1
 -NativeGround): each terrain triangle drawn with one of the game's own ground textures by its surface code (the verge),
 its slope (dirt on banks, rock on the steepest faces) or the default (grass), several textures of a class mixed in
@@ -106,7 +107,8 @@ TILE_SCALES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)  # the app's Texture size choices
 
 
 class NativeGroundConfig(BaseModel):
-    """[native_ground]: the game's own ground textures instead of the aerial imagery (off by default)."""
+    """[native_ground]: the game's own ground textures instead of the aerial imagery (off in a file without the table; a
+    new stage file has it on: start_text)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -190,6 +192,12 @@ def set_text(text: str, change: dict) -> str:
     return replace_blocks(text, {"native_ground": block(cfg)})
 
 
+def start_text(text: str, country: str | None) -> str:
+    """A new stage file's text with the ground in the game's own textures: its country's regional style, and its land
+    cover map where the app reads one. Stage files made before are left as they are."""
+    return set_text(text, {"enabled": True, "land_cover": True} | STYLES[style_for(country)])
+
+
 def style_of(cfg: dict) -> str:
     """The regional style a [native_ground]'s textures make, "custom" for any other mix."""
     return next((s for s, by in STYLES.items() if all(cfg[c] == by[c] for c in CLASSES)), "custom")
@@ -211,26 +219,40 @@ def style_for(country: str | None) -> str:
     return COUNTRY_STYLE.get(country or "", "wales")
 
 
-def _country(stage_id: str) -> str | None:
+def _loaded(stage_id: str):
+    """The stage (core.stage.Stage), read once for all the Ground look asks of it; None when it does not load."""
     from .core.stage import StageError, load_stage
 
     try:
-        return load_stage(stage_id).config.location.country
+        return load_stage(stage_id)
     except (FileNotFoundError, StageError):
         return None
 
 
-def land_cover_map(stage_id: str) -> str:
-    """Where a stage's land cover map stands: "none" (no source serves the stage), "build" (one does, but its Stage IR
-    holds no map yet: Fetch and Build) or "ready"."""
-    from .builds.view_cache import ir_paths
-    from .core import registry
-    from .core.stage import StageError, load_stage
+def _country(st) -> str | None:
+    """The stage's country (st: its core.stage.Stage; None when it does not load)."""
+    return st.config.location.country if st is not None else None
+
+
+def _project_country(stage_id: str) -> str | None:
+    """The country of the project a stage without a file will be in; None when it has none yet."""
+    from .core.stage import StageError, read_location, stage_file_for
 
     try:
-        st = load_stage(stage_id)
+        return (read_location(stage_file_for(stage_id).parent.parent) or {}).get("country")
+    except StageError:
+        return None
+
+
+def land_cover_map(st) -> str:
+    """Where a stage's land cover map stands (st: its core.stage.Stage): "none" (no source serves the stage), "build"
+    (one does, but its Stage IR holds no map yet: Fetch and Build) or "ready"."""
+    from .builds.view_cache import ir_paths
+    from .core import registry
+
+    try:
         registry.select("landuse", st.area)
-    except (FileNotFoundError, StageError, LookupError):
+    except LookupError:
         return "none"
     ir = next((p.parent for p in ir_paths(st) if p.is_file()), None)  # the one Install takes
     return "ready" if ir and (ir / "render" / "land_cover" / "manifest.json").is_file() else "build"
@@ -254,7 +276,9 @@ def settings(stage_id: str) -> dict:
     from .core.stage import stage_exists, terrain_text
 
     has = stage_exists(stage_id)
-    config = read(terrain_text(stage_id)) if has else dict(DEFAULTS)
+    st = _loaded(stage_id) if has else None  # once: its country and its land cover map
+    country = _country(st) if has else _project_country(stage_id)
+    config = read(terrain_text(stage_id) if has else start_text("", country))  # without a file: what it will start with
     return {
         "config": config,
         "defaults": dict(DEFAULTS),
@@ -263,8 +287,8 @@ def settings(stage_id: str) -> dict:
         "ranges": {k: _bounds(k) for k in SLIDERS},
         "styles": list(STYLES),
         "style": style_of(config),
-        "style_here": style_for(_country(stage_id) if has else None),
-        "land_cover_map": land_cover_map(stage_id) if has else "none",
+        "style_here": style_for(country),
+        "land_cover_map": land_cover_map(st) if st is not None else "none",
         "file": has,
     }
 
@@ -283,7 +307,7 @@ def set_settings(stage_id: str, change: dict) -> dict:
     style = change.pop("style", None)
     first = change.get("enabled") is True and "native_ground" not in tomllib.loads(terrain_text(stage_id))
     if first and style is None and change == {"enabled": True}:
-        style = style_for(_country(stage_id))
+        style = style_for(_country(_loaded(stage_id)))
     if style is not None:
         if style not in STYLES:
             raise StageError(f"regional style {style!r}: one of {', '.join(STYLES)}")
@@ -325,14 +349,9 @@ def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
     return ";".join(parts)
 
 
-def stage_value(stage_id: str) -> str | None:
-    """builder_value of a stage's stage file ([native_ground]); None without one or when it is off."""
-    from .core.stage import load_stage
-
-    try:
-        return builder_value(load_stage(stage_id).config.native_ground)
-    except FileNotFoundError:
-        return None
+def stage_value(st) -> str | None:
+    """builder_value of a stage's stage file ([native_ground]; st: its core.stage.Stage); None when it is off."""
+    return builder_value(st.config.native_ground)
 
 
 def spec_entry(value: str | None) -> dict | None:

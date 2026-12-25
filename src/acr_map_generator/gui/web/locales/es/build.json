@@ -230,5 +230,12 @@
   "build.road.lastLine": "el trazado del último Build",
   "build.road.line": "el trazado: la carretera que usa el Build, coloreada por superficie",
   "build.road.lastDashed": "discontinuo blanco: el trazado del último Build; Update hace el Build a partir del trazado actual (y dibuja sus bordes)",
-  "build.road.edges": "bordes de la carretera: la anchura LiDAR"
+  "build.road.edges": "bordes de la carretera: la anchura LiDAR",
+  "build.variant.title": "Variante",
+  "build.variant.length.value": "{{km}} km cronometrados",
+  "build.variant.notBuilt": "{{name}} aún no está construida: construye primero (Actualizar hace el tramo completo y todas las variantes).",
+  "build.variant.road": "La carretera de abajo es la del tramo completo: todas las variantes se construyen sobre ella.",
+  "build.variant.start.where": "La salida, los parciales y la meta de una variante se mueven en 1 · Ruta.",
+  "build.variant.start.measured": "Su línea de salida, como la midió la última construcción:",
+  "build.variant.shared": "(la del tramo completo)"
 }

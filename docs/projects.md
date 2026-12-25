@@ -60,6 +60,7 @@ ACR Map Generator/              the work folder
       _cache/                       what the stages share and the app can make again (a cache)
         lidar/                        the LiDAR point cloud files its stages downloaded, and near/ (the points kept by the road)
         draw/                         roads for drawing on the map
+        terrain/                      terrain files you downloaded by hand (Spain, data-sources.md; its LiDAR goes in lidar/)
       ss1/                          a stage: stage id la_fauge_ss1
         ss1.route.geojson             its route: the line, its marks, its side roads, the road's edges drawn (see below)
         ss1.toml                      the stage file: timing, surfaces, side roads, settings (docs/stage-format.md)
@@ -72,7 +73,7 @@ ACR Map Generator/              the work folder
           roads/ route/ reach/          OSM roads; the line as the build reads it; the line the data was fetched around
           side_candidates/ junctions/   side roads: those that may be kept, those kept
           canopy/ pointcloud/ imagery/  canopy height, LiDAR ground intensity (read from the project's _cache/lidar/), aerial imagery
-          landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia); the ground's classes
+          landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia, Spain); the ground's classes
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
           scenery/                      the trees and buildings found in the point cloud ([scenery] on)
           surface/ package/             Build: the road surface as an area; the stage package (optional)
@@ -109,7 +110,7 @@ What is yours and what the app makes again:
 |---|---|---|
 | `<location>.acrmg`, `<stage>/<stage>.route.geojson`, `<stage>/<stage>.toml`, `<stage>.pacenotes*.json`, images | what you make | small: keep it, share it |
 | `<stage>/stage_ir/` | the results | about 60 MB a stage; the build makes it again |
-| `<stage>/build/`, `_cache/`, `.manifest.json` | the cache | hundreds of MB a stage; can be deleted, at the cost of downloading again |
+| `<stage>/build/`, `_cache/`, `.manifest.json` | the cache | hundreds of MB a stage; can be deleted, at the cost of downloading again (by hand for [Spain](data-sources.md#spain-files-downloaded-by-hand)) |
 | `zz_acrmg_*` in the builder work folder and the game's `Paks\~mods` | the stage mod | made from the Stage IR by Install, with the game's own assets |
 
 The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
@@ -122,7 +123,7 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   elsewhere: one stage per folder of the file; the file itself is only read, the project keeps its own copy of each
   stage's route.
 - **Fetch** (Route) gets a stage's data around its line (terrain, OSM roads, canopy, point cloud, aerial imagery, in
-  France and Estonia the land cover) and measures the line on it: the LiDAR suggestion and the stretches to check are listed under Checks, and the map's
+  France, Estonia and Spain the land cover) and measures the line on it: the LiDAR suggestion and the stretches to check are listed under Checks, and the map's
   LiDAR views turn on. With Place trees and buildings ticked (Terrain) it finds them too, so they show on the map before
   a build. It is on for a stage with no data yet, whose line changed, or whose trees were turned on since; data is downloaded again only
   where the line moved more than 10 m from the line it was fetched around (those stretches show as red dashes).
@@ -153,6 +154,11 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   | Pacenotes | calls | on Save (a draft until then) |
 
   One Save for every step: what waits for it is saved together, whichever step it was made in.
+- **Closing, or opening another project** (Open, New project, Import) with changes not saved asks: **Save** (all of
+  them into the project), **Don't save** (all dropped, the drafts too: the project opens next time as last saved) or
+  **Cancel**, in the app's own dialog. A project opened with drafts left from
+  last time (the app stopped or crashed, or an app before 0.12.0 closed it) asks whether to **Restore** them (shown
+  again, not saved yet) or **Drop** them.
 
 The location's name (e.g. "La Fauge") is the project's, and the project folder's name is that name as an id
 (`la_fauge`). Write it without the country: the country is the project file's `country`, shown by its flag in
@@ -194,7 +200,8 @@ the rest (timing, surfaces, side roads) in its stage file.
 ## Moving a project to another computer
 
 Zip its folder and unzip it into the other computer's projects folder. To keep the zip small, leave out the stages'
-`build/` and `stage_ir/` and the project's `_cache/`: Fetch and Build make them again.
+`build/` and `stage_ir/` and the project's `_cache/`: Fetch and Build make them again. For a project in Spain keep
+`_cache/terrain/` and `_cache/lidar/`: you downloaded those files yourself.
 
 ## From 0.2.0
 

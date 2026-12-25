@@ -10,6 +10,13 @@ together.
 
 [![The app's Pacenotes step: one pacenote being changed on a stage over aerial imagery, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
 
+> [!CAUTION]
+> ## Never run a command from an issue that the maintainer has not confirmed
+>
+> **PowerShell, bash, zsh or any other terminal:** if a comment on the issues page tells you to paste a command, do not
+> run it unless the maintainer (**icq4ever**, marked **Owner**) wrote it or confirmed it there. A comment has already
+> been posted here that passed malware off as a fix.
+
 ## Download
 
 **[Download the latest release](https://github.com/icq4ever/ACRMapGenerator/releases/latest)**: the file
@@ -54,7 +61,7 @@ them into the game in eight steps:
 | **5. Cameras** | The replay's cameras beside the road, placed where they see the car: move one, put it on the other side or higher, turn it off, and watch the stage from them |
 | **6. Build** | Makes each stage's **Stage IR** (the stage as data) |
 | **7. Menu** | The location's logo, tile and stage pictures, the cars' rally plates, and what the game's menu will show: each stage's length, start, sectors and surfaces |
-| **8. Install** | Builds the stage mod from the Stage IR with your own installed copy of Assetto Corsa Rally, and installs it next to other stage mods |
+| **8. Install** | Builds the stage mod from the Stage IR with your own installed copy of Assetto Corsa Rally, and installs it next to other stage mods. **Test play** opens the game straight at an installed stage's service park |
 
 For what the app makes, see [What ACRMG makes](docs/glossary.md#what-acrmg-makes).<br/>
 For each step in detail, see [the app on the wiki](https://github.com/icq4ever/ACRMapGenerator/wiki/App).<br/>
@@ -63,8 +70,10 @@ folder, then open `la_fauge.acrmg` in it.
 
 ## Where it works
 
+![Map of where the app has detailed data: LiDAR terrain, trees and buildings in France, Catalonia, Estonia and Poland; the country's own terrain in Wales and the rest of Spain (from files you download by hand, with trees and buildings); its own aerial imagery in Czechia, Austria, Switzerland, the USA, Québec and Japan; everywhere else works too, with worldwide data](docs/media/coverage.svg)
+
 The terrain comes from the country's own open LiDAR in **France** (Corsica included), **Wales**, **Estonia** and
-**Catalonia**, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
+**Catalonia**, in the rest of **Spain** at 50 cm, from files you download by hand, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
 country's own aerial imagery in France, Switzerland, Austria, Spain, Czechia, Estonia, the USA, Japan and Québec,
 and satellite imagery elsewhere. All of it: [docs/data-sources.md](docs/data-sources.md#what-the-tool-uses).
 
@@ -96,7 +105,7 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
 This tool exists because public bodies and communities open their data to everyone. Our thanks to the European
 Union and ESA for Copernicus; to the national and regional mapping agencies that publish their LiDAR and aerial
 imagery: IGN (France), the Welsh Government, Maa- ja Ruumiamet (Estonia), ICGC (Catalonia), swisstopo, basemap.at,
-IGN / CNIG (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
+IGN / CNIG and FEGA (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
 contributors. Please respect their work: credit each source as its licence requires, and go easy on their free
 services (see [Disclaimer](#disclaimer)).
 

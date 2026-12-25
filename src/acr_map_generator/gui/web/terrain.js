@@ -102,6 +102,7 @@ terrain.switchPart = function () {
   else if (terrain.look) terrain.render();
   if (state.stage && terrain.view && terrain.part() === "props") rally.load(state.stage); // the guardrails may have moved
   terrain.applyScenery();
+  redrawProfile(); // the variant picked's part in Props, the full stage's in Terrain
 };
 
 // of the map's tools, Terrain keeps the line (L) and the road's edges (W): the roadside goes along them
@@ -248,6 +249,7 @@ terrain.select = async function (o, keepView = false) {
   terrain.picked = terrain.hl = null;
   state.stage = o;
   markSelected();
+  if (terrain.part() === "props") variants.load(o); // its variants as they are now (the line may have moved): the list on the left
   $("terrain-title").textContent = shown(o);
   $("terrain-meta").replaceChildren(el("div", { className: "muted", textContent: t("terrain.reading") }));
   let looks, v;
@@ -986,13 +988,22 @@ terrain.draw = function () {
     return;
   }
   const line = v.line.lat.map((la, i) => [la, v.line.lon[i]]);
-  L.polyline(line, { color: stageColor(o), weight: 3, opacity: 0.8, interactive: false }).addTo(terrain.layer);
+  // Props with a variant picked (the list under the stage): its road, the rest faded, and the runs all outside it (#530)
+  const span = terrain.part() === "props" ? variants.span(v.line) : null;
+  L.polyline(line, { color: stageColor(o), weight: 3, opacity: span ? 0.3 : 0.8, interactive: false }).addTo(terrain.layer);
+  if (span) {
+    variants.wash(terrain.layer, line, terrain.index(span.a), terrain.index(span.b));
+    const part = line.slice(terrain.index(span.a), terrain.index(span.b) + 1);
+    L.polyline(part, { color: "#fff", weight: 7, opacity: 0.8, interactive: false }).addTo(terrain.layer);
+    L.polyline(part, { color: VARIANT_COLOR, weight: 4, opacity: 0.8, interactive: false }).addTo(terrain.layer);
+  }
   for (const r of v.runs || []) {
     if (r.from_m === null || r.off_road) continue;
     if (PART_KINDS.props.includes(r.kind) && !boxOn("props")) continue; // hidden: the legend's box
     const kind = ROADSIDE[r.kind];
     const pts = terrain.offsetLine(r.kind, r.side, r.from_m, r.to_m, r.offset_m);
-    if (!terrain.here(r.kind)) {
+    // the other step's, or outside the variant's road: drawn faintly, edited there (or with the full stage picked)
+    if (!terrain.here(r.kind) || (span && (r.to_m < span.a || r.from_m > span.b))) {
       // the other step's: drawn faintly, to see what it keeps clear of; edited there
       L.polyline(pts, { color: kind.casing, weight: 5, opacity: 0.3, interactive: false }).addTo(terrain.layer);
       L.polyline(pts, { color: terrain.colour(r), weight: 3, opacity: 0.35, interactive: false }).addTo(terrain.layer);

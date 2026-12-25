@@ -31,8 +31,8 @@ def view(stage, drive: str | None = None) -> dict:
     none: the rules place nothing until asked to), `waits` (unfound), the objects {kind, at: [lon, lat], heading} or {kind (core.rally.LINES), line:
     [[lon, lat], ...]}, and the rules' notes (what had no room; place_rally's). `drives`: the variants ({name, title,
     reverse}), each with its own of the `drive_groups`. drive: one of them, its own items as the objects (`placed`:
-    its list is there), and those every drive shares as `shared` (to be seen, not edited); StageError: no such
-    variant."""
+    its list is there), those every drive shares as `shared` (to be seen, not edited), and the full stage's and the
+    other variants' own as `others` (seen faded); StageError: no such variant."""
     cfg, country = stage.config.rally, stage.config.location.country
     path = manifest.layer_path(stage.area, "centreline")
     out = {
@@ -51,10 +51,14 @@ def view(stage, drive: str | None = None) -> dict:
         "drive_groups": list(DRIVE_GROUPS),
         "drive": drive or None,
         "shared": [],
+        "others": [],
     }
     objs = cfg.objects
     if drive:
         out["shared"] = [o.model_dump(exclude_none=True) for o in objs or () if o.kind not in DRIVE_KINDS]
+        own = [o for o in objs or () if o.kind in DRIVE_KINDS]
+        own += [o for v in stage.config.variants if v.name != drive for o in v.rally or ()]
+        out["others"] = [o.model_dump(exclude_none=True) for o in own]
         objs = variant(stage, drive).rally
         out["placed"] = objs is not None
     if objs is not None:

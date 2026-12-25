@@ -77,6 +77,18 @@ def filled(at: dict[str, float], main: TimingPlan, length: float, room: tuple[fl
     return {n: at[n] for n in names}
 
 
+def full_turned(ways: Iterable[tuple], main: TimingPlan, built: tuple[float, float], length: float):
+    """The stage's reverse among its variants: the first driven the other way over (nearly) all of the full stage, or None.
+    ways: each (the variant, its points as filled, or None when it cannot be placed); main, built: the full stage's points
+    and the road built, along the route. The shorter reversed ones take its changed calls, as those driven the stage's way
+    take the full stage's."""
+    whole = filled({}, main, length, as_driven(built, length, True), True)
+    for v, at in ways:
+        if v.reverse and at and all(abs(at[n] - whole[n]) < SAME_M for n in ("start", "finish")):
+            return v
+    return None
+
+
 def problem(at: dict[str, float], room: tuple[float, float], reverse: bool) -> str | None:
     """What keeps a variant with these points (filled) from being built, or None."""
     lo, hi = room
@@ -130,7 +142,11 @@ def turned(at: dict[str, float], length: float, room: tuple[float, float]) -> tu
 
 
 def set_text(
-    text: str, variants: list[dict], reserved: Iterable[str] = (), rally: dict[str, list[dict] | None] | None = None
+    text: str,
+    variants: list[dict],
+    reserved: Iterable[str] = (),
+    rally: dict[str, list[dict] | None] | None = None,
+    replay: dict | None = None,
 ) -> str:
     """Stage-file text with these [[variants]] ([]: none), checked as the build checks them. Each {name?, label, reverse,
     start, splits, finish, stop, turned_of?} (points {lat, lon}); one without a name gets one (turned_of: the name of the one
@@ -138,9 +154,12 @@ def set_text(
     the pacenotes file: a new variant must not take a removed one's). A variant's calls changed by hand (pacenotes) and
     its own rally day items (rally, 3 · Props) stay with its name; a new one has neither; a named one the text no longer
     has (a removed one brought back by Undo) gets the pacenotes and the rally it is given, as view() gave them.
-    rally: {name: its items, None: none placed} set for those variants (set_rally)."""
+    rally: {name: its items, None: none placed} set for those variants (set_rally). Its own replay cameras (replay, 5 ·
+    Cameras) stay with its name as its rally does; replay: {name: ReplayConfig, None: the full stage's} set for those
+    (set_replay)."""
     from ..process.route_import import _point, _toml_str, replace_blocks
     from .rally import line
+    from .replay import rows
     from .stage import MAX_VARIANTS, StageError, StageVariant
 
     old = tomllib.loads(text).get("variants") or []
@@ -148,6 +167,7 @@ def set_text(
         raise StageError(f"at most {MAX_VARIANTS} variants besides the full stage")
     calls = {v.get("name"): v.get("pacenotes") or [] for v in old}
     items = {v.get("name"): v.get("rally") for v in old}
+    hands = {v.get("name"): v.get("replay") for v in old}
     taken = {v["name"] for v in variants if v.get("name")} | set(reserved) | {v.get("name") for v in old}
     block = ""
 
@@ -168,7 +188,10 @@ def set_text(
             mine = items.get(v["name"], given.get("rally")) if named else None
             if rally and v["name"] in rally:
                 mine = rally[v["name"]]
-            cfg = StageVariant(**v, pacenotes=own, rally=mine)
+            cams = hands.get(v["name"], given.get("replay")) if named else None
+            if replay and v["name"] in replay:
+                cams = replay[v["name"]]
+            cfg = StageVariant(**v, pacenotes=own, rally=mine, replay=cams)
         except ValueError as e:
             raise StageError(f"[[variants]]: {e}") from None
         block += f"[[variants]]\nname = {_toml_str(cfg.name)}\n"
@@ -184,6 +207,8 @@ def set_text(
         if cfg.rally is not None:  # its own rally day items, as [rally] objects
             objs = [o.model_dump() for o in cfg.rally]
             block += "rally = [\n" + "".join(map(line, objs)) + "]\n" if objs else "rally = []\n"
+        if cfg.replay is not None:  # its own cameras set by hand (empty: its own, none: the build places them all)
+            block += "\n[variants.replay]\n" + rows(cfg.replay)
         block += "\n"
         for e in cfg.pacenotes:
             block += "[[variants.pacenotes]]\n"
@@ -209,13 +234,26 @@ def set_rally(text: str, name: str, objects: list[dict] | None) -> str:
     return set_text(text, old, rally={name: objects})
 
 
+def set_replay(text: str, name: str, c) -> str:
+    """Stage-file text with the variant `name`'s own replay cameras set by hand (a ReplayConfig; None: the full
+    stage's), the rest of [[variants]] as it is (set_text)."""
+    from .stage import StageError
+
+    old = tomllib.loads(text).get("variants") or []
+    if not any(v.get("name") == name for v in old):
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    return set_text(text, old, replay={name: c})
+
+
 def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     """The variants on the stage's line as drawn (coords: [[lon, lat]]; marks: its placemarks), for the app's map:
     {"full_m": the full stage's length, "variants": [...]}. Each with its points ([lon, lat], the ones it does not say too:
     `given` names those it does), its calls changed by hand in the stage file (`pacenotes`, for set_text to bring a removed
     one back with them), length, line, what keeps it from being built (`error`), how far each point may be dragged
     (`limits`: [from, to], as parts of the line), and the same part of the road driven the other way (`turned`: its start,
-    splits and finish, as set_text takes them; `has_turned`: the stage or another variant is that).
+    splits and finish, as set_text takes them; `has_turned`: the stage or another variant is that). `full_turned_splits`:
+    the full stage's splits for a new variant in the other direction, in the order it is driven (+ Opposite direction),
+    as the game's own reversed stages have them; `full_turned`: whether the stage has its reverse already (full_turned).
     Each with its own rally day items too (`rally`, None: none placed), for set_text to bring a removed one back with
     them. Only a first look: the build places them on the road it measures."""
     from pyproj import Transformer
@@ -238,8 +276,11 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
     start = main.get("start", min(RUN_UP, length / 2))
     plan = TimingPlan(start, [], main.get("finish", default_finish(length, start)), main.get("stop"))
     built = kept_road(length, plan.start, plan.finish, "start" in main, plan.stop)
+    full_splits = sorted(on_line(m["lon"], m["lat"])[0] for m in marks if m["timing"] == "split")
+    full_at = {"start": plan.start, **{f"split {i + 1}": m for i, m in enumerate(full_splits)}, "finish": plan.finish}
+    _, back_splits, _ = turned(full_at, length, built)
 
-    out = []
+    out, ways = [], []
     driven = [(False, plan.start, plan.finish)]  # each: reversed, and its start and finish along the route
     back = []  # each one's other direction, the same way
     for v in variants:
@@ -250,6 +291,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
         given = {n: on_line(p.lon, p.lat) for n, p in named_points(v).items()}
         room = as_driven(built, length, v.reverse)
         at = filled({n: way(m) for n, (m, _) in given.items()}, plan, length, room, v.reverse)
+        ways.append((v, at))
         far = [f"its {n} is {d:.0f} m from the road" for n, (_, d) in given.items() if d > MAX_OFF_M]
         mine = (v.reverse, way(at["start"]), way(at["finish"]))  # along the route, as those in driven
         a, b = sorted(mine[1:])
@@ -265,6 +307,7 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
                 "reverse": v.reverse,
                 "pacenotes": [e.model_dump(mode="json", exclude_unset=True) for e in v.pacenotes],
                 "rally": None if v.rally is None else [o.model_dump(mode="json", exclude_none=True) for o in v.rally],
+                "replay": None if v.replay is None else v.replay.model_dump(mode="json"),
                 "length_m": round(at["finish"] - at["start"], 1),
                 "points": dict(zip(at, lonlat([way(m) for m in at.values()]))),
                 "given": list(given),
@@ -281,4 +324,12 @@ def view(variants, coords: list, marks: list[dict], crs: str) -> dict:
         back.append((not v.reverse, t0, t1))
     for v, (way_back, a, b) in zip(out, back):
         v["has_turned"] = any(r == way_back and abs(x - a) < SAME_M and abs(y - b) < SAME_M for r, x, y in driven)
-    return {"full_m": round(plan.finish - plan.start, 1), "variants": out}
+    turned_splits = (
+        [{"lon": lon, "lat": lat} for lon, lat in lonlat([length - m for m in back_splits])] if back_splits else []
+    )
+    return {
+        "full_m": round(plan.finish - plan.start, 1),
+        "variants": out,
+        "full_turned_splits": turned_splits,
+        "full_turned": full_turned(ways, plan, built, length) is not None,
+    }

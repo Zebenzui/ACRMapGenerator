@@ -1,6 +1,9 @@
 """Canopy height along the route: tiles of the canopy height model (vegetation height above the ground) within
 BUFFER m of the route guide (the stage's line). The centre line search uses it to tell road under trees (where the terrain model
-is interpolated from few ground points) from open road."""
+is interpolated from few ground points) from open road.
+
+Where there is no such model, or its server fails, the canopy is made from the point cloud, if one covers the stage
+(sources/canopy/from_pointcloud.py)."""
 
 from __future__ import annotations
 
@@ -8,8 +11,10 @@ import json
 from pathlib import Path
 
 import numpy as np
+import requests
 
 from ..core import manifest, registry
+from ..core.curve import resample
 from ..core.files import read_line
 from ..core.stage import Stage
 from .corridor import kept_tiles, route_tiles, tile_fits
@@ -43,6 +48,23 @@ def covered_along(area, pts: np.ndarray, nrm: np.ndarray, step: float = 2.0) -> 
     return cov
 
 
+def _box(ix: int, iy: int) -> tuple[float, float, float, float]:
+    return (ix * TILE - OVERLAP, iy * TILE - OVERLAP, (ix + 1) * TILE + OVERLAP, (iy + 1) * TILE + OVERLAP)
+
+
+def _fetch_model(provider, area, keys: list[tuple[int, int]], out_dir: Path) -> None:
+    """The tiles not there yet, from a canopy height model."""
+    todo = [k for k in keys if not tile_fits(out_dir / f"tile_{k[0]}_{k[1]}.tif", RES, TILE + 2 * OVERLAP)]
+    if todo and hasattr(provider, "fetch_bboxes"):
+        provider.fetch_bboxes([(_box(*k), out_dir / f"tile_{k[0]}_{k[1]}.tif") for k in todo], RES, area.crs)
+        return
+    for n, (ix, iy) in enumerate(keys, 1):
+        if (ix, iy) in todo:
+            provider.fetch_bbox(_box(ix, iy), RES, out_dir / f"tile_{ix}_{iy}.tif", area.crs)
+        if n % 10 == 0 or n == len(keys):
+            print(f"  {n}/{len(keys)}")
+
+
 def fetch_canopy(stage: Stage) -> Path:
     area = stage.area
     guide = manifest.layer_path(area, "reach")
@@ -53,21 +75,35 @@ def fetch_canopy(stage: Stage) -> Path:
     from .junctions import SIDE_BUFFER, side_road_lines
 
     keys = set(route_tiles(line, BUFFER, TILE))
-    for side in side_road_lines(stage, "side_candidates"):  # and around the side roads that may be kept
+    sides = side_road_lines(stage, "side_candidates")
+    for side in sides:  # and around the side roads that may be kept
         keys |= set(route_tiles(side, SIDE_BUFFER, TILE))
     keys = sorted(keys)
     out_dir = area.kind_dir("canopy")
     manifest.drop_other_source(area, "canopy", provider.info.id, list(out_dir.glob("*tile_*.tif")))
-    tiles = []
     print(f"  canopy: {len(keys)} tiles of {TILE:.0f} m at {RES} m")
-    for n, (ix, iy) in enumerate(keys, 1):
-        f = out_dir / f"tile_{ix}_{iy}.tif"
-        if not tile_fits(f, RES, TILE + 2 * OVERLAP):
-            bbox = (ix * TILE - OVERLAP, iy * TILE - OVERLAP, (ix + 1) * TILE + OVERLAP, (iy + 1) * TILE + OVERLAP)
-            provider.fetch_bbox(bbox, RES, f, area.crs)
-        tiles.append({"file": f.name, "ix": ix, "iy": iy})
-        if n % 10 == 0 or n == len(keys):
-            print(f"  {n}/{len(keys)}")
+
+    def from_cloud(cloud):
+        near = [resample(li, 2.0)[1] for li in (line, *sides) if len(li) > 1]
+        band = max(BUFFER, SIDE_BUFFER) + OVERLAP
+        cloud.fetch_tiles(area, keys, np.vstack(near), band, RES, TILE, OVERLAP, out_dir)
+        return cloud.for_area(area)
+
+    made, extra = provider, {}
+    try:
+        if hasattr(provider, "fetch_tiles"):
+            made = from_cloud(provider)
+        else:
+            _fetch_model(provider, area, keys, out_dir)
+    except (RuntimeError, requests.RequestException) as e:  # its server's; the point cloud's may answer
+        from ..sources.canopy.from_pointcloud import PointcloudCanopy
+
+        cloud = PointcloudCanopy()
+        if provider.info.id == cloud.info.id or not cloud.covers(area):
+            raise
+        print(f"  canopy: WARNING: {provider.info.id} failed ({e}); made from the point cloud instead", flush=True)
+        made, extra = from_cloud(cloud), {"fallback_from": provider.info.id}
+    tiles = [{"file": f"tile_{ix}_{iy}.tif", "ix": ix, "iy": iy} for ix, iy in keys]
     index = out_dir / "index.json"
     index.write_text(
         json.dumps(
@@ -82,5 +118,5 @@ def fetch_canopy(stage: Stage) -> Path:
         ),
         encoding="utf-8",
     )
-    manifest.record(area, provider, index, extra={"resolution_m": RES, "tiles": len(tiles)})
+    manifest.record(area, made, index, extra={"resolution_m": RES, "tiles": len(tiles), **extra})
     return index

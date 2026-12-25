@@ -275,8 +275,9 @@ def alone(stage, monkeypatch):
     """The stage with every other step done: a build runs the two here only."""
     m = manifest.load(stage.area)
     steps = m.setdefault("steps", {})
+    before = pipeline._closure(["reach", "imagery", "pointcloud"])
     for step in pipeline.STEPS:
-        if step.name in ("reach", "imagery"):
+        if step.name in before and step.optional(stage):
             steps[step.name] = {"fingerprint": pipeline._fingerprint(stage, step, steps)}
     manifest.save(stage.area, m)
     real = pipeline._state

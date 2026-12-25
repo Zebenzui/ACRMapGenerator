@@ -339,9 +339,16 @@ finish = { lat = 44.8812345, lon = 2.9912345 }
 | `name` | its folder in the Stage IR and its row in the game: lower case letters, digits and `_`; not `full` |
 | `label` | its name in the menu; without it, the stage's with `name`: "Maurines (Reverse)" |
 | `reverse` | true: driven from the route's end to its beginning |
-| `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3 |
-| `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish |
+| `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3; one alone is kept (the app adds them one at a time) and left out by the build, as the full stage's one split placemark. The app's + Opposite direction gives a new one the full stage's splits turned round, numbered in the order it meets them; + Shorter gives none. In 1 · Route, with a variant open, the tree lists these under it (the full stage's it takes faded), the map shows only them, and a start, finish, stop or split clicked on the road (E) is its own |
+| `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own, but none outside its start and finish; a shorter reversed one has those of the stage's reverse the same way ([below](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app)) |
+| `replay` | its own replay cameras set by hand and places turned off (5 · Cameras, with it chosen), as `[replay]` has the full stage's, in a sub-table after its keys: `[variants.replay]` with `cameras` and `off`. When it is made in the app it takes the full stage's beside its road (its start to its stop): the cameras the last build placed and those set by hand, as its own set by hand, and the places turned off; with none to take (nothing built or set) it is empty and the build places them all. From then on each is its own. Empty: its own, none set. Without it (a stage file from before): the full stage's `[replay]` |
 | `rally` | its own rally day items (3 · Props, with it chosen): the control signs with the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes, as the entries of `[rally] objects` (`rally = [ { kind = "start", at = [lon, lat], heading = 328.5 }, ... ]`, one entry a line). None of the other kinds: those stand once, in `[rally] objects`, for every drive. Without it: none placed yet; `rally = []`: all taken away |
+
+In 6 · Build, with a variant chosen in the list under the stage, the panel shows its timed length, its heights and its
+start line as the last build made them, and its Stage IR (`variants/<name>/stage.json`, with the full stage's terrain
+and credits); the map shows its road and timing with the rest of the road faded, and 3D its road on the full stage's
+level. Its start is moved in 1 · Route, not there. One not built yet says Build first: Update builds the full stage
+and every variant.
 
 A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
 finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.
@@ -427,12 +434,17 @@ every version: the printed pacenotes show it under the header; the build does no
 load and move to the JSON file the first time the app saves.
 
 A stage with [`[[variants]]`](#variants-optional-written-by-the-app) has each variant's calls changed by hand in the same
-file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), chosen in the Pacenotes step's "Calls of".
+file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), picked in the list under the stage (Stages) while in the Pacenotes step.
 They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
 edits too (those outside its start and finish left out), its own winning where both change a corner (but a corner the
-full stage deletes stays deleted); a reversed one has only its own. A variant removed in Route keeps its edits here
-under its name, which a new variant is not given. In the app, a reversed variant is seen on the map and in 3D, not
-driven.
+full stage deletes stays deleted). A shorter reversed one has the edits of the stage's reverse the same way: the
+variant driven the other way with its start and finish within 100 m of the full stage's opposite ones (the first in
+the list, if a file has two). That one has only its own, as has every reversed one of a stage without it. A variant
+removed in Route keeps its edits here under its name, which a new variant is not given. In 4 · Pacenotes' 3D, a
+variant built is driven on its own road (as 6 · Build shows it), either way. One not built yet is shown on the full
+stage's line: in the stage's direction it is driven from its own start, its finish called at its own finish, and the
+car stops where its build will end its road (its stop, or the run-out after its finish); a reversed one is seen, not
+driven, until it is built.
 
 ### `[junctions]` (optional, written by `import-route` and the app)
 
@@ -754,6 +766,8 @@ height, solid as the others.
 
 The replay's TV cameras set by hand (5 · Cameras). Without the table the build places them all, where they see the car
 (`export/replay_cameras.py`). With it, those here stay as they are and the rest are placed round them again at each build.
+These are the full stage's; each variant has its own in its `replay` (`[[variants]]`), changed in 5 · Cameras with it
+chosen in the list under the stage, its cameras placed along its own road (Place all again places its own).
 
 ```toml
 [replay]
@@ -780,11 +794,14 @@ changes are on their way to the game: not saved yet; saved but not in the last b
 `replay/cameras.json` was placed with another `[replay]`; Build the cameras runs the `replay_cameras` step now, as
 6 · Build does); or in the last build, so that 8 · Install puts them in the game.
 
-### `[native_ground]` (optional, off unless enabled)
+### `[native_ground]` (optional; on in a new stage file)
 
 The ground in the game drawn with the game's own tiling textures instead of the aerial imagery (the app's
 2 · Terrain, Ground look; `native_terrain_texturing.py`). Only the look: heights, triangles and what the car drives on
 stay the same, so a change needs no new build, only installing the stage again (8 · Install says it is out of date).
+
+A new stage file has it on, in the style of the stage's country and with `land_cover`. A stage file without the table has
+the aerial photo.
 
 The app shows one choice: the aerial photo (`enabled = false`), or the game's textures in a regional style, Wales (the
 defaults), Alsace, Monte Carlo or Greece. A style sets `grass`, `dirt`,
@@ -829,7 +846,7 @@ them. It follows the Terrain step's settings as they are, before a new build; un
   this says, so turning it on or off needs only an install. A stage built before needs Fetch and Build once.
 - The app writes `land_cover = true` when it turns the game's textures on in a stage for the first time. A stage whose
   table was there before stays without, until it is ticked.
-- Where no source serves the stage (today all but [France and Estonia](data-sources.md#land-cover)) the box is struck through, its tooltip says why, and the key changes nothing: the builder
+- Where no source serves the stage (today all but [France, Estonia and Spain](data-sources.md#land-cover)) the box is struck through, its tooltip says why, and the key changes nothing: the builder
   warns that there is no map and draws the ground as without it.
 
 Install passes it to the builder (`gen-ir-spec.ps1 -NativeGround`, the builder's `config/native-ground.toml`,
@@ -850,7 +867,7 @@ settings draws the patches with hard edges either way.
 
 | Table | |
 |---|---|
-| `[terrain]` | `crs` (working CRS, metres; default: the official CRS of the location's country, e.g. EPSG:2154 in France, else the terrain provider's at the start of the line, else the UTM zone), `resolution` (DTM cell size), `margin` (fetch area around the line), `sources` (provider per data kind) |
+| `[terrain]` | `crs` (working CRS, metres; default: the official CRS of the location's country, e.g. EPSG:2154 in France, else the terrain provider's at the start of the line, else the UTM zone), `resolution` (DTM cell size), `margin` (fetch area around the line), `sources` (provider per data kind; one named here is used as it is, without asking first whether its servers answer: [Poland](data-sources.md#poland)), `coarse` (true: the 5 m terrain accepted where the road has no 50 cm file, [Spain](data-sources.md#spain-files-downloaded-by-hand); else Fetch stops there) |
 | `[[links]]` | `title`, `url`: reference pages about the real stage, carried into the exports, never fetched |
 | `[export.package]` | optional, off unless present: the stage package for the Blender viewer. `id`, `road_width` (fallback) |
 | `[export.stage_ir]` | `id`, `surfaces` (mesh material → surface code overrides), `[[variants]]` (`full`, sections, `fit_host`) |

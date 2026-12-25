@@ -3,6 +3,7 @@
   "cameras.pickStage": "Pick a stage: its replay cameras show here.",
   "cameras.placing": "Placing the cameras…",
   "cameras.noIr": "The cameras are placed on the stage as built, where trees, houses and banks leave the car in sight: it has no Stage IR yet.",
+  "cameras.variant.notBuilt": "{{name}} is not built yet: its cameras are shown once Build has made its road (6 · Build).",
   "cameras.older": "The stage changed since its last build: the cameras are placed on the stage as it was built.",
   "cameras.build": "Build the Stage IR",
   "cameras.build.title": "Builds what the cameras are placed on: the ground, the road and what stands beside it",

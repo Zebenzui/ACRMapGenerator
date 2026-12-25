@@ -154,7 +154,6 @@ def test_the_files_written(tmp_path):
             "".join(_variant(f'name = "v{i}"\nreverse = true') for i in range(MAX_VARIANTS + 1)),
             f"at most {MAX_VARIANTS}",
         ),
-        (_variant(f'name = "x"\nreverse = true\nsplits = [{_at(1000)}]'), "no splits, or two or more"),
     ],
 )
 def test_stage_files_that_are_refused(text, says):
@@ -286,6 +285,34 @@ def test_a_variants_own_rally_day_items_stay_with_its_name():
         )
 
 
+def test_a_variants_own_cameras_stay_with_its_name():
+    """5 · Cameras (#537): a variant's own cameras set by hand, in its [[variants]] entry; none: the full stage's."""
+    from acr_map_generator.core.replay import ReplayConfig, hand_of
+    from acr_map_generator.core.variants import set_rally, set_replay, set_text
+
+    text = '[[variants]]\nname = "reverse"\nreverse = true\n\n[[variants]]\nname = "short"\nreverse = true\n'
+    hand = ReplayConfig(cameras=[{"at": (2.5, 48.5), "over_road": 3.0}], off=[(2.6, 48.5)])
+    mine = set_replay(text, "reverse", hand)
+    got = tomllib.loads(mine)["variants"]
+    assert ReplayConfig(**got[0]["replay"]) == hand and "replay" not in got[1]
+    with_rally = set_rally(mine, "reverse", [_SIGN])  # its rally items, beside its cameras
+    assert ReplayConfig(**tomllib.loads(with_rally)["variants"][0]["replay"]) == hand
+    cfg = parse_stage(VALID.replace("[export.stage_ir]", with_rally + "\n[export.stage_ir]"))
+    assert hand_of(cfg, "reverse") == hand and hand_of(cfg, "short") is cfg.replay and hand_of(cfg) is cfg.replay
+    # emptied (Place all again): its own, none set; None: the full stage's again
+    assert tomllib.loads(set_replay(mine, "reverse", ReplayConfig()))["variants"][0]["replay"] == {}
+    assert "replay" not in tomllib.loads(set_replay(mine, "reverse", None))["variants"][0]
+    # Route's edits keep it; removed, then brought back by Undo with what view() gave; a new one takes none
+    edited = tomllib.loads(set_text(mine, [{"name": "reverse", "reverse": True, "label": "Down"}]))
+    assert ReplayConfig(**edited["variants"][0]["replay"]) == hand
+    gone = set_text(mine, [])
+    back = set_text(gone, [{"name": "reverse", "reverse": True, "replay": got[0]["replay"]}])
+    assert tomllib.loads(back)["variants"][0]["replay"] == got[0]["replay"]
+    assert "replay" not in tomllib.loads(set_text(gone, [{"reverse": True, "replay": got[0]["replay"]}]))["variants"][0]
+    with pytest.raises(StageError, match="no variant 'long'"):
+        set_replay(text, "long", hand)
+
+
 def test_the_apps_view_gives_a_variants_own_items_for_undo():
     from acr_map_generator.core.variants import set_rally, view
 
@@ -327,6 +354,32 @@ def test_the_apps_view_places_them_as_the_build_does():
     )
     (seen,) = view(st.config.variants, coords, marks, st.area.crs)["variants"]
     assert seen["pacenotes"] == [{"at": [2.5, 48.5], "severity": "4"}]  # as set_text takes them back (Undo of Remove)
+
+
+def test_one_split_is_kept_while_they_are_added_and_left_out_by_the_build(capsys):
+    # the app adds a variant's splits one at a time; one alone is built as none, as the full stage's one placemark
+    st = _stage(_variant(f'name = "x"\nreverse = true\nsplits = [{_at(1000)}]'))
+    assert len(st.config.variants[0].splits) == 1
+    sec = _placed(f'name = "x"\nreverse = true\nsplits = [{_at(1000)}]').sec
+    assert sec.plan.splits == []
+    assert sec.splits == pytest.approx([sec.start + (sec.finish - sec.start) * k / 3 for k in (1, 2)])
+    assert "one split: left out" in capsys.readouterr().out
+
+
+def test_a_new_one_the_other_way_takes_the_full_stages_splits_turned_round():
+    # as the game's own reversed stages: the same splits, numbered in the order they are driven
+    from acr_map_generator.core.variants import view
+
+    st = _stage("")
+    coords = [[_pt(m)["lon"], _pt(m)["lat"]] for m in range(0, 3001, 100)]
+    timing = (("start", 200), ("split", 1000), ("split", 2000), ("finish", 2700), ("stop", 2800))
+    marks = [{"timing": n, **_pt(m)} for n, m in timing] + [{"timing": None, "surface": "Tarmac", **_pt(1500)}]
+    got = view(st.config.variants, coords, marks, st.area.crs)["full_turned_splits"]
+    want = [_pt(m) for m in (2000, 1000)]
+    assert [p["lon"] for p in got] == pytest.approx([p["lon"] for p in want], abs=1e-5)
+    assert [p["lat"] for p in got] == pytest.approx([p["lat"] for p in want], abs=1e-5)
+    no_splits = [x for x in marks if x["timing"] != "split"]
+    assert view(st.config.variants, coords, no_splits, st.area.crs)["full_turned_splits"] == []
 
 
 def test_they_wait_in_the_draft_until_save():
@@ -456,6 +509,12 @@ def test_a_short_one_driven_the_same_way_has_the_full_stages_edits_under_its_own
     builds.change_pacenote_edits("x_t", [{"at": a["mid"], "severity": "1"}])
     short = builds.pacenote_view("x_t", "short")
     assert not short.get("error") and short["start_m"] > full["start_m"] and short["finish_m"] < full["finish_m"]
+    # the drive in 3D stops where its build cuts its road: the run-out after its finish (it has no stop); the full
+    # stage's ends where its Stage IR's line does
+    from acr_map_generator.export.stage_ir import RUN_OUT
+
+    assert short["end_m"] == pytest.approx(short["finish_m"] + RUN_OUT, abs=0.2) and full["end_m"] is None
+    assert short["drive_built"] is False and full["drive_built"] is None  # no Stage IR here: 3D on the full line
     under = next(x for x in short["calls"] if x.get("s0_m") == a["s0_m"])
     assert under["severity"] == "1" and under["edited"] and "edit_index" not in under and short["edits"] == []
     # the full stage's go in marked as taken over: those outside its start and finish are left out (apply_edits)
@@ -468,6 +527,101 @@ def test_a_short_one_driven_the_same_way_has_the_full_stages_edits_under_its_own
     bp.change_variant_pacenote_edits("x_t", "short", [{"at": a["mid"], "severity": "2"}])
     over = next(x for x in builds.pacenote_view("x_t", "short")["calls"] if x.get("s0_m") == a["s0_m"])
     assert over["severity"] == "2" and over["edit_index"] == 0  # its own, over the full stage's
+
+
+def test_a_short_reversed_one_has_the_stages_reverses_edits_under_its_own(example_location, monkeypatch):
+    from acr_map_generator import builds
+    from acr_map_generator.builds import pacenotes as bp
+
+    folder = example_location()
+    _with_centreline(folder, monkeypatch)
+    toml = folder / "t.toml"
+    plain = toml.read_text(encoding="utf-8")
+    reverse = '\n[[variants]]\nname = "reverse"\nreverse = true\n'
+    toml.write_text(plain + reverse, encoding="utf-8")
+    back = builds.pacenote_view("x_t", "reverse")
+    corners = [c for c in back["calls"] if c["kind"] == "corner"]
+    a, b = corners[len(corners) // 4], corners[3 * len(corners) // 4]
+    start = back["calls"][back["calls"].index(a) - 1]["read"]
+    point = lambda p: f"{{ lat = {p[1]}, lon = {p[0]} }}"  # noqa: E731
+    short = f'\n[[variants]]\nname = "short"\nreverse = true\nstart = {point(start)}\nfinish = {point(b["read"])}\n'
+    toml.write_text(plain + short + reverse, encoding="utf-8")  # (wherever the reverse is in the list)
+
+    def call(name):
+        v = builds.pacenote_view("x_t", name)
+        assert not v.get("error")
+        return next(c for c in v["calls"] if c.get("s0_m") == a["s0_m"]), v["edits"]
+
+    # the full stage's changes are neither's
+    builds.change_pacenote_edits("x_t", [{"at": a["mid"], "severity": "6"}])
+    assert not call("reverse")[0]["edited"] and not call("short")[0]["edited"]
+    bp.change_variant_pacenote_edits("x_t", "reverse", [{"at": a["mid"], "severity": "1"}])
+    under, own = call("short")
+    assert under["severity"] == "1" and under["edited"] and "edit_index" not in under and own == []
+    bp.change_variant_pacenote_edits("x_t", "short", [{"at": a["mid"], "severity": "2"}])
+    over, own = call("short")
+    assert over["severity"] == "2" and over["edit_index"] == 0 and len(own) == 1
+    kept, own = call("reverse")  # it takes none of the short one's
+    assert kept["severity"] == "1" and len(own) == 1
+    # without the stage's reverse, its own alone
+    bp.change_variant_pacenote_edits("x_t", "short", [])
+    toml.write_text(plain + short, encoding="utf-8")
+    assert not call("short")[0]["edited"]
+
+
+def _built_with(monkeypatch, tmp_path, text: str) -> list[list[tuple[str, bool]]]:
+    """The edits each variant is built with: (severity, whether taken from another)."""
+    from acr_map_generator.export import pacenotes as ep
+
+    st = _stage(text)
+    seen, make = [], ep.make_pacenotes
+    monkeypatch.setattr(ep, "make_pacenotes", lambda *a, **k: seen.append(k["edits"]) or make(*a, **k))
+    ir = {"schema": "acrxs/stage-ir", "version": 2, "id": "t", "name": "T", "location": {}, "track_type": "point_to_point",
+          "coordinates": {"frame": "f"}}  # fmt: skip
+    runs = st.surface_runs(0.0, float(S[-1]), CL[:, :2], S)
+    frame = stage_ir.Frame(float(CL[0, 0]), float(CL[0, 1]))
+    drives = variants.place_variants(st, _road(), _main())
+    variants.write_variants(st, tmp_path, ir, _main(), runs, drives, frame, stage_ir.DEFAULT_SURFACES)
+    return [[(e["severity"], bool(e.get("inherited"))) for e in edits] for edits in seen]
+
+
+def _edited(text: str, severity: str) -> str:
+    return _variant(f'{text}\n\n[[variants.pacenotes]]\nat = [2.5, 48.5]\nseverity = "{severity}"')
+
+
+def test_the_build_gives_a_short_reversed_one_the_stages_reverses_edits(tmp_path, monkeypatch):
+    short = _edited(f'name = "s"\nreverse = true\nstart = {_at(2000)}\nfinish = {_at(1000)}', "2")
+    forward = _variant(f'name = "f"\nstart = {_at(1000)}\nfinish = {_at(2000)}')
+    reverse = _edited('name = "r"\nreverse = true', "1")
+    got = _built_with(monkeypatch, tmp_path / "a", short + forward + reverse)
+    assert got == [[("1", True), ("2", False)], [], [("1", False)]]
+    assert _built_with(monkeypatch, tmp_path / "b", short + forward) == [[("2", False)], []]
+
+
+@pytest.mark.parametrize(
+    ("given", "has"),
+    [
+        ([], False),
+        ([(True, {})], True),
+        ([(False, {"start": 1000.0})], False),
+        ([(True, {"start": 2000.0, "finish": 1000.0})], False),
+        ([(True, {"start": 2650.0})], True),  # its start dragged a little: still the stage's reverse
+        ([(True, {"start": 2500.0})], False),
+    ],
+)
+def test_the_app_knows_whether_the_stage_has_its_reverse(given, has):
+    from acr_map_generator.core.variants import view
+
+    ways = "".join(
+        _variant(f'name = "v{i}"\nreverse = {str(rev).lower()}\n' + "\n".join(f"{n} = {_at(m)}" for n, m in at.items()))
+        for i, (rev, at) in enumerate(given)
+    )
+    st = _stage(ways)
+    coords = [[_pt(m)["lon"], _pt(m)["lat"]] for m in range(0, 3001, 100)]
+    # a start so near the road's beginning that the reverse's finish is moved in: it is the stage's reverse all the same
+    for start in (200, 20):
+        marks = [{"timing": n, **_pt(m)} for n, m in (("start", start), ("finish", 2700))]
+        assert view(st.config.variants, coords, marks, st.area.crs)["full_turned"] is has
 
 
 def _view(*given, start=200.0, finish=2700.0, stop=None):
@@ -743,3 +897,24 @@ def test_the_export_writes_each_drives_own_items_into_its_own_file(tmp_path, cap
     assert "none of its own" not in capsys.readouterr().out
     objects, doc, files = export("", tmp_path / "without")
     assert "drive_objects" not in doc and {"start", "finish", "canopy_tent"} <= _ids(objects["instances"])
+
+
+def test_pacenotes_read_the_stage_once_and_list_a_variant_not_saved_yet(example_location, monkeypatch):
+    """4 · Pacenotes (#552): its calls and its variants from the one stage read; a variant added in 1 · Route and not
+    saved yet (the Terrain draft) is listed, read from the draft's text."""
+    from acr_map_generator import builds
+    from acr_map_generator.builds import pacenotes as bp
+    from acr_map_generator.core import stage as stage_mod
+
+    folder = example_location()
+    _with_centreline(folder, monkeypatch)
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    assert builds.pacenote_view("x_t")["variants"] == []
+    bp.pacenote_guess("x_t", (0.0, 0.0))
+    assert len(reads) == 2  # once each
+    text = stage_mod.terrain_text("x_t") + '\n[[variants]]\nname = "reverse"\nreverse = true\n'
+    stage_mod.edit_terrain("x_t", lambda _: text)
+    del reads[:]
+    assert [v["name"] for v in builds.pacenote_view("x_t")["variants"]] == ["reverse"]
+    assert len(reads) == 2  # the stage file, then the draft's text

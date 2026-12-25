@@ -3,6 +3,7 @@
   "cameras.pickStage": "Elige un tramo: sus cámaras de la repetición se muestran aquí.",
   "cameras.placing": "Colocando las cámaras…",
   "cameras.noIr": "Las cámaras se colocan sobre el tramo tal como se construyó, donde los árboles, las casas y los taludes dejan el coche a la vista: aún no tiene Stage IR.",
+  "cameras.variant.notBuilt": "{{name}} aún no está construida: sus cámaras se muestran cuando Build haya hecho su carretera (6 · Build).",
   "cameras.older": "El tramo cambió desde su última compilación: las cámaras se colocan sobre el tramo tal como se construyó.",
   "cameras.build": "Build del Stage IR",
   "cameras.build.title": "Crea aquello sobre lo que se colocan las cámaras: el suelo, la carretera y lo que hay junto a ella",

@@ -230,5 +230,12 @@
   "build.road.lastLine": "the last build's line",
   "build.road.line": "the line: the road the build uses, coloured by surface",
   "build.road.lastDashed": "white dashed: the last build's line; Update builds from the line now (and draws its edges)",
-  "build.road.edges": "road edges: the LiDAR width"
+  "build.road.edges": "road edges: the LiDAR width",
+  "build.variant.title": "Variant",
+  "build.variant.length.value": "{{km}} km timed",
+  "build.variant.notBuilt": "{{name}} is not built yet: Build first (Update makes the full stage and every variant).",
+  "build.variant.road": "The road below is the full stage's: every variant is built on it.",
+  "build.variant.start.where": "A variant's start, splits and finish are moved in 1 · Route.",
+  "build.variant.start.measured": "Its start line, as the last build measured it:",
+  "build.variant.shared": "(the full stage's)"
 }

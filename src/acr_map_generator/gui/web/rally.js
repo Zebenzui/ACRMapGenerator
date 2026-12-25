@@ -8,17 +8,16 @@
 // another like the one picked (#420). A tape or crowd barriers are drawn point
 // by point (the last one again, or Enter, finishes) and changed by its points.
 // Each change goes into the stage's Terrain draft (set_rally; the stage file on Save); Ctrl+Z undoes it (terrain.undo).
-// With variants, "Rally day of" picks a drive: a variant's own signs, points, vehicles and course marking are shown
-// and changed (its [[variants]] rally), with its line and its start, finish and stop; what every drive shares is
-// drawn faded, changed with the full stage chosen.
+// With variants, the one picked in the list under the stage (variants.js) is the drive shown: a variant's own signs,
+// points, vehicles and course marking are shown and changed (its [[variants]] rally), with its road and its start,
+// finish and stop; what every drive shares is seen, changed with the full stage picked; the full stage's and the other
+// variants' own, and what is outside its road, are faded (#530).
 // terrain.js calls load, render, draw, startAdd, cancelAdd.
 "use strict";
 
 const rally = {
   label: null, // the stage whose rally day `data` is
-  data: null, // rally_view(): {config, groups, placed, objects, notes, drives, drive_groups, drive, shared}
-  drive: "", // the variant whose own items are shown ("": the full stage)
-  driveInfo: null, // that variant as 1 · Route has it (variants()): its line and its points
+  data: null, // rally_view(): {config, groups, placed, objects, notes, drives, drive_groups, drive, shared, others}
   layer: L.layerGroup(), // in terrain.layer: redrawn with it
   adding: null, // {kind, turn, model, color, next, at} (startAdd) or, a line (RALLY_LINES), {kind, color, pts, rubber}
   ghost: L.layerGroup(), // what the next click puts, under the cursor
@@ -35,11 +34,13 @@ rally.on = () => !!(rally.data && rally.data.config && rally.data.config.enabled
 rally.ownKinds = () => (rally.data && rally.data.drive_groups ? rally.data.drive_groups.flatMap((g) => rally.data.groups[g]) : []);
 // a variant's own shown: what every drive shares is not changed then (only with the full stage chosen)
 rally.shared = (kind) => !!rally.drive && !rally.ownKinds().includes(kind);
+// the variant whose own items are shown ("": the full stage): the one picked in the list under the stage
+Object.defineProperty(rally, "drive", { get: () => variants.name() || "" });
 // the variant shown, as Route has it (its line and points), or null
-rally.driveShown = () => (rally.drive && rally.driveInfo && rally.label === (state.stage || {}).label ? rally.driveInfo : null);
+rally.driveShown = () => (rally.drive && rally.label === (state.stage || {}).label ? variants.chosen() : null);
 
 rally.load = async function (o) {
-  if (rally.label !== o.label) Object.assign(rally, { label: o.label, data: null, hl: null, drive: "", driveInfo: null });
+  if (rally.label !== o.label) Object.assign(rally, { label: o.label, data: null, hl: null });
   rally.busy++;
   const drive = rally.drive;
   let d;
@@ -50,40 +51,35 @@ rally.load = async function (o) {
   }
   rally.busy--;
   if (rally.label !== o.label || rally.drive !== drive) return;
-  if (d.error && drive) {
-    rally.drive = ""; // the variant is gone (removed in Route): the full stage's
-    return rally.load(o);
-  }
+  if (d.error && drive) return variants.pick(null); // the variant is gone (removed in Route): the full stage's (onChange)
   rally.data = d;
-  await rally.loadDrive(o);
   rally.show(o);
 };
-// the variant's line and points as Route has them now (they may have moved there)
-rally.loadDrive = async function (o) {
-  if (!rally.drive) return (rally.driveInfo = null);
-  try {
-    const r = await api("variants", o.label);
-    rally.driveInfo = (r.variants || []).find((v) => v.name === rally.drive) || null;
-  } catch (e) {
-    rally.driveInfo = null;
-  }
-};
-rally.pickDrive = function (name) {
+// another picked in the list under the stage (or the list read again: its road may have moved there)
+variants.onChange(({ picked }) => {
   const o = state.stage;
-  if (!o || name === rally.drive) return;
-  terrain.cancelAdd(true);
-  rally.closeCard();
-  Object.assign(rally, { drive: name || "", driveInfo: null, hl: null });
-  rally.load(o);
-};
+  if (!o || rally.label !== o.label || !onTerrainStep()) return;
+  if (picked && !rally.quiet) {
+    terrain.cancelAdd(true);
+    rally.closeCard();
+    rally.hl = null;
+    return rally.load(o);
+  }
+  if (rally.here()) rally.redrawAll();
+});
 rally.show = function (o) {
   if (state.stage !== o || !onTerrainStep()) return;
   rally.render();
   const moved = (rally.timingOf || "") !== rally.drive; // another drive's start, finish and stop: the map again
-  rally.timingOf = rally.drive;
-  if (moved) terrain.draw(); // (which draws the rally items)
+  if (moved) rally.redrawAll(); // (which draws the rally items)
   else rally.draw();
   terrain.legend(); // its rally items box, with how many
+};
+// the map in Props for the drive picked: its road, the runs and trees faded outside it, its start, finish and stop
+rally.redrawAll = function () {
+  rally.timingOf = rally.drive;
+  terrain.draw();
+  planting.draw();
 };
 
 // --- changes: into the Terrain draft; what was there before is kept for Ctrl+Z (terrain.undo: {rally, drive}) ---
@@ -123,14 +119,14 @@ rally.change = function (fn, what) {
   });
 };
 // what the server works out: some kinds by the rules, the settings, an undo
-rally.ask = function (call, args, what, undo = true) {
+// drive: the one whose own list is changed (Ctrl+Z: the one the change was on), the drive shown when not given
+rally.ask = function (call, args, what, undo = true, drive = rally.drive) {
   rally.settle();
   const o = state.stage;
   rally.hl = null;
   rally.closeCard();
   rally.busy++;
   rally.render();
-  const drive = rally.drive; // the drive shown when asked: its own list is changed
   rally.queue = rally.queue.then(async () => {
     const before = rally.label === o.label && rally.data && rally.drive === drive ? rally.kept() : null;
     try {
@@ -150,16 +146,21 @@ rally.ask = function (call, args, what, undo = true) {
 };
 rally.set = (change, what) => rally.ask("set_rally", [change], what);
 rally.place = (kinds, what, change = null) => rally.ask("place_rally", [kinds, change], what);
-// back as it was, on the drive it was changed on: that drive is shown again
+// back as it was, on the drive it was changed on: that drive is picked again (the list under the stage), its items
+// coming back with the undo (not read again meanwhile)
 rally.undo = async function (before, drive = "") {
   const o = state.stage;
   if ((drive || "") !== rally.drive) {
     terrain.cancelAdd(true);
     rally.closeCard();
-    Object.assign(rally, { drive: drive || "", driveInfo: null, hl: null });
-    await rally.loadDrive(o);
+    rally.hl = null;
+    if (!variants.mine()) await variants.load(o); // (2 · Terrain does not read the list: the stage before's may be there)
+    if (state.stage !== o) return;
+    rally.quiet = true;
+    variants.pick(drive || null);
+    rally.quiet = false;
   }
-  return rally.ask("set_rally", [before], t("props.did.undone"), false);
+  return rally.ask("set_rally", [before], t("props.did.undone"), false, drive || "");
 };
 rally.remove = function (i) {
   const all = rally.data.objects;
@@ -206,7 +207,8 @@ rally.render = function () {
   $("rally-on").disabled = !built || !d || !d.config || variant; // the stage's, not a drive's
   $("rally-on").checked = on;
   $("rally-controls").hidden = !on || !built;
-  rally.showDrives();
+  // the map's tools of the kinds every drive shares greyed while a variant is shown
+  for (const b of terrain.addButtons()) b.classList.toggle("rally-shared", rally.has(b.dataset.add) && rally.shared(b.dataset.add));
   const meta = [];
   if (d && d.error) meta.push(el("div", { className: "warning small", textContent: d.error }));
   else if (built && rally.busy) meta.push(el("div", { className: "muted small", textContent: t("props.placing") }));
@@ -277,18 +279,6 @@ rally.render = function () {
   $("rally-marshals").checked = !!d.config.marshals;
   $("rally-marshals").disabled = variant;
 };
-// "Rally day of": the full stage and its variants (hidden without), as 4 · Pacenotes lists them; the map's tools of
-// the kinds every drive shares greyed while a variant is shown
-rally.showDrives = function () {
-  const list = (rally.data && rally.data.drives) || [];
-  $("rally-drive").hidden = !list.length;
-  const sel = $("rally-drive-select");
-  const full = el("option", { value: "", textContent: t("props.drive.full") });
-  sel.replaceChildren(full, ...list.map((x) => el("option", { value: x.name, textContent: `${x.reverse ? "⇄ " : ""}${x.title}` })));
-  sel.value = rally.drive;
-  for (const b of terrain.addButtons()) b.classList.toggle("rally-shared", rally.has(b.dataset.add) && rally.shared(b.dataset.add));
-};
-$("rally-drive-select").onchange = (e) => rally.pickDrive(e.target.value);
 // put in by the builder at the install, not in the Stage IR: a change shows in 8 · Install as to install again
 $("rally-marshals").onchange = (e) =>
   rally.set({ marshals: e.target.checked }, t(e.target.checked ? "props.did.marshals" : "props.did.noMarshals"));
@@ -369,20 +359,20 @@ rally.draw = function () {
   rally.layer.addTo(terrain.layer);
   const box = map.getBounds().pad(0.3); // what the map shows: a long stage has hundreds
   rally.drawn = box;
-  const v = rally.driveShown(); // the variant's own line, under its items (its points: boxes.timing)
-  if (v) {
-    const line = v.line.map(ll);
-    L.polyline(line, { color: "#fff", weight: 8, opacity: 0.7, interactive: false }).addTo(rally.layer);
-    L.polyline(line, { color: VARIANT_COLOR, weight: 5, opacity: 0.7, interactive: false }).addTo(rally.layer);
-  }
-  // what every drive shares, seen faded and left as it is (changed with the full stage chosen)
-  for (const o of rally.drive ? rally.data.shared || [] : []) {
+  // with a variant shown: what every drive shares, seen and left as it is (changed with the full stage picked), faded
+  // outside its road (terrain.draw fades the road); the full stage's and the other variants' own, faded (#530)
+  const seen = (o, opacity) => {
     if (o.line) {
       const pts = o.line.map((p) => [p[1], p[0]]);
-      if (pts.some((p) => box.contains(p))) for (const l of rally.lineLook(o, pts, { opacity: 0.35 })) l.addTo(rally.layer);
+      if (pts.some((p) => box.contains(p))) for (const l of rally.lineLook(o, pts, { opacity, interactive: false })) l.addTo(rally.layer);
     } else if (box.contains([o.at[1], o.at[0]])) {
-      L.marker([o.at[1], o.at[0]], { icon: rally.icon(o, false), opacity: 0.4, interactive: false, keyboard: false }).addTo(rally.layer);
+      L.marker([o.at[1], o.at[0]], { icon: rally.icon(o, false), opacity, interactive: false, keyboard: false }).addTo(rally.layer);
     }
+  };
+  if (rally.drive) {
+    for (const o of rally.data.others || []) seen(o, 0.3);
+    const there = (o) => (o.line ? o.line.some((p) => box.contains([p[1], p[0]])) : box.contains([o.at[1], o.at[0]]));
+    for (const o of rally.data.shared || []) if (there(o)) seen(o, rally.onRoad(o) ? 0.85 : 0.3);
   }
   const picked = rally.hl === null ? [] : rally.members(rally.hl); // a group is picked together
   rally.picked = (i) => picked.includes(i);
@@ -668,6 +658,14 @@ map.on("click", () => !rally.adding && !planting.adding && rally.closeCard()); /
 map.on("zoomend", () => rally.here() && rally.draw());
 map.on("moveend", () => rally.here() && rally.drawn && !rally.drawn.contains(map.getBounds()) && rally.draw());
 
+// whether an item stands by the road of the variant shown (the full stage: every one does): its place, a line's middle
+rally.onRoad = function (o) {
+  const L_ = terrain.view && terrain.view.built && terrain.view.line;
+  if (!L_ || !rally.driveShown()) return true;
+  const [lon, lat] = o.line ? o.line[o.line.length >> 1] : o.at;
+  return variants.insideAt(L_, lon, lat);
+};
+
 // the way one looks when put at a place: signs and the chicane at the cars, vehicles along the road, people at the
 // road, a no-public sign away from it. There: the road at that place, where it is known already
 rally.facing = function (kind, at, there = terrain.at(at)) {
@@ -676,7 +674,7 @@ rally.facing = function (kind, at, there = terrain.at(at)) {
   const a = Math.max(i - 1, 0),
     b = Math.min(i + 1, L_.m.length - 1);
   let go = (Math.atan2((L_.lon[b] - L_.lon[a]) * Math.cos((at.lat * Math.PI) / 180), L_.lat[b] - L_.lat[a]) * 180) / Math.PI;
-  const back = !!(rally.driveShown() && rally.driveInfo.reverse); // a variant driven the other way: its drivers come from the end
+  const back = !!(rally.driveShown() || {}).reverse; // a variant driven the other way: its drivers come from the end
   if (back) go += 180;
   const out = go + ((side === "left") !== back ? -90 : 90); // away from the road, either way
   const h = RALLY_CARS.includes(kind) ? go : kind === "spectator" ? out + 180 : kind === "no_public" ? out : go + 180;
@@ -952,7 +950,7 @@ rally.nudge = function (by) {
   const members = rally.members(i);
   const objects = members.map((k) => rally.data.objects[k]);
   const frame = o.group && rally.groupFrame(objects);
-  const n = rally.nudging || (rally.nudging = { i, h: (frame || o).heading || 0 });
+  const n = rally.nudging || (rally.nudging = { i, drive: rally.drive, h: (frame || o).heading || 0 });
   n.h = groupTurn(n.h + by);
   const turned = frame && rally.turnedGroup(objects, frame.at, n.h - frame.heading);
   if (frame) rally.groupShown(members, turned);
@@ -975,7 +973,8 @@ rally.settle = function () {
   if (!n) return;
   clearTimeout(n.timer);
   rally.nudging = null;
-  if (rally.hl === n.i && state.stage && state.stage.label === rally.label) n.make(); // else it went, or another stage is there
+  // else it went, or another stage or variant is there (its list is not the one turned: variants.pick settles before)
+  if (rally.hl === n.i && state.stage && state.stage.label === rally.label && rally.drive === n.drive) n.make();
 };
 // the language changed (Settings): the panel, the map's tooltips and the card of the one picked drawn again in it
 onLanguage(() => {

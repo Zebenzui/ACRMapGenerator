@@ -94,8 +94,12 @@ def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
     keys = sorted(keys)
 
     out_dir = area.kind_dir("terrain_fine")
-    manifest.drop_other_source(area, "terrain_fine", provider.info.id, list(out_dir.glob("*tile_*.tif")))
+    state = getattr(provider, "state", None)
+    files = state(area) if state else None  # the user's own files it reads: tiles made from others are not kept
+    manifest.drop_other_source(area, "terrain_fine", provider.info.id, list(out_dir.glob("*tile_*.tif")), files)
     tiles = []
+    if note := registry.passed_over("terrain", area):
+        print(f"  {note}")
     if note := coarse_note(provider.info, res):
         print(f"  warning: {note}")
     print(f"  {len(keys)} tiles of {TILE:.0f} m at {res} m ({len(keys) * (TILE / res) ** 2 / 1e6:.0f} M cells)")
@@ -123,5 +127,6 @@ def fetch_corridor(stage: Stage, res: float = FINE_RES) -> Path:
         ),
         encoding="utf-8",
     )
-    manifest.record(area, provider, index, kind="terrain_fine", extra={"resolution_m": res, "tiles": len(tiles)})
+    extra = {"resolution_m": res, "tiles": len(tiles), **({} if files is None else {"files": files})}
+    manifest.record(area, provider, index, kind="terrain_fine", extra=extra)
     return index
