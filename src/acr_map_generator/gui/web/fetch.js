@@ -220,7 +220,7 @@ async function loadSiteFiles() {
     return reportError(e.message);
   }
   if (state.stage !== o) return;
-  siteFiles.v = v.folder ? v : null;
+  siteFiles.v = v.terrain ? v : null;
   drawSiteFiles();
 }
 function drawSiteFiles() {
