@@ -34,7 +34,8 @@ from __future__ import annotations
 from ...core.land_cover import CLEAR, FIELD, VINEYARD
 from ...core.registry import SourceInfo, register
 from ..terrain.ign_lidarhd import CRS, ENVELOPE
-from .wfs import Layer, WfsLandUse
+from .outlines import Layer
+from .wfs import WfsLandUse
 
 # BD TOPO zone_de_vegetation, `nature` (all there are in December 2026; some overseas only)
 VEGETATION = {
