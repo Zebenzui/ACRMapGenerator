@@ -43,6 +43,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A preferred car for Test play** (8 · Install): tick **Remember as my preferred car** under the car, and every project's
   Test play starts with it. Another car can be picked for once; it stays the preferred one until it is unticked. Without
   one, a project starts with the car it was played with last, as before.
+- **A double click on a project's `.acrmg` file opens it in the app** (Windows, from the installer), and the file has the
+  app's icon. With the app open already, its window opens the project in place of the one there, and asks first about
+  changes not saved. Uninstalling takes the file type away and leaves the projects.
 
 ### Changed
 

@@ -33,15 +33,22 @@ def main() -> None:
     except ImportError:
         sys.exit("the GUI needs pywebview: uv run --extra gui acr-map-generator-gui")
     from ..cli import migrate_old_work
+    from . import handover
     from .api import Api
 
+    file = initial_file(sys.argv[1]) if len(sys.argv) > 1 else None
+    if file and handover.hand_over(file):
+        return  # the window that is open opens it
+
     migrate_old_work()  # before anything reads the projects
-    api = Api(initial_file(sys.argv[1]) if len(sys.argv) > 1 else None)
+    api = Api(file)
     window = webview.create_window(
         "ACR Map Generator", str(WEB / "index.html"), js_api=api, width=1400, height=900, min_size=(900, 600)
     )
     api._window = window
     window.events.closing += lambda: confirm_close(api)
+    window.events.closed += lambda: setattr(api, "_closed", True)
+    handover.listen(handover.taker(api))
     clear_web_cache(storage_dir())
     clean_play()
     from . import tile_cache

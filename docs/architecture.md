@@ -142,6 +142,7 @@ src/acr_map_generator/
                    api.py is what the page calls (plain data in and out, errors as {"error": ...});
                    web/ is plain HTML/CSS/JS with Leaflet, three.js and i18next vendored in web/vendor/ (no build step);
                    its scripts share one global scope, loaded in index.html's order (app.js lists them);
+                   handover.py gives a file opened while the app is open to that window (Windows, a named pipe);
                    files.py serves a Stage IR's files to the page's 3D view (127.0.0.1, registered folders only)
                    and the map's national aerial tiles through tile_cache.py (on disk in the app data folder's
                    tiles/, asked again after 90 days, 2 GB at most: the oldest go first)

@@ -109,6 +109,7 @@
   "map.opening": "Abriendo {{name}}…",
   "map.opening.copy": "Abriendo {{name}}, la copia guardada de {{file}}…",
   "map.matching": "Ajustando todos los tramos a las carreteras de OSM: {{n}}/{{total}} ({{stage}})…",
+  "map.handed.dialog": "Cierra primero la ventana abierta en la aplicación y vuelve a abrir {{name}}.",
   "map.leave.heading": "¿Guardar los cambios de {{name}}?",
   "map.leave.what": "Sin guardar todavía:",
   "map.leave.route": "Cambios de Ruta: {{stages}}",
