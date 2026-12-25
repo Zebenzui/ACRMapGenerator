@@ -101,7 +101,6 @@
   "route.site.why": "Spain's finest data is given to a person only, on the site of the CNIG. The 50 cm terrain must be there for the whole road before Fetch: a cell of the 5 m model is wider than the road. Download the files there and put them in the folders below, in the project's _cache.",
   "route.site.openFolder": "Open the folder",
   "route.site.help": "Each button opens the site's search in your browser at the places where files are missing. Leave the files' names as they are. A file put in its folder is counted here by itself.",
-  "route.site.fetch": "Fetch",
   "route.site.show": "Files to download…",
   "route.site.note": "The LiDAR point cloud can be had here too, downloaded by hand, for the road's surface, trees and buildings: {{points}} files are there (50 cm terrain: {{terrain}}).",
   "route.site.must": "Fetch needs files you download by hand here: the 50 cm terrain for the whole road (now {{terrain}} files). The LiDAR point cloud is worth having too, for the trees and buildings (now {{points}} files).",

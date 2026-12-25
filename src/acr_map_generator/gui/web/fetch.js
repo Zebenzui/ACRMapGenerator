@@ -308,6 +308,10 @@ function updateFetchButtons() {
   $("fetch-all").textContent = any ? t("route.fetch.all") : t("route.fetch.allDone");
   $("fetch-all").disabled = busy || !state.outlines.length || !any;
   if (running && build.job.fetch) $(build.job.stages.length > 1 ? "fetch-all" : "fetch-stage").textContent = t("route.fetch.running", { stage: jobStage() });
+  // the one in the window of files to download is this stage's too
+  $("sf-fetch").textContent = $("fetch-stage").textContent;
+  $("sf-fetch").disabled = $("fetch-stage").disabled;
+  $("sf-coarse").disabled = busy;
   // something to fetch: the buttons stand out (orange, as the tree's ◐ and the map's red dashes say)
   $("fetch-stage").classList.toggle("todo", !$("fetch-stage").disabled);
   $("fetch-all").classList.toggle("todo", !$("fetch-all").disabled);

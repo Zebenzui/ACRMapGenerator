@@ -101,7 +101,6 @@
   "route.site.why": "스페인의 가장 정밀한 데이터는 CNIG 사이트에서 사람이 직접 받아야 합니다. 5 m 지형은 한 칸이 도로보다 넓어서, 도로 전체의 50 cm 지형이 있어야 Fetch할 수 있습니다. 받은 파일을 아래 폴더(프로젝트의 _cache 안)에 넣으세요.",
   "route.site.openFolder": "폴더 열기",
   "route.site.help": "버튼을 누르면 파일이 없는 곳을 찾는 사이트 검색 화면이 브라우저에 열립니다. 파일 이름은 바꾸지 마세요. 폴더에 넣은 파일은 여기에 저절로 세어집니다.",
-  "route.site.fetch": "Fetch",
   "route.site.show": "받을 파일…",
   "route.site.note": "LiDAR 포인트 클라우드도 직접 받아 노면·나무·건물에 쓸 수 있습니다: 파일 {{points}}(50 cm 지형: {{terrain}}).",
   "route.site.must": "여기서 Fetch하려면 직접 받은 파일이 필요합니다: 도로 전체의 50 cm 지형(지금 파일 {{terrain}}). 나무와 건물을 위해 LiDAR 포인트 클라우드도 받는 것이 좋습니다(지금 파일 {{points}}).",
