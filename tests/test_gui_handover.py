@@ -53,7 +53,9 @@ def test_the_project_open_already_only_comes_to_the_front(monkeypatch, tmp_path)
     front, opened = [], []
     monkeypatch.setattr(handover, "to_front", front.append)
     monkeypatch.setattr(handover, "open_in_page", lambda api, f: opened.append(f))
-    monkeypatch.setattr(handover.threading, "Thread", lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setattr(
+        handover.threading, "Thread", lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args))
+    )
     here = tmp_path / "here"
     api = SimpleNamespace(_window="w", _session=SimpleNamespace(save_path=here / "here.acrmg"))
     take = handover.taker(api)
