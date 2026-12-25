@@ -47,6 +47,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   starts with the regional style of the stage's country, and with its fields, meadows and forest where the app has a
   land cover map (France, Estonia). The photo looked stretched and blurred on banks beside the road. It is still in the same list.
   Stages made before keep the look they have.
+- **Spectators placed by the rules no longer stand in two straight rows** (3 · Props, Rally items): each group is spread
+  out its own way, some closer together than others. The groups' places and what keeps them safe are as before. Items
+  already placed in a stage stay as they are until **By rules** is pressed again.
 
 ### Fixed
 
