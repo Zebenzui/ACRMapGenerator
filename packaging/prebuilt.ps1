@@ -25,8 +25,16 @@ function Run([string]$exe) {
 }
 
 $Out, $Work = $Out, $Work | % { [IO.Path]::GetFullPath($_, $root) }
+if (Test-Path $Python) { $Python = (Resolve-Path $Python).Path }   # a path, not a name on PATH
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 New-Item -ItemType Directory -Force $Out, $Work, (Join-Path $Out 'bin') | Out-Null
+
+# the SDK 10, also where a newer one is there too (GitHub's machines): dotnet takes the global.json of the folder it runs in
+Set-Content (Join-Path $Work 'global.json') '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }'
+Push-Location $Work
+$sdk = dotnet --version
+if ($LASTEXITCODE -ne 0) { throw 'no .NET SDK 10' }
+Write-Host ".NET SDK $sdk"
 
 # .NET: published as Install does it on a PC with the SDK, but looking for the runtime beside them
 $projects = [ordered]@{
@@ -86,4 +94,5 @@ foreach ($name in $projects.Keys) {
     $files = @(Get-ChildItem (Join-Path $Out $name) -File | % Name)
     if (($files -join ' ') -ne "$name.exe") { throw "${name}: one .exe expected, there is $($files -join ', ')" }
 }
+Pop-Location
 Write-Host ('{0:N0} MB in {1}, .NET {2}' -f ((Get-ChildItem $Out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), $Out, $runtime.Name)
