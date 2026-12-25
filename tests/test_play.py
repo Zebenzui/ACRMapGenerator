@@ -147,10 +147,18 @@ def test_a_name_ending_in_a_number_is_written_as_the_game_keeps_it(tmp_path):
     for tool in ("acr-play", "acr-ref"):
         shutil.copytree(ROOT / "builder" / "tools" / tool, tools / tool, ignore=shutil.ignore_patterns("bin", "obj"))
     project, out = tools / "acr-play" / "AcrPlay.csproj", tmp_path / "bin"
-    built = subprocess.run(["dotnet", "publish", project, "-c", "Release", "-o", out, "--nologo"], capture_output=True)
+    publish = ["dotnet", "publish", project, "-c", "Release", "--nologo", "-o"]
+    built = subprocess.run([*publish, out], capture_output=True)
     assert built.returncode == 0, built.stdout.decode(errors="replace")
+    assert (out / "acr-play.exe").is_file()
     assert not list(out.glob("*.dll"))  # one file: Smart App Control checks each DLL by itself (#573)
-    said = subprocess.run([out / "acr-play.exe", "names", *kept], capture_output=True, text=True, check=True)
+    run = [out / "acr-play.exe"]
+    if sys.platform != "win32":  # the .exe is Windows': the same code as a .dll, which any .NET runs
+        apart = tmp_path / "apart"
+        built = subprocess.run([*publish, apart, "-p:PublishSingleFile=false"], capture_output=True)
+        assert built.returncode == 0, built.stdout.decode(errors="replace")
+        run = ["dotnet", apart / "acr-play.dll"]
+    said = subprocess.run([*run, "names", *kept], capture_output=True, text=True, check=True)
     assert said.stdout.splitlines() == [f"{text} {number}" for text, number in kept.values()]
 
 
