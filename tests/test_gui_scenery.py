@@ -126,3 +126,19 @@ def test_scenery_data_sizes_and_delete(tmp_path, monkeypatch):
     assert data["lidar"] == 0 and data["scenery"] == 300  # what was found stays
     assert not shared.exists() and not old.exists()
     s.delete_scenery_data("SS1 Test")  # nothing left: no error
+
+
+def test_the_scenery_reads_the_stage_once_and_shows_one_that_does_not_load(tmp_path, monkeypatch):
+    """2 · Terrain (#552): its data's support and its Stage IR from the one stage read; a stage file that does not
+    load is said in the notes, with the sizes still shown."""
+    from acr_map_generator.core import stage as stage_mod
+
+    s = _session(tmp_path, monkeypatch)
+    res = s.write("SS1 Test")
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    s.scenery("SS1 Test")
+    assert len(reads) == 1
+    res.stage_path.write_text(res.stage_path.read_text(encoding="utf-8") + "\n[nonsense]\nx = 1\n", encoding="utf-8")
+    sc = s.scenery("SS1 Test")
+    assert "does not load" in sc["support"]["notes"][0] and sc["data"]["mod"] is None

@@ -60,7 +60,10 @@ the GUI page, is copied unchanged into `src/acr_map_generator/gui/web/vendor/int
 `LICENSE.txt`. [JetBrains Mono](https://www.jetbrains.com/lp/mono/) 2.304 (SIL Open Font License 1.1, © The JetBrains
 Mono Project Authors), the GUI page's fixed-width type, is copied unchanged into
 `src/acr_map_generator/gui/web/vendor/jetbrains-mono/` (`JetBrainsMono-Regular.woff2`, `JetBrainsMono-Bold.woff2`) with
-its `OFL.txt` as `LICENSE.txt`. [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause, © Volodymyr Agafonkin, CloudMade), the map
+its `OFL.txt` as `LICENSE.txt`. [Barlow](https://github.com/jpt/barlow) 1.408 (SIL Open Font License 1.1, © 2017 The
+Barlow Project Authors), the title of the printed pacenotes, is copied unchanged into
+`src/acr_map_generator/gui/web/vendor/barlow/` (`Barlow-Bold.ttf`, from Google Fonts) with its `OFL.txt` as
+`LICENSE.txt`. [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause, © Volodymyr Agafonkin, CloudMade), the map
 library of the GUI page, is copied unchanged into `src/acr_map_generator/gui/web/vendor/leaflet/` with its
 `LICENSE`. [three.js](https://threejs.org) 0.160.0 (MIT, © three.js authors), the 3D view of a Stage IR, is copied
 unchanged into `src/acr_map_generator/gui/web/vendor/three/` (`three.module.min.js` and, under `addons/`, the
@@ -101,6 +104,7 @@ look at the map.
 | Aerial imagery of other countries | swisstopo, basemap.at, IGN Spain, ČÚZK, Estonian Land Board, USGS, GSI Japan, MRNF Québec | each its own: [docs/data-sources.md](docs/data-sources.md#aerial-imagery) | as listed there |
 | Land cover in France (BD TOPO, BD CARTO, BD Forêt V2, RPG, BCAE 2) | IGN; ASP (RPG); the ministry of agriculture (BCAE 2); via IGN's Géoplateforme WFS | Etalab Licence Ouverte 2.0 | © IGN – BD TOPO, BD CARTO, BD Forêt; ASP/IGN – RPG; Ministère de l'Agriculture/IGN – BCAE 2; with the date (Etalab 2.0) |
 | Land cover in Estonia (ETAK) | Maa- ja Ruumiamet (Estonian Land and Spatial Development Board) | the board's open data licence | Estonian Topographic Database, with the date and the licence link: [docs/licensing.md](docs/licensing.md#source-data) |
+| Land cover in Spain (SIOSE AR; the crops declared in SIGPAC) | IGN Spain and the regions (SIOSE AR), via the IDEE's INSPIRE WFS; FEGA (SIGPAC), via its OGC API | CC BY 4.0, both | Obra derivada de sioseAR 2016-2018 CC-BY 4.0 scne.es; SIGPAC, with the date, CC-BY 4.0 FEGA |
 | Satellite imagery | Copernicus Sentinel-2, via Earth Search on AWS | Copernicus Sentinel data (free, with attribution) | Contains modified Copernicus Sentinel data |
 
 Bundled data: `src/acr_map_generator/core/borders.geojson`, simplified from [Natural Earth](https://www.naturalearthdata.com/)

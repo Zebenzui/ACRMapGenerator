@@ -4,7 +4,7 @@ ACR Map Generator turns open geodata (LiDAR, OpenStreetMap, aerial imagery) into
 plan is one desktop app that takes a stage from a route drawn on a map to the game, in eight steps:
 
 ```
-(1) Route ── (2) Terrain ── (3) Props ── (4) Pacenotes ── (5) Cameras ── (6) Menu ── (7) Build ── (8) Install
+(1) Route ── (2) Terrain ── (3) Props ── (4) Pacenotes ── (5) Cameras ── (6) Build ── (7) Menu ── (8) Install
 ```
 
 Each step also has a command-line form, so stages can be made and rebuilt without the app.
@@ -38,10 +38,10 @@ Each step also has a command-line form, so stages can be made and rebuilt withou
 | **1. Route** | Draw stages on the map (clicks joined along the roads) or make a project from a route file; start / splits / finish / stop, surfaces and side roads; Fetch the data around each line and refine the line over LiDAR and aerial imagery; save the project (each stage's route file). | done (0.4.0) |
 | **2. Terrain** | Per stage the road's surfaces and their look in the game per stretch, painted lines, the ground's look, and the ditches, walls and rockfaces beside the road: placed by rules on the LiDAR terrain (Place by terrain), then moved, added or removed on the map (over the map, the terrain shaded, the canopy, the point cloud or the last build); trees and buildings. | done (0.6.0, its tools on the map in 0.7.0) |
 | **3. Props** | What stands along the road: guardrails and parapets, placed by terrain or by hand as in Terrain. Rally-day props (junction arrows, bales, corner cutting) to come. | along the road: done; rally day: planned |
-| **4. Pacenotes** | The co-driver's calls computed from the fetched centre line, on the map: change, add or remove calls, words only a person knows (caution, jump, over crest), surface calls; versions kept under a name; drive the stage top-down or in 3D with the calls (3D builds the Stage IR first when needed). | done |
+| **4. Pacenotes** | The co-driver's calls computed from the fetched centre line, on the map: change, add or remove calls, words only a person knows (caution, jump, over crest), surface calls; versions kept under a name; drive the stage top-down or in 3D with the calls (3D builds the Stage IR first when needed); print them as a pacenote book, A4 or A5, with a note of your own before the stage (#475). | done |
 | **5. Cameras** | The replay's TV cameras on the map, each with the road it films and where the car is out of its sight: move one, put it on the other side or at another height, lock it, turn it off, and the others are placed again round it; play the stage on the map or through the camera in use (`[replay]` in the stage file). | done (0.10.0) |
-| **6. Menu** | Location logo and tile, stage artwork, descriptions and credits ([menu-images.md](menu-images.md)). The build already makes the menu images; no app step yet. | planned |
-| **7. Build** | The Stage IR per stage with progress; surface and Stage IR on the map, a 3D view. | done |
+| **6. Build** | The Stage IR per stage with progress; surface and Stage IR on the map, a 3D view. | done |
+| **7. Menu** | ([menu-images.md](menu-images.md)) The location's logo and the cars' rally plates, and what the game's menu will show for each stage, read from its Stage IR (so after Build); the location tile and each stage's picture, chosen and placed. | done (0.11.0) |
 | **8. Install** | Build the mod with the builder and install it (per stage or all, uninstall, check: on each stage's row); what the builder needs, with the mappings and the host level made from the app; per stage installed / out of date; listed in the menu under the project's name, with the sun of the stage's own place. | done |
 
 Around the steps (0.7.0): a project bar with one Save for every step (each step's changes wait in a draft until
@@ -52,8 +52,8 @@ release; #98: the builder's tools prebuilt in it).
 
 ## Next
 
-- **More stages from the same roads:** reverse variants (the same road driven the other way) and stage families
-  (stages sharing roads, terrain fetched once).
+- **More stages from the same roads:** stage families (stages sharing roads, terrain fetched once); for a stage's variants
+  (shorter, the other direction), rally signs placed for each.
 - **Road realism:** side-road stubs at junctions, verge material from aerial imagery and land cover (grass beside
   tarmac, gravel at tracks and lay-bys), track limits from the measured road edges, bridge decks and railings.
 - **Visual detail:** trees where there is no point cloud (from the canopy height model), the game's own ground

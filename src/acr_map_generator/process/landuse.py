@@ -1,7 +1,7 @@
 """The outlines of fields, meadows, forest, yards and wetland around the route, from the provider of kind "landuse" that
 serves the stage (a national topographic map). process/ground_classes.py makes the ground's classes from them.
 
-Fetched by squares of SQUARE m along the route, each kept in <stage>/build/landuse/<provider>/ as the source has it: a
+Fetched by squares (square_of: 4 km, or as the provider has it) along the route, each kept in <stage>/build/landuse/<provider>/ as the source has it: a
 line moved asks for the new squares only. index.json lists them.
 
 The classes are an extra: a server that does not answer never stops a Fetch or a build. What came is used, the squares
@@ -24,7 +24,7 @@ from .imagery import Tier, squares_near
 
 BAND = 280.0  # m either side of the route the classes are made for (the imagery's low tier)
 TILE = 256.0  # m: the ground_classes tiles that meet the band are filled whole
-SQUARE = 4000.0  # m
+SQUARE = 4000.0  # m, for a provider that does not say
 AGAIN = timedelta(days=1)  # how long the app does not offer a Fetch that failed though the server answered before it
 
 
@@ -44,16 +44,24 @@ def failed(area) -> dict | None:
     return {"failed": layer.get("provider"), "missing": layer["missing"], **({"again": True} if again else {})}
 
 
-def _bbox(q) -> tuple[float, float, float, float]:
+def square_of(provider) -> float:
+    """m: how large a square the provider is asked for at a time."""
+    return getattr(provider, "square", SQUARE)
+
+
+def _bbox(q, size: float) -> tuple[float, float, float, float]:
     i, j = q
-    return (i * SQUARE, j * SQUARE, (i + 1) * SQUARE, (j + 1) * SQUARE)
+    return (i * size, j * size, (i + 1) * size, (j + 1) * size)
 
 
 def answers(provider_id: str, area) -> bool:
     """Whether the server that failed the stage's last Fetch gives now what was asked for, tried small in the first
     square not there (the app asks in the background)."""
     down = failed(area)
-    return bool(down) and registry.get("landuse", provider_id).answers(_bbox(down["missing"][0]), area.crs)
+    if not down:
+        return False
+    provider = registry.get("landuse", provider_id)
+    return provider.answers(_bbox(down["missing"][0], square_of(provider)), area.crs)
 
 
 def _kept(path: Path, params: dict) -> list[dict] | None:
@@ -74,7 +82,8 @@ def fetch_landuse(stage: Stage) -> Path:
     provider = registry.select("landuse", area)
     out_dir = area.kind_dir("landuse") / provider.info.id
     out_dir.mkdir(parents=True, exist_ok=True)
-    squares = tiles_near(line, SQUARE, BAND + TILE * 2**0.5)
+    size = square_of(provider)
+    squares = tiles_near(line, size, BAND + TILE * 2**0.5)
     params = json.loads(json.dumps(provider.params))
     files = {q: f"sq_{q[0]}_{q[1]}.json" for q in squares}
     counts = {}
@@ -83,19 +92,17 @@ def fetch_landuse(stage: Stage) -> Path:
         if kept is not None:
             counts[q] = len(kept)
     todo = [q for q in squares if q not in counts]
-    print(
-        f"  landuse: {len(squares)} squares of {SQUARE / 1000:g} km ({len(todo)} to download) from {provider.info.id}"
-    )
+    print(f"  landuse: {len(squares)} squares of {size / 1000:g} km ({len(todo)} to download) from {provider.info.id}")
     why = None
     asked = bool(todo and failed(area))  # it failed last time: a small question first
-    if asked and not provider.answers(_bbox(todo[0]), area.crs):
+    if asked and not provider.answers(_bbox(todo[0], size), area.crs):
         asked, why = False, "it still does not answer as it should"
     came = 0
     for n, (i, j) in enumerate(todo, 1):
         if why:  # not asked again after a failure: each request could wait as long again
             break
         try:
-            features = provider.features(_bbox((i, j)), area.crs)
+            features = provider.features(_bbox((i, j), size), area.crs)
         except (requests.RequestException, ValueError, KeyError) as e:
             # its text holds the whole request; the provider's note says which part failed
             why = ", ".join([type(e).__name__, *getattr(e, "__notes__", [])])
@@ -113,7 +120,7 @@ def fetch_landuse(stage: Stage) -> Path:
     index = {
         "provider": provider.info.id,
         "crs": area.crs,
-        "square_m": SQUARE,
+        "square_m": size,
         "squares": [{"i": i, "j": j, "file": files[i, j], "features": n} for (i, j), n in sorted(counts.items())],
         "missing": missing,
     }

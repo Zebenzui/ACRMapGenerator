@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         Thanks for telling us. The log is what helps most: open it with **Log** at the top of the app (or Ctrl+\`), then **Copy**, and paste it below.
+
+        A stage shows what the open data shows. Trees the LiDAR saw that were cut later, or a road OpenStreetMap draws a little off, come from the data, not from a bug in the app. Tell us anyway, with the place. Hand-made detail is out of scope (see **An idea**).
   - type: input
     id: version
     attributes:

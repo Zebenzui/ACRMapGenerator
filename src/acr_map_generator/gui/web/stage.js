@@ -6,6 +6,16 @@ async function selectStage(o, keepView = false) {
   edgeEdit.showFor(o); // its road's edges drawn (those of the stage before go)
   if (state.stepNo === STEP.notes) return notes.select(o, keepView);
   if (state.stepNo === STEP.replay) return replay.select(o, keepView);
+  if (state.stepNo === STEP.menu) {
+    // no map here: the table shows every stage and its variants (menu.js); Route's preview is asked for when Route
+    // is open again (routeStale)
+    if (state.stage !== o) {
+      state.preview = null;
+      state.routeStale = true;
+    }
+    state.stage = o;
+    return markSelected();
+  }
   if (state.stepNo === STEP.install) {
     // no map here: the stage is picked for Install stage / Uninstall stage
     state.stage = o;
@@ -34,6 +44,7 @@ async function selectStage(o, keepView = false) {
   layers.marks.clearLayers();
   layers.osm.clearLayers();
   layers.side.clearLayers();
+  layers.variant.clearLayers();
   $("legend").hidden = true;
   drawOverview();
   drawStageMarks();
@@ -48,6 +59,7 @@ let matching = null;
 async function loadPreview() {
   const o = state.stage;
   matching = o;
+  variants.load(o); // on the line as drawn: shown before its roads are in
   setStatus(t("route.status.matching", { stage: shown(o) }));
   $("stage-box").hidden = false;
   $("stage-title").textContent = shown(o);
@@ -256,7 +268,8 @@ function drawDetail(p, relabel = false) {
         best = j;
       }
     }
-    hover.setTooltipContent(`${km(cum[best])} · ${roadAt(p.road_runs, cum[best])}`);
+    // with a variant open, its km the way it is driven
+    hover.setTooltipContent(`${km(variants.routeKm(p.route, cum[best]))} · ${roadAt(p.road_runs, cum[best])}`);
   });
 
   drawStageMarks();

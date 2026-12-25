@@ -9,14 +9,347 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **The stage's own start in the game's menu** (6 · Menu, #412): its latitude and longitude where the timing starts,
-  instead of a place in Wales on every stage. Install again to see it.
+- **Spain's 50 cm terrain and LiDAR point cloud, from files you download** (CNIG, 3rd coverage, #38, #63, #547): the
+  CNIG's site gives them to a person only, so the app downloads nothing there. For a stage in Spain (Catalonia aside: the
+  app has its data by itself), Fetch needs the 50 cm terrain for the whole road; a finished stage needs the point cloud too, as there are
+  no trees or buildings where a file of it is missing. 1 · Route says how many of the files are there (3/5), and **Files to download…**
+  names the folders they go in (the project's `_cache/terrain/` and `_cache/lidar/`), lists what is missing, the files with the most of the road first, and opens the
+  site's search there in your browser. It counts a file put in its folder by itself, and has a **Fetch** button once the
+  terrain is complete. Where the
+  site has no 50 cm terrain yet, **Fetch with 5 m there** goes on after a warning: that is too rough for the shape of a
+  road. A file added later makes the stage's data out of date, so the next Fetch takes it in.
+- **Spain's 5 m terrain** (IGN MDT05, #38), which the app gets by itself, for the ground away from the road and the
+  distance: the mainland, the Balearics and the Canaries. A stage in Spain made before needs the 50 cm files at its next
+  Fetch, which makes its later steps again; to keep its 30 m terrain, put `sources = { terrain = "copernicus_dem30" }` in
+  the `[terrain]` table of its stage file.
+- **Canopy height in Catalonia and the rest of Spain**, made from the LiDAR point cloud: the Canopy view shows it, and the
+  build knows where the road is under trees. A stage made there before is out of date at its next Fetch, which makes the
+  canopy and the steps after it again, without downloading the LiDAR files still in its `_cache`. The road's line and
+  heights stay the same in the stages tried; its measured width can change a little (about 10 cm). Edges drawn by hand
+  are kept.
+- **Fields, olive groves, meadows and forest in Spain** (#38), with Catalonia, the Balearics and the Canaries: Land cover on the map
+  in 1 · Route and 2 · Terrain, and with the game's own ground textures a texture for each. From the
+  land cover map SIOSE AR (IGN, 2017) with the crops farmers declared this year over it (SIGPAC); both CC BY 4.0, credited in the
+  stage. Where the map has scrub, bare ground or a watercourse and the LiDAR has trees standing close together, it is
+  forest. A stage in Spain made before gets it with its next Fetch and Build. Land use from a WFS that gives GML only, or an OGC API, can now be
+  read for other countries too.
+- **Quicker placing of the rally items by hand** (3 · Props, #420): what a tool puts is seen under the cursor, with its
+  model and colour, and Shift with the mouse wheel turns it 15° a step (with Ctrl too 5°; Q and E now 1°, were 5°, and with Shift 15°) before the click, as it
+  turns the one picked. The turn is kept from the road, so the next ones follow its bends. Ctrl+D adds another like the one
+  picked, with its model, colour and turn. The tool's card chooses the model and the colour before
+  placing.
+- **Spectator groups that are not all alike** (3 · Props, #420): each one stands another way, in parties and not in
+  rows, and Shuffle on its card changes it. Ctrl+D adds a group of as many people, standing another way.
+
+### Changed
+
+- **A new stage's ground is drawn in the game's own textures**, no longer in the aerial photo: 2 · Terrain, **Ground look**
+  starts with the regional style of the stage's country, and with its fields, meadows and forest where the app has a
+  land cover map (France, Estonia). The photo looked stretched and blurred on banks beside the road. It is still in the same list.
+  Stages made before keep the look they have.
+- **Spectators placed by the rules no longer stand in two straight rows** (3 · Props, Rally items): each group is spread
+  out its own way, some closer together than others. The groups' places and what keeps them safe are as before. Items
+  already placed in a stage stay as they are until **By rules** is pressed again.
 
 ### Fixed
 
 - **The spectators were all in black** in the game (3 · Props, Rally items, #353): they wear the game's own 12 pairs of
   shirt and trousers colours now, and its four skins. Each keeps theirs when the stage is built again. Build and Update
   the stage to see it.
+- **8 · Install: the .NET tools it builds on your PC (`acr-additive`, `acr-ref`, `acr-play`) are one `.exe` each**, no longer an
+  `.exe` with about 30 DLLs. Windows' Smart App Control stopped `acr-additive.dll` on a PC that has it on, so the mappings
+  could not be checked (#573). Not tried on such a PC yet: Windows may still stop the `.exe` or the Oodle library. What the
+  tools make is the same.
+- **Distances with a variant picked are counted from its own start, the way it is driven**: under the mouse on the road
+  and on the surface marks in 1 · Route, on the roadside in 4 · Pacenotes, 5 · Cameras and 6 · Build, and on the side
+  roads and the stretches under trees in 6 · Build. They were the full stage's, so a reversed variant's went down towards
+  its finish. A place before its start is less than 0.
+
+## [0.12.0] - 2026-12-24
+
+### Added
+
+- **Poland's own terrain, canopy height and point cloud** (GUGiK, #550): 1 m terrain, and trees and buildings. Tried on
+  one real stage, 1.7 km near Kraków. The servers seem to answer only from the EU (#548). Where they do not answer, a
+  stage there is built from the worldwide terrain as before, and the Log says so. A request they are slow to answer is
+  waited for up to 480 s, three tries in all, and the Log names it. The canopy height is asked for in as few requests as
+  can be: its server can take minutes for each.
+- **The canopy made from the point cloud where the canopy model's server fails** (#550): the Fetch goes on instead of
+  stopping, if a point cloud with ground and vegetation covers the stage.
+- **A country's servers are asked whether they answer from here** when the map is zoomed in there (from zoom 9) or a stage
+  there needs them, for the sources that name theirs (now Poland's). The Log says what was found.
+- **Variants of a stage: a shorter one, and the other direction** (1 · Route, under the stage chosen in Stages): listed
+  beside the stage in the game's menu, as the game's own stages have them, each with its own length, calls, times, map and elevation. + Shorter adds
+  one whose start and finish are dragged along the road on the map; + Opposite direction adds the stage driven from its
+  finish to its start; Add its reverse, under a shorter one, adds that same part driven
+  the other way, its start and finish already set. Each point stays on the road and goes only as far as the stage can be built, shown in
+  green while it is dragged. Up to 10 besides the full stage, in one level: the ground
+  and the scenery are built and stored once. Each one has its own rally day items, seen only when it is driven: the control
+  signs and the canopy tent, the radio and medical points, the vehicles, the course marking and the chicanes. 3 · Props
+  places them with the one picked in that list (By rules places them along it, facing its drivers; or by hand; Copy,
+  on the Chicanes row, takes the full stage's chicanes beside its road, turned round and left for right on a reversed
+  one), and 6 · Build uses them as they are; a new one has none until they are placed, and Build says so. The tape, the
+  barriers, the parked vehicles and the spectators stand once for every one, changed with the full stage chosen; the
+  marshals stand at the start and finish of the one chosen. Each one has its own replay cameras: when it is made it
+  takes the full stage's beside its road (those the last build placed and those set by hand, and the places turned
+  off), and from then on they are its own, moved, turned off or placed again in 5 · Cameras with it picked (#537). Each one's calls are changed in 4 · Pacenotes; a
+  shorter one in the stage's direction keeps the full stage's changes too, but none outside its start and finish, and a
+  shorter reversed one those of the stage's reverse (#539). The stage has one reverse at most. A new
+  one never takes a removed one's name, nor the calls changed for it, nor its items (Ctrl+Z in 3 · Props forgets a
+  removed one's changes). The list under the stage shows in 1 · Route, 3 · Props, 4 · Pacenotes, 5 · Cameras and 6 · Build, and the
+  one clicked there is the one each of them shows, until another is clicked: its start, finish and splits under its row,
+  its road on the map with the rest of the road faded, and with it what is not its own (the roadside, the trees and the
+  rally items outside its road, the full stage's and the other variants' own rally items), and its part of the elevation
+  profile. In 4 · Pacenotes' 3D one built is driven on its own road, either way (one not built yet in the stage's direction only, from its own start to its own end). 6 · Build shows its timed length, heights and start line as the last build made them, its Stage IR, and its
+  road in 3D on the full stage's level; one not built yet says Build first, and Update builds the full stage and every
+  variant. 2 · Terrain shows the full stage. The menu
+  shows each one's own difficulty and road width, and 7 · Menu lists each one in a row of its own under its stage: its
+  length, start, sectors, surface split, elevation, difficulty and road width, and whether it is built yet; they share
+  the stage's pictures. Build once, then install again.
+- **Test play** (8 · Install, by @aleixpg in #531): a button on each installed stage's row that opens the game straight at
+  its service park, as a Free Practice, without the logos and menus. A dialog asks for the variant, the car, the weather, the start time and
+  how wet (or snowy) the road is, filled in with the last choice (the variant kept for each stage, the rest for the
+  project), so the same again is Test play and Enter. A stage out of date is updated first. The session is
+  offline: no time is uploaded. Nothing of it stays in the game: the next start from Steam is the normal one. The cars
+  are read from the installed game. After a game update that changes what this relies on, the game opens with its menus.
+
+### Changed
+
+- **8 · Install opens sooner**: whether the game is running is asked of Windows directly, without starting a program for
+  it (about half a second each time).
+- **Each stage has its own data layers** (the builder; groundwork for variants of a stage, #428): its route, timing and
+  start are in a layer of its own instead of Hafren South's, with a second, empty one for its rally props, the pair each
+  of the game's own variants has. Nothing changes in the game; stages built before keep working, and get their own
+  layers when built again.
+- **Closing without saving drops what is not saved** (#542): closing the app, or opening another project, with
+  changes not saved asks Save, Don't save or Cancel. Don't save drops them all, Pacenotes', Terrain's (props, variants,
+  cameras, trees, scenery) and 7 · Menu's too, which used to come back at the next open and go into the next Save. A
+  project opened with such changes left (the app stopped or crashed, or an earlier app closed it) asks whether to
+  restore or drop them.
+- **7 · Menu and 8 · Install show their stages sooner**: each stage's files are read once every time, not several
+  times (with 8 stages, 1.6 s less in Install and 0.6 s less in Menu).
+
+### Fixed
+
+- **The 3D view after driving** (Pacenotes, Build): once the car had been on the road, showing another stage (or a
+  variant in Build) stopped with "o.material.map.dispose is not a function" and showed nothing. The car's mirrors have
+  two materials, and clearing the view took them for one.
+- **FINISH stays the last card** (Pacenotes, the drive's cards and the map player's): with a corner close to the
+  finish, the FINISH card came before that corner's, as the finish is read 50 m before the line. The voice had them in
+  order.
+- **7 · Menu's road width is the stage's own** (#418): the table showed the template's 4.5 m for every stage, while
+  the game's menu has had the width Build measures since #418. It is in a column of its own now, a stage built before
+  #418 still marked as the template's.
+- **A variant's start, finish and splits are its own in 1 · Route** (#529): with a variant open, the map showed the full
+  stage's splits (3, 2, 1 on a reversed one; those inside a shorter one as if its own), while the build splits one with
+  none of its own at 1/3 and 2/3; and a split added on the road went to the full stage. Now each row of the variants'
+  list has its start, finish, stop and splits under it (those it takes from the full stage faded), the map shows only the
+  open one's with the rest of the road faded, and a start, finish, stop or split clicked on the road (E) is that
+  variant's; right-click removes a split of its own. + Opposite direction takes the full stage's splits turned round, as
+  the game's own reversed stages do; + Shorter starts with none and says how to add them. A variant may have one split
+  while they are added (the build leaves one alone out, as the full stage's), and the elevation profile under the map
+  shows the open variant's road, the way it is driven, with its start, splits and finish.
+- **Read them and Extract wait for what they need** (8 · Install, What the builder needs; #484): Read them is greyed
+  until acr-mappings and the .NET SDK are there, and Extract until retoc, the .NET SDK, PowerShell 7 and the mappings
+  are; the button's tip names the row to do first. Extract pressed before the mappings stopped with an error about a
+  `C:\Dumper-7\...usmap` file nobody had been told about.
+- **By rules on the vehicles keeps the security cars** (Props, Rally): the security car is placed by hand only, and By
+  rules on the vehicles row removed the ones on the map without putting any back. It now replaces the ambulances and
+  the intervention car only.
+
+## [0.11.1] - 2026-12-21
+
+### Added
+
+- **The app in Spanish** (Settings, Language: Español), translated by @RAIV-esp (#445).
+- **Errors in the Log** (Log at the top, or Ctrl+\`): an error the app shows at the bottom of the window is also
+  written in the Log, with where it came from (file names and lines, no folders), so Log, Copy gives a bug report what
+  is needed to find it. Before, it went only to a console the installed app does not have (#499).
+
+### Fixed
+
+- **An own image of the car's door banner is shown again as soon as it is chosen** (7 · Menu; #499): since 0.11.0
+  it waits for the project's Save, and the editor moving and zooming it looked only at what was saved, so a new image
+  seemed not to be taken.
+
+### Changed
+
+- **The car in the 3D view is a low-poly rally hatchback** (4 · Pacenotes, playing the stage): solid and blue instead
+  of see-through red, with wide arches, a roof scoop, a rear wing with "ACRMG" on it, a front lip, a diffuser and
+  lit headlights. A rally hatchback's proportions (3.57 m long, 2.23 m wheelbase), not any maker's design.
+
+## [0.11.0] - 2026-12-21
+
+### Added
+
+- **A welcome card once after the app is installed or updated**: a thank-you, how to credit a stage you publish or
+  show (the tool and the open data in the description, 📋 Copy credits in Build or Install), and a word on supporting the
+  app (Ko-fi, GitHub Sponsors). It can be closed after a 5 second countdown and does not come back until the next
+  version.
+- **After a stage is installed, a short note** (8 · Install; #438): for 3 seconds, on crediting the stage in a
+  video's, a stream's or pictures' description, with 📋 Copy credits in its row.
+- **Credits for a video's description** (6 · Build and 8 · Install, 📋 Copy credits beside Credits; #438): the stage's
+  credits as a few plain lines on the clipboard, to paste in a video's, a stream's or pictures' description: the
+  stage, who made it, "Made with ACR Map Generator" and its link, the design's licence and the open data, short,
+  then `#AssettoCorsaRally #ACRMG #ACRMapGenerator`. The full credit stays in CREDITS.md.
+- **Canopy tent** (3 · Props, Start, finish and STOP; #448): the game's white canopy tent of a control, drawn 1.3
+  times as big (4.2 m square, 3.9 m high), so the desk and its marshals fit under it. It comes with the start and STOP signs: placing them by rules puts one over the desk at the STOP, on the
+  right edge of the road, as the game's own stages have it; none at the start, where the game has its own start and
+  the service park beside it. More by hand anywhere (the map's Control signs tool). As in the game, the car hits
+  its legs and goes under its roof. Stage file: `kind = "canopy_tent"`. A stage whose signs were placed before has no
+  tent until you place that group by rules again (it places its signs again too).
+- **Safety netting** (3 · Props, Road lines; #448): the game's orange safety netting along the road, drawn by hand as
+  the tape, 1.8 m beyond the edge unless you set it. A wooden stake every 6 m, each leaning a little its own way, the
+  netting tied 1 m up and hanging to 0.2 m, as in the game's own stages. The car knocks the stakes over and the netting
+  with them. Stage file: `[roadside]` run `kind = "safety_net"`.
+- **Straw bale, and bales standing on end** (3 · Props, Chicanes and bales; #448): the game's round straw bale, as in
+  Alsace's fields, by hand anywhere, on the road too, solid as the other bale. Both bales come lying on their side or
+  standing on end, each its own tool, and a bale's card switches it between the two. Stage file: `straw_bale`,
+  `straw_bale_standing`, `hay_bale_standing`.
+- **Print the pacenotes** (4 · Pacenotes, Print…, A4 or A5): the stage's calls as a co-driver's pacenote book, in
+  the notation and with your edits, one call per line with the distance to the next corner after it, START and
+  FINISH, the km of each corner and room to write. The print dialog prints it or saves it as a PDF
+  (`<location>-<stage>-a4.pdf`). The page does not turn between linked corners. The title is set in Barlow, now
+  shipped with the app (#475).
+- **A note before the stage** (4 · Pacenotes, under Print…): your own note for the stage ("wet patch after the
+  fence"), printed under the header of the pacenote book. It is kept with the stage's pacenotes (`"memo"` in
+  `<stage>.pacenotes.json`), the same for every version, and like the calls it waits for Save (#475).
+- **The 3D view shows Ground look** (6 · Build, 3D): the ground in the colours of the game's own textures (2 · Terrain,
+  Ground look), not the aerial imagery: grass, banks and rock by their slope, the verge and the ditches, the land cover
+  map's fields and forest floor. Plain colours, so the ditches, walls and the rest beside the road stand out. The
+  legend's "ground" buttons switch between "aerial" and "game"; the view starts as the stage's own Ground look setting.
+- **A difficulty of the stage's own in the game's menu.** Build estimates it (1-10) from the stage's pacenotes: tight
+  corners and corners per km, more on snow, on a road whose surface changes and on a narrow road. Fitted on the
+  game's own stages, seven of nine exact and all within one step. The location's is the mean of its stages'. 7 · Menu
+  shows it, with its inputs; stages built before keep the template's 7 until built again (Build, then Install) (#415).
+- **The stage's own road width in the game's menu.** The stage selection's "Road Width" is the median width of the
+  stage's timed road, measured by Build, instead of 4.5 m on every stage. The game's own stages show widths set by
+  hand (4.3 to 8 m); a measured one is often narrower. Stages built before keep 4.5 m until built again (Build, then
+  Install) (#418).
+- **7 · Menu: your own location tile and stage pictures.** Choose an image for the location's card on the main menu
+  and one for each stage (PNG, JPG, WebP, SVG, BMP, GIF or TIFF, any size). The stage's backdrop, banner and lobby
+  picture are all cut from its picture. Frames show what the game will show of it: drag them, zoom in, and see each
+  one beside it. The images are kept in the project (`tile.png`, `<stage>/<stage>.art.png`) and where they are cut in
+  the project and stage files when the project is saved (Save, or Discard to drop them). The wheel zooms once the image
+  is clicked, so scrolling the page past it does not. Install marks installed stages out of date when one changes, and
+  without them the template's (Wales') pictures stay. An older app cannot open a project or stage file that keeps where a picture is
+  cut (#457).
+- **The location's info box in the game's menu** (7 · Menu, #413): the project's description, who made it, "Made with ACR
+  Map Generator" and the open data's credit, short (the full one stays in each stage's CREDITS.md). Until now it held
+  only the data's credit, and of one stage: the same text goes with every stage of the project now. A change to the
+  description or the author makes the installed stages out of date.
+- **7 · Menu: the location logo's style.** Pick one of eleven styles for the location's logo in the game's menus, each
+  shown with your location's name (charcoal and gold by default). It is kept in the project file; install again to see
+  it in the game. A location with a `logo.png` of its own keeps showing that (#424).
+- **7 · Menu: your own image as the location's logo.** Choose an image (PNG, JPG, SVG, BMP, GIF or TIFF) from the
+  dashed plate at the end of the styles: it is kept in the project's folder as `logo.png` and put in the rally plate,
+  in a frame of any style's colours, with or without the ACRMG band. Clicking a style's tile uses that style instead and keeps the image for later. Drag it to move it, zoom it in or out, turn it, pick
+  the colour behind it and write "RALLY" and the location's name over it in white or black; or, unticked, fit it as it
+  is. The preview shows it as the game
+  will, and Remove goes back to the generated plate. Install marks the installed stages out of date when the logo or
+  how it is shown changes (#424).
+- **7 · Menu: your own logo kept as a template.** Save as my template… keeps the image, the style and how it is
+  shown under a name; it is listed after the styles in every project, used for a location with a click and deleted
+  from its tile (#424).
+- **Rally plates on the cars.** Your location's banner now sits beside the race number on the car's door, and its
+  round sticker on the car, instead of an empty plate: the logo's style with RALLY and the location's name. 7 · Menu
+  shows the door plate and has its border on or off. Install again to see it in the game (#424).
+- **7 · Menu: your own image on the car's door banner.** The door banner can have an image of your own, apart from
+  the logo: moved, zoomed and turned on the door plate's picture as the logo is, with the ACRMG band, RALLY and the
+  name in white or black, a background and the frame's colours to pick. The round sticker is the location logo as it
+  is, your own logo too. Install again to see it in the game (#424).
+- **7 · Menu: what the game's menu will show.** The step lists, read only, what the menu will carry for the project,
+  worked out from the Stage IRs as Install does: the location's name, flag, surface split and info box text, and for
+  each stage its length, start, sectors with their length and surface, surface split and elevation. The values that
+  still come from the template the builder copies (the difficulties, the road width, the menu's pictures) are marked
+  as the template's. A stage not built yet is measured at Build (#414).
+- **Barbed wire net** (3 · Props, Road lines, #441): the game's field fence from its Saverne stage, square wire netting
+  with one barbed strand on top, 1.2 m high, in 4 m panels on squared wooden posts, placed by hand along the road
+  like the wire and wooden fences. Stage file: `kind = "barbed_net"` runs.
+- **Barbed wire fence** (3 · Props, Side props, Road lines, #441): the game's own barbed wire, three wires strung along the road
+  between crooked branches or wooden posts (Poles, on its card), each leaning its own way, as far from the road's edge
+  as you set. With the game's meshes placed by reference (the default) it is the game's breakable wire, and the car
+  knocks it down with its posts; otherwise it is a single wire on the posts.
+- **A link to Assetto Corsa Rally's licence agreement (EULA)** in TERMS.md and docs/licensing.md: the game's own terms govern whether and
+  how stage mods may be distributed.
+
+### Changed
+
+- **Hay bale is now called Wrapped bale**, dark grey on the map, its card and in the 3D view: it was always the game's
+  wrapped silage bale from Wales, which the game draws dark, not a straw one (#448). Stages with `hay_bale` are as they
+  were.
+- **The app's icon in stronger colours**, so it reads in the taskbar and at small sizes: the same
+  map and tulip, the call in fluorescent orange, written 3R (grade first, as the pacenote notation writes it), and
+  the tulip's road ending at the map's edges.
+- **7 · Menu: the logo and the door plate wait for the project's Save.** The style, your own logo and how it is shown,
+  the door plate's border and image, and a logo template used are kept when the project is saved (Save or Ctrl+S, or
+  Discard to drop them), as the menu's pictures are; until then the menu shows them as they will be and install uses
+  what is saved. The logo's preview zooms with the wheel once it is clicked, so scrolling the page past it does not.
+- **Build comes before Menu.** The steps are now 6 · Build, 7 · Menu, 8 · Install (Ctrl+6 and
+  Ctrl+7 follow): the menu shows what Build measured (each stage's length and sectors), and what you
+  set there is used by Install.
+- **The location's logo in the game's menu**, when you give none of your own, is a new rally plate: charcoal with a gold
+  rim, a map behind "RALLY" and the location's name in white (#424). A long name is made narrower, never smaller. One
+  squeezed below 80% of its width gets a warning in the install's log, suggesting a `logo.png` of your own. Install
+  again to see it.
+- **Credit in videos, streams and pictures** (TERMS.md, #449): when you publish a video, a stream or pictures of a
+  stage made with an official build, write "Made with ACR Map Generator" with the repository's link and the open
+  data's attribution from the stage's CREDITS.md in the description. README and docs/licensing.md say the same, and
+  each stage's CREDITS.md says it under "Sharing this stage" (Build or Install again to update it).
+- **The terms of use, made clearer** (TERMS.md, README): the app is free under them; a video earning money needs
+  the credit as well; the open data's attribution is in the stage's CREDITS.md and owed in videos too; a shared
+  stage design keeps its licence, as well as its authors.
+- **The pacenote notation** (4 · Pacenotes: the list, the map's labels, the cards, the legend and the grade list):
+  `/` for into (was `→`), `^` a crest and `^^` a jump, `~` / `~~` bumps, `KNS` / `KNSL` kinks, `SQ` square, `SUD`
+  sudden, `CHQ` chicane, `BR` / `HvBR` / `HBR` brake, heavy brake, handbrake, `SD` slow down, `FLO` flat out, short
+  forms for the long words (`! IN` caution inside, `NAR`, `DT`, `RK`, `ON GRV`, ...) and places and things in
+  capitals (`JCT`, `BRG` bridge, `@JCT` at, `AFT JCT` after, `ARND BALE` around, `UND BRG` under). A word said before the corner
+  takes the same short form as after it (`SD 2R`, not `Slow Down 2R`). The wiki's Pacenotes page lists them. The
+  calls the game says are the same.
+
+### Fixed
+
+- **A snow stage's location is a rally, not a circuit** (8 · Install; #419): the game's menu took the location's
+  discipline from Livigno, the game's snow circuit, which the builder copies a snow location from. Every new location
+  is now a rally. Install the stage again to update it.
+- **A stage renamed since its Build no longer shows its old name.** 7 · Menu listed the name the stage was built
+  with, a stage the project no longer has, and Install put that name in the game. Now 7 · Menu shows the stage's name
+  and says it was built as the old one, and 8 · Install asks for Build again (only its last step reruns) before
+  installing it.
+
+## [0.10.1] - 2026-12-19
+
+> [!WARNING]
+> **Your installed stages are taken out of the game, and you install them again.** Their names in the game's tables
+> now start with `AcrMg` (#433), because the old ones can clash with other stage mods. When the app starts, it asks to
+> take the old ones out; nothing is installed until they are out. Then install each project's stages again in
+> 8 · Install. Your personal records and times on them start fresh.
+
+### Added
+
+- **The stage's own start in the game's menu** (6 · Menu, #412): its latitude and longitude where the timing starts,
+  instead of a place in Wales on every stage. Install again to see it.
+- **The project's name in the licence notes** (README, TERMS.md, docs/licensing.md): the code licences don't cover
+  the name "ACR Map Generator" or its logo, so a modified version you distribute uses a different name.
+
+### Changed
+
+- **The stages' names in the game's tables start with `AcrMg`** (#433): the stage `AcrMgCorsicaSS8`, its location
+  `AcrMgCorsica`. A row name is a table's key, so a stage or location of another stage tool (or the game's own) with
+  the same name clashed with ours. Stages installed before keep the old names, so when the app starts (and when
+  8 · Install opens) it asks to take them all out of the game at once, every project's; the other stages stay
+  installed. Nothing is installed until they are out: the install would put them back beside the new ones. Then each
+  project installs its stages again; the Stage IRs need no new build. Personal records and times on those stages start
+  fresh, because the game keeps them by the stage's name. A project named like one of the game's locations (e.g.
+  "Wales") now has a location of its own beside the game's.
+
+### Changed
+
+- **After updating, every installed stage shows out of date** ("the menu's info box changed"): install them again to
+  give their location the new info box (#413).
+
+### Fixed
+
 - **The menu's sectors of a tarmac or snow stage** showed gravel: each sector has the stage's surface now (6 · Menu, #411).
   Install again to see it.
 

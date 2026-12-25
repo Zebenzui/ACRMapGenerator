@@ -9,6 +9,7 @@ A project is one location, a folder named after its id (core/paths.py says where
       _cache/                 what the stages share and the app can make again (project_cache):
         lidar/                  the point cloud files the stages downloaded, and near/ (the points kept by the road)
         draw/                   OSM roads fetched for drawing lines (Route)
+        terrain/                terrain files the user downloaded (Spain, sources/cnig.py; its point cloud is in lidar/)
       ss2/                    a stage: stage id "<location>_<stage folder>", la_fauge_ss2
         ss2.toml              the stage file; files that belong to it start with its name (ss2.pacenotes.json)
         ss2.route.geojson     its route as drawn and refined in the app: line, marks, side roads (core/route_store.py)
@@ -47,7 +48,7 @@ from .area import Area
 from .curve import arc_length
 from .files import read_line
 from .planting import PlantingConfig
-from .rally import RallyConfig
+from .rally import DRIVE_KINDS, MAX_OBJECTS, RallyConfig, RallyObject
 from .replay import ReplayConfig
 from .surfaces import (  # noqa: F401  ROAD_AUTO: re-exported (the app reads it from here)
     CATEGORIES,
@@ -125,6 +126,38 @@ class LocationInfo(_Strict):
     country: str = Field(pattern=r"^[A-Z]{2}$")  # ISO 3166-1 alpha-2
     surface: Category | None = None  # menu category; default: the longer of Gravel / Tarmac along the route
     weather: str = "auto"  # the game region whose weather the stages draw from (weather.py); auto: by the climate
+    logo_style: str = "charcoal-gold"  # the generated menu logo's style (logo_style.py)
+    # an own logo.png (logo_style.py): put in the plate, with its ACRMG band, its size (1: covering the plate) and centre
+    # moved by a share of the plate's inside, over a colour (None: the style's plate colour)
+    logo_frame: bool = True
+    logo_tag: bool = True
+    logo_zoom: float = Field(default=1.0, ge=0.1, le=8.0)
+    logo_x: float = 0.0
+    logo_y: float = 0.0
+    logo_rotate: float = Field(default=0.0, ge=-180.0, le=180.0)  # degrees, clockwise
+    logo_text: bool = False  # "RALLY" and the location's name written over it, as on the generated logo
+    logo_text_colour: Literal["white", "black"] = "white"
+    logo_text_y: float = Field(default=0.0, ge=-150.0, le=150.0)  # the text moved down, pixels of the 800x352 plate
+    logo_background: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    logo_own: bool = True  # an own logo.png used; false: a style picked over it, the image kept
+    logo_frame_style: str | None = None  # the frame the own logo is put in (default: logo_style)
+    plate_border: bool = True  # the door's rally plate banner with its border in the style's rim colour (logo_style.py)
+    # an own plate.png as the door's wide banner (logo_style.py PARTS): as the own logo's keys, and the style of its frame
+    plate_tag: bool = True
+    plate_style: str | None = None
+    plate_zoom: float = Field(default=1.0, ge=0.1, le=8.0)
+    plate_x: float = 0.0
+    plate_y: float = 0.0
+    plate_rotate: float = Field(default=0.0, ge=-180.0, le=180.0)
+    plate_text: bool = False
+    plate_text_colour: Literal["white", "black"] = "white"
+    plate_text_y: float = Field(default=0.0, ge=-150.0, le=150.0)
+    plate_background: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    # an own tile.png, the main menu's portrait card (menu_pictures.py): its crop made smaller by tile_zoom and centred on
+    # tile_x, tile_y (shares of the image's width and height)
+    tile_zoom: float = Field(default=1.0, ge=1.0, le=8.0)
+    tile_x: float = Field(default=0.5, ge=0.0, le=1.0)
+    tile_y: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
 class StageInfo(_Strict):
@@ -170,6 +203,12 @@ class RouteConfig(_Strict):
         return self
 
 
+def _two_splits(v: list) -> list:
+    if len(v) == 1:
+        raise ValueError("give no splits, or two or more, not one (the build cannot make a stage of two sectors yet)")
+    return v
+
+
 class Timing(_Strict):
     """Timing points (ACR RaceSector0..N and the stop zone). Missing ones default as in docs/stage-format.md."""
 
@@ -178,14 +217,7 @@ class Timing(_Strict):
     finish: Point | None = None  # flying finish
     stop: Point | None = None  # stop control: the stop zone
 
-    @field_validator("splits")
-    @classmethod
-    def _two_splits(cls, v):
-        if len(v) == 1:
-            raise ValueError(
-                "give no splits, or two or more, not one (the build cannot make a stage of two sectors yet)"
-            )
-        return v
+    _two_splits = field_validator("splits")(_two_splits)
 
 
 class PacenoteEdit(_Strict):
@@ -341,6 +373,8 @@ class TerrainConfig(_Strict):
     resolution: float = Field(default=1.0, gt=0)  # base DTM cell size (m)
     margin: float = Field(default=1000.0, ge=0)  # m around the line for the fetch area
     sources: dict[str, str] = {}  # pin a provider per data kind, e.g. {terrain = "ign_lidarhd"}
+    # the 5 m model accepted on the road where there is no 50 cm sheet (Spain, sources/cnig.py): else Fetch stops there
+    coarse: bool = False
 
 
 class PackageConfig(_Strict):
@@ -375,8 +409,11 @@ ROADSIDE_KINDS = (
     "rockface",
     "wire_fence",
     "wooden_fence",
+    "barbed_net",
     "crowd_barrier_line",
     "tape_line",
+    "barbed_wire",
+    "safety_net",
 )
 
 
@@ -387,11 +424,12 @@ class RoadsideRun(_Strict):
     """One placed stretch of a roadside kind on one side of the road (left / right of the line's direction), from one
     point of the line to another (lon, lat; projected onto the centre line at build)."""
 
-    # wire_fence, wooden_fence, crowd_barrier_line: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
-    # tape_line: the rally day's tape on its poles along the road, by hand only too
+    # wire_fence, wooden_fence, barbed_net, crowd_barrier_line: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
+    # tape_line: the rally day's tape on its poles along the road, by hand only too; barbed_wire: the game's barbed wire
+    # on branches or wooden posts, as the tape; safety_net: the game's orange safety netting on wooden stakes, as the tape
     kind: Literal[
-        "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "crowd_barrier_line",
-        "tape_line",
+        "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "barbed_net",
+        "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net",
     ]  # fmt: skip
     side: Literal["left", "right"]
     start: tuple[float, float]
@@ -401,15 +439,18 @@ class RoadsideRun(_Strict):
     depth_m: float | None = Field(default=None, ge=0.05, le=1.0)
     finish: Literal["concrete", "gravel", "earth"] | None = None
 
-    # the lines of the game's pieces only: m beyond the road's edge it stands (None: 1.8 m a fence or the tape, 1.5 m the crowd
-    # barrier); the tape 0 to TAPE_MOST, the others from 0.5
+    # the lines of the game's pieces only: m beyond the road's edge it stands (None: 1.8 m a fence, the tape, the barbed
+    # wire or the safety netting, 1.5 m the crowd barrier); the tape 0 to TAPE_MOST, the others from 0.5
     offset_m: float | None = Field(default=None, ge=0.0, le=10.0)
     color: Literal["red", "green"] | None = None  # the tape only: all of it this (None: red and white)
+    poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
 
     @model_validator(mode="after")
     def _how_far(self):
         if self.color is not None and self.kind != "tape_line":
             raise ValueError(f"{self.kind} has no color: only tape_line")
+        if self.poles is not None and self.kind != "barbed_wire":
+            raise ValueError(f"{self.kind} has no poles: only barbed_wire")
         if self.offset_m is not None:
             if self.kind == "tape_line":
                 self.offset_m = min(self.offset_m, TAPE_MOST)
@@ -575,11 +616,69 @@ class InstallConfig(_Strict):
     # left out: the builder's own); the same values in 2 · Terrain and 8 · Install. The build draws each stretch of the
     # road with its surface kind's look (install.road_style, road_styles).
     road_look: dict[Category, RoadLook] = {}
+    # where the stage's own art (<stage>.art.png) is cropped for the menu's backdrop, banner and lobby picture
+    # (menu_pictures.py): { zoom = 1.5, x = 0.7, y = 0.3 }, the keys that are not the default (1, 0.5, 0.5)
+    art: dict[Literal["zoom", "x", "y"], float] = {}
 
     @field_validator("road_look", mode="before")
     @classmethod
     def _looks(cls, v):
         return road_looks_of(v)
+
+
+MAX_VARIANTS = (
+    10  # besides the full stage: each has data layers of its own (builder Variants.cs), listed under one track
+)
+
+
+class StageVariant(_Strict):
+    """Another way to drive the same stage, listed beside it in the game's menu (docs/stage-format.md `[[variants]]`): a
+    part of it, the other direction, or both. It shares the stage's ground, road and scenery; its timing points, calls and
+    menu images are its own. A point left out is the full stage's (in reverse: its finish is the start, its start the
+    finish)."""
+
+    name: str = Field(pattern=r"^[a-z0-9_]+$")  # its folder in the Stage IR
+    label: str = ""  # its name in the menu; none: the stage's with `name`, e.g. "Maurines (Reverse)"
+    reverse: bool = False  # driven from the route's end to its beginning
+    start: Point | None = None
+    # in the order they are driven; none (1/3 and 2/3), or two or more. One is kept (the app adds them one by one) and
+    # left out by the build, as the full stage's one split placemark
+    splits: list[Point] = []
+    finish: Point | None = None
+    stop: Point | None = None
+    pacenotes: list[PacenoteEdit] = []  # its calls changed by hand (a forward one has the full stage's too)
+    # its own rally day items (core.rally.DRIVE_KINDS: the control signs, the points, the vehicles, the course marking,
+    # the chicanes),
+    # as [rally] objects has the full stage's; None: none placed yet, []: all of them taken away (3 · Props)
+    rally: list[RallyObject] | None = Field(default=None, max_length=MAX_OBJECTS)
+    # its own replay cameras set by hand and places turned off (5 · Cameras), as [replay] has the full stage's: taken
+    # from the full stage's beside its road when it is made (#537); None (a stage file from before): the full stage's
+    replay: ReplayConfig | None = None
+
+    @field_validator("rally")
+    @classmethod
+    def _own_kinds(cls, v: list[RallyObject] | None) -> list[RallyObject] | None:
+        shared = sorted({o.kind for o in v or () if o.kind not in DRIVE_KINDS})
+        if shared:
+            raise ValueError(f"rally: {', '.join(shared)} stand once for every drive, in [rally] objects")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def _not_full(cls, v: str) -> str:
+        if v == "full":
+            raise ValueError("'full' is the stage itself: give the variant another name")
+        return v
+
+    @model_validator(mode="after")
+    def _another_stage(self) -> StageVariant:
+        if not self.reverse and self.start is None and self.finish is None:
+            raise ValueError(f"variant {self.name!r} is the full stage: give it a start, a finish or reverse = true")
+        return self
+
+    @property
+    def title(self) -> str:
+        return self.label.strip() or self.name.replace("_", " ").capitalize()
 
 
 class StageConfig(_Strict):
@@ -591,6 +690,7 @@ class StageConfig(_Strict):
     source: Source = Source()
     route: RouteConfig
     timing: Timing = Timing()
+    variants: list[StageVariant] = []  # other ways to drive it: shorter, the other direction (the game's own variants)
     terrain: TerrainConfig = TerrainConfig()
     junctions: JunctionsConfig = JunctionsConfig()  # side roads at the junctions (route file's sideRoads folder)
     pacenotes: PacenotesConfig = PacenotesConfig()  # the co-driver's calls changed by hand (the app's Pacenotes step)
@@ -628,6 +728,11 @@ class StageConfig(_Strict):
             ids = [ir.variant_id(v) for v in ir.variants]
             if len(set(ids)) != len(ids):
                 raise ValueError(f"duplicate stage_ir variant ids: {ids}")
+        names = [v.name for v in self.variants]
+        if len(set(names)) != len(names):
+            raise ValueError(f"duplicate variant names: {names}")
+        if len(names) > MAX_VARIANTS:
+            raise ValueError(f"{len(names)} variants: at most {MAX_VARIANTS} besides the full stage")
         return self
 
     @field_validator("schema_", mode="before")
@@ -1260,7 +1365,9 @@ def roadside_block(rs: dict) -> str:
             ends = ", ".join(f"{k} = [{r[k][0]:.7f}, {r[k][1]:.7f}]" for k in ("start", "end"))
             # a ditch's own depth and lining, a line's own distance from the road, when set
             extra = "".join(
-                f", {k} = {lit(r[k])}" for k in ("depth_m", "finish", "offset_m", "color") if r.get(k) is not None
+                f", {k} = {lit(r[k])}"
+                for k in ("depth_m", "finish", "offset_m", "color", "poles")
+                if r.get(k) is not None
             )
             block += f'  {{ kind = "{r["kind"]}", side = "{r["side"]}", {ends}{extra} }},\n'
         block += "]\n" if runs else ""
@@ -1654,6 +1761,7 @@ TERRAIN_TABLES = (
     "native_ground",
     "planting",
     "rally",
+    "variants",  # 1 · Route's: kept with them until Save
     "replay",
 )  # the stage file's tables the Terrain step edits
 
@@ -1686,6 +1794,23 @@ def with_terrain(text: str, draft: str) -> str:
     return replace_blocks(text, new | gone) if new or gone else text
 
 
+def accept_coarse(text: str) -> str:
+    """Stage-file text with [terrain] coarse = true."""
+    from ..process.route_import import _blocks
+
+    line, out, done = "coarse = true             # 5 m terrain where the road has no 50 cm file\n", [], False
+    for name, lines in _blocks(text):
+        if name == "terrain":
+            lines = [ln for ln in lines if not re.match(r"\s*coarse\s*=", ln)]
+            at = next(i for i, ln in enumerate(lines) if ln.lstrip().startswith("[")) + 1
+            if not lines[at - 1].endswith("\n"):
+                lines[at - 1] += "\n"
+            lines[at:at] = [line]
+            done = True
+        out.append("".join(lines))
+    return "".join(out) if done else text.rstrip("\n") + "\n\n[terrain]\n" + line
+
+
 def terrain_text(stage_id: str) -> str:
     """The stage file as the Terrain step shows it: with its draft's tables, when it has one."""
     text = stage_file_for(stage_id).read_text(encoding="utf-8")
@@ -1716,12 +1841,17 @@ def save_terrain(stage_id: str) -> bool:
 
 def load_stage_terrain(stage_id: str) -> Stage:
     """load_stage with the Terrain step's choices not saved yet (its draft's tables), for the step's own views."""
+    return with_terrain_draft(load_stage(stage_id))
+
+
+def with_terrain_draft(st: Stage) -> Stage:
+    """A stage already read (load_stage) with the Terrain step's choices not saved yet (its draft's tables); itself
+    without a draft."""
     from dataclasses import replace as _replace
 
-    st = load_stage(stage_id)
-    if not terrain_draft_path(stage_id).is_file():
+    if not terrain_draft_path(st.name).is_file():
         return st
-    cfg = parse_stage_file(terrain_text(stage_id), st.path)
+    cfg = parse_stage_file(terrain_text(st.name), st.path)
     update = {k: getattr(cfg, k) for k in TERRAIN_TABLES}
     return _replace(st, config=st.config.model_copy(update=update))
 
@@ -1750,6 +1880,19 @@ def load_stage(name: str) -> Stage:
             )
         except ValidationError as e:
             raise StageError(f"{side_path}: {e}") from None
+        # a variant's calls changed in the app ("variants": {name: edits}) take the place of its [[variants.pacenotes]]
+        mine = side.get("variants") or {}
+        if any(v.name in mine for v in cfg.variants):
+            try:
+                variants = [
+                    v.model_copy(update={"pacenotes": [PacenoteEdit.model_validate(e) for e in mine[v.name]]})
+                    if v.name in mine
+                    else v
+                    for v in cfg.variants
+                ]
+            except ValidationError as e:
+                raise StageError(f"{side_path}: variants: {e}") from None
+            cfg = cfg.model_copy(update={"variants": variants})
     from .route_store import read_line
 
     line = tuple(read_line(path.parent))
@@ -1817,11 +1960,14 @@ def _off(line, ref) -> float:
 def new_stage(stage_id: str, location_id: str | None = None) -> Path:
     """Create <project>/<stage>/<stage>.toml from the template (and the project file, with TODOs, when the project
     is new)."""
+    from ..native_terrain_texturing import start_text
+
     if stage_path(stage_id) is not None:
         raise FileExistsError(stage_path(stage_id))
     out = stage_file_for(stage_id, location_id)
     write_location(out.parent.parent, {"id": out.parent.parent.name})
     out.parent.mkdir(parents=True, exist_ok=True)
     text = TEMPLATE.read_text(encoding="utf-8").replace("{{stage_id}}", stage_id)
+    text = start_text(text, (read_location(out.parent.parent) or {}).get("country"))
     out.write_text(text, encoding="utf-8", newline="\n")
     return out

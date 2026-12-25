@@ -28,3 +28,11 @@ car_height_max_m = 2.5
 [shapes]
 # cones (trunks, armco ends, traffic cones) become small double-sided mesh colliders with this many segments
 cone_segments = 8
+
+[drive_objects]
+# A stage with variants (docs/ir-stages.md, Variants): each drive's own solid objects (drive_objects of a template
+# without knock_over: a canopy tent, a parked ambulance) are drawn in that drive's gameplay cell, and their shapes
+# become colliders keyed by that drive's own GameplayActors layer in the BakedData, there only while that drive is
+# loaded. false: no colliders for them at all, drawn only (decor), should a collider keyed by a layer turn out to be
+# there in every drive (an invisible wall in the others).
+colliders = true

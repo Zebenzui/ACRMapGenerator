@@ -9,8 +9,11 @@
 const notes = {
   layer: L.layerGroup(),
   view: null, // pacenote_view() of the selected stage
-  undo: [], // {edits, versions, crests} before each change (Ctrl+Z)
+  undo: [], // {label, edits, versions, crests, variant} before each change (Ctrl+Z)
 };
+// the stage's [[variants]] one whose calls are shown and changed ("": the full stage): the one picked in the list under
+// the stage (variants.js), every step's
+Object.defineProperty(notes, "variant", { get: () => variants.name() || "" });
 
 const SEV_COLORS = {
   1: "#d32f2f", 2: "#f4511e", 3: "#fb8c00", 4: "#fdd835", 5: "#9ccc65", 6: "#43a047",
@@ -20,7 +23,7 @@ const SEV_COLORS = {
 // the grades, cuts and plus / minus come with the calls (pacenote_view: value -> [label, spoken, token, has a side])
 const grades = () => (notes.view && notes.view.grades) || {};
 const SEV_NAMES = { hairpin: "hairpin", square: "square", acute_hairpin: "acute hairpin", open_hairpin: "open hairpin", kinks_starting: "kinks starting", left_right: "left-right", right_left: "right-left", chicane_entry: "chicane entry" };
-const sevName = (s) => SEV_NAMES[s] || s;
+const sevName = (s) => (NOTE_GRADE[s] ? NOTE_GRADE[s] + (NOTE_GRADE_AFTER[s] || "") : SEV_NAMES[s] || s); // the legend and the grade list: the notation's short forms (SQ, aHP, KNS)
 const hasSide = (s) => (grades()[s] ? grades()[s][3] : true);
 const modsOf = (c) => c.modifiers || [];
 const pmOf = (c) => modsOf(c).find((m) => m === "plus" || m === "minus") || "";
@@ -62,72 +65,99 @@ const callNo = (c) => `${c.call}${c.subcall > 1 ? "." + c.subcall : ""}`;
 const sideName = (s) => (s === "left" || s === "right" ? t(`pacenotes.side.${s}`) : s);
 const isTurnWord = (w) => !!(notes.view && notes.view.words && (notes.view.words.TurnDetails || []).includes(w));
 // --- the written note style (the list, the map's labels): as crews write pacenotes, e.g. a club rally's book
-// (6 fastest) and the game's own visual notes (Steam guide): "ᴸᵍ4R → !SqL + 2L<" with landmarks above (@Gate) and the
-// ground below (/bmps). Rules: wiki Pacenotes. into →, and + (on the line), caution ! before, the length (Lg) above
+// (6 fastest) and the game's own visual notes (Steam guide): "ᴸᵍ4R / !SqL + 2L<" with landmarks above (@Gate) and the
+// ground below (^ crest, ^^ jump, ~~ bumps). Rules: wiki Pacenotes. into /, and + (on the line), caution ! before, the length (Lg) above
 // before, plus / minus above after the side (4L⁺, so the line's + stays "and"), the corner's change after it
-// (> tightens, < opens), the cut, then the words: At... as @..., Over / Into / Through ... as /... below, others above.
+// (> tightens, < opens), the cut, then the words: At... as @..., Over / Into / Through ... below, others above.
 // view.noteStyle false: the game's own words (callText) ---
 const esc = (s) => String(s).replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]);
 const sup = (t) => `<sup>${esc(t)}</sup>`;
 const sub = (t) => `<sub>${esc(t)}</sub>`;
-const NOTE_GRADE = { flat: "F", kink: "K", square: "Sq", hairpin: "HP", acute_hairpin: "aHP", open_hairpin: "oHP", sudden: "Sud", kinks: "Kinks", kinks_starting: "Kinks", left_right: "L-R", right_left: "R-L", chicane: "Chic", chicane_entry: "ChicIn" };
-const NOTE_CHANGE = { tightens: ">", tightens_late: ">" + sup("late"), opens: "<", opens_late: "<" + sup("late") };
+const NOTE_GRADE = { flat: "F", kink: "K", square: "SQ", hairpin: "HP", acute_hairpin: "aHP", open_hairpin: "oHP", sudden: "SUD", kinks: "KNS", kinks_starting: "KNS", left_right: "L-R", right_left: "R-L", chicane: "CHQ", chicane_entry: "CHQ" };
+const NOTE_GRADE_AFTER = { chicane_entry: " IN" }; // after the side: CHQL IN
+// a corner's grade and side in the notation: 4R, SQL, KNSL, CHQR IN
+const noteGradeSide = (c) => (NOTE_GRADE[c.severity] || c.severity) + (hasSide(c.severity) ? (c.direction === "left" ? "L" : "R") : "") + (NOTE_GRADE_AFTER[c.severity] || "");
+const NOTE_CHANGE = { tightens: ">", tightens_late: ">LT", opens: "<", opens_late: "<LT" };
 const NOTE_LENGTH = { short: "Sh", long: "Lg", very_long: "VLg" };
-const NOTE_PRE = { Caution: "!", Brake: sup("Brake"), HeavyBrake: sup("HvyBrake"), Handbrake: sup("Hbrake") };
+// before the corner: these as the line shows them; any other word as after it (noteWord: SlowDown SD)
+const NOTE_PRE = { Caution: "!", Brake: sup("BR"), HeavyBrake: sup("HvBR"), Handbrake: sup("HBR") };
 // short forms where the word is long or its initial would clash (KL is a kink left, so keep left is KpL)
-const NOTE_WORD = { KeepLeft: "KpL", KeepRight: "KpR", KeepMiddle: "KpM", KeepIn: "KpIn", KeepOut: "KpOut", Caution: "!", DontCut: "DC", Slippery: "Slpy", Narrows: "Nrw", Widens: "Wdn", Hidden: "Hid", Blind: "Blnd", Late: "late" };
-// the place or thing a word names, short (Junction: Jct), after @ (at), / (over, into, through) or alone
-const NOTE_THING = { Junction: "Jct", Crossroad: "Xrd", Roundabout: "Rbt", Bridge: "Br", Tunnel: "Tnl", Water: "Wtr", Crest: "Cr", BigCrest: "BigCr", SmallCrest: "SmCr", FlatCrest: "FlCr", Jump: "Jmp", BigJump: "BigJmp", JumpSmall: "SmJmp", JumpBig: "BigJmp", JumpMaybe: "Jmp?", Bump: "Bmp", Bumps: "Bmps", Dip: "Dip", Gate: "Gate", Sign: "Sign", Signs: "Signs", House: "House", Tyres: "Tyres", Rail: "Rail", Barrel: "Barrel", Bale: "Bale", Poles: "Poles" };
+const NOTE_WORD = {
+  KeepLeft: "KpL", KeepRight: "KpR", KeepMiddle: "KpM", KeepIn: "KpIn", KeepOut: "KpOut", Caution: "!", DontCut: "DC",
+  Brake: "BR", HeavyBrake: "HvBR", Handbrake: "HBR", SlowDown: "SD", Slippery: "Slpy", Hidden: "HID", Blind: "BLD", Late: "LT",
+  Early: "ERL", Immediate: "IMM", FlatOut: "FLO", BadCamber: "-CMB",
+  Hole: "HL", Holes: "HL", Pothole1: "HL", Pothole2: "HL", Potholes1: "HL", Potholes2: "HL", Rough: "RGH", Loose: "LSE",
+  Wet: "WET", Mud: "MUD", Ford: "FORD", Inside: "IN", Outside: "OUT", Plus: "+", Minus: "−", Ruts: "RUTS", WaterSplash: "SPL",
+  Gravel: "GRV", Asphalt: "TAR", Snow: "SNW", Ice: "ICE", SnowAndIce: "SNW ICE", Concrete: "CON", Pavement: "PAV", Cobbles: "COB",
+  LoseGravel: "LSE GRV", // the game's spelling
+  OnGravel: "ON GRV", OnAsphalt: "ON TAR", OnSnow: "ON SNW", OnIce: "ON ICE", OnSnowAndIce: "ON SNW ICE", OnConcrete: "ON CON",
+  OnPavement: "ON PAV", OnLooseGravel: "ON LSE GRV", OnCobbles: "ON COB",
+  UpHill: "UP", Up: "UP", Downhill: "DN", Down: "DN",  GoLeft: "GO L", GoRight: "GO R", GoStraight: "GO ST",
+};
+// a thing with its side: CautionInside ! IN, DitchOutside DT OUT, NarrowsLeft NAR L (Threes: the game's spelling of trees)
+const NOTE_SIDED = { Caution: "!", Narrows: "NAR", Widens: "WID", Ditch: "DT", Rock: "RK", Rocks: "RK", Logs: "LOG", Tree: "TREE", Threes: "TREE" };
+const NOTE_SIDE = { Inside: "IN", Outside: "OUT", Left: "L", Right: "R" };
+const sided = (w) => {
+  const m = w.match(/^([A-Z][a-z]+)(Inside|Outside|Left|Right)?$/);
+  return m && NOTE_SIDED[m[1]] ? NOTE_SIDED[m[1]] + (m[2] ? " " + NOTE_SIDE[m[2]] : "") : null;
+};
+// the place or thing a word names, short (Junction JCT; a crest ^, a jump ^^, bumps ~~): after @ (at), AFT (after) or
+// ARND (around) above the corner, alone above, or below it (over, into, through, under)
+const NOTE_THING = {
+  Junction: "JCT", Crossroad: "XRD", Roundabout: "RBT", Bridge: "BRG", Tunnel: "TNL", Gate: "GATE", House: "HOUSE", Rail: "RAIL",
+  Bale: "BALE", Barrel: "BARREL", Tyres: "TYRES", Poles: "POLES", Sign: "SIGN", Signs: "SIGNS", Water: "WTR",
+  Crest: "^", BigCrest: "BIG ^", SmallCrest: "SM ^", FlatCrest: "FL ^", Jump: "^^", BigJump: "BIG ^^", JumpBig: "BIG ^^", JumpSmall: "SM ^^", JumpMaybe: "^^?",
+  Bump: "~", Bumps: "~~", Dip: "DIP", BigDip: "BIG DIP",
+};
 const thing = (t) => NOTE_THING[t] || NOTE_THING[t.replace(/^The/, "")] || wordLabel(t);
 const noteWord = (w) => {
   if (NOTE_WORD[w]) return sup(NOTE_WORD[w]);
+  if (sided(w)) return sup(sided(w));
+  if (/^Around[A-Z]/.test(w)) return sup("ARND " + thing(w.replace(/^Around/, "")));
   if (/^At(The)?[A-Z]/.test(w)) return sup("@" + thing(w.replace(/^At(The)?/, "")));
-  if (/^After(The)?[A-Z]/.test(w)) return sup("after " + thing(w.replace(/^After(The)?/, "")));
-  if (/^(Over|Into|Through)[A-Z]/.test(w)) return sub("/" + thing(w.replace(/^(Over|Into|Through)/, "")));
+  if (/^After(The)?[A-Z]/.test(w)) return sup("AFT " + thing(w.replace(/^After(The)?/, "")));
+  if (w === "UnderBridge") return sub("UND " + NOTE_THING.Bridge);
+  if (/^(Over|Into|Through)[A-Z]/.test(w)) return sub(thing(w.replace(/^(Over|Into|Through)/, "")));
   if (NOTE_THING[w]) return sup(NOTE_THING[w]);
   return sup(wordLabel(w));
 };
 const flat = (html) => html.replace(/<\/?(sup|sub)>/g, "");
 // words alone (no corner) in the notation, on the line: "! Jmp", "KpM"
 const noteOnly = (c) =>
-  flat([...(c.pre || []).map((w) => (w === "Caution" ? "!" : wordLabel(w))).map(esc), ...(c.extras || []).map(noteWord)].join(" "));
+  flat([...(c.pre || []).map((w) => NOTE_PRE[w] || noteWord(w)), ...(c.extras || []).map(noteWord)].join(" "));
 // one corner in the note style, as HTML
 const noteHTML = (c) => {
   if (c.kind === "note") return noteOnly(c);
   if (c.kind === "distance") return esc(String(c.distance_call_m));
   if (c.kind !== "corner") return "Finish";
-  const g = grades()[c.severity];
-  const side = !g || g[3] ? (c.direction === "left" ? "L" : "R") : "";
-  const grade = NOTE_GRADE[c.severity] || c.severity;
   const pm = { plus: sup("+"), minus: sup("−") }[pmOf(c)] || ""; // above: 4L⁺ (a + on the line is "and")
   const len = lengthOf(c) ? sup(NOTE_LENGTH[lengthOf(c)] || lengthOf(c)) : "";
   const ch = changeOf(c);
-  const change = ch ? NOTE_CHANGE[ch] || (/^tighten(\d)(_late)?$/.test(ch) ? ">" + ch.match(/\d/)[0] + (ch.endsWith("_late") ? sup("late") : "") : "") : "";
-  const pre = (c.pre || []).map((w) => NOTE_PRE[w] || sup(wordLabel(w))).join("");
+  const change = ch ? NOTE_CHANGE[ch] || (/^tighten(\d)(_late)?$/.test(ch) ? ">" + ch.match(/\d/)[0] + (ch.endsWith("_late") ? "LT" : "") : "") : "";
+  const pre = (c.pre || []).map((w) => NOTE_PRE[w] || noteWord(w)).join("");
   const cut = cutLabel(c) ? " " + esc(cutLabel(c)) : "";
   const words = (c.extras || []).map(noteWord).join(" ");
-  return `${pre}${len}${esc(grade + side)}${pm}${change}${cut}${words ? " " + words : ""}`;
+  return `${pre}${len}${esc(noteGradeSide(c))}${pm}${change}${cut}${words ? " " + words : ""}`;
 };
-// a whole call: its corners joined by → (into) and & (and), a distance after a gap
+// a whole call: its corners joined by / (into) and + (and), a distance after a gap
 const noteLine = (cs) =>
-  cs.map((c, i) => (i ? (c.link === "into" ? " → " : c.link === "and" ? " + " : "&nbsp;&nbsp;") : "") + noteHTML(c)).join("");
+  cs.map((c, i) => (i ? (c.link === "into" ? " / " : c.link === "and" ? " + " : "&nbsp;&nbsp;") : "") + noteHTML(c)).join("");
 const noteStyle = () => view.noteStyle !== false;
 // the cards (map and drive) in the notation: text only, the corner with its side (ᴸᵍ4R⁻)
 const noteChange = (c) => {
   const ch = changeOf(c);
   if (!ch) return "";
-  return NOTE_CHANGE[ch] || (/^tighten(\d)(_late)?$/.test(ch) ? ">" + ch.match(/\d/)[0] + (ch.endsWith("_late") ? sup("late") : "") : "");
+  return NOTE_CHANGE[ch] || (/^tighten(\d)(_late)?$/.test(ch) ? ">" + ch.match(/\d/)[0] + (ch.endsWith("_late") ? "LT" : "") : "");
 };
 // the cards: the corner's change right beside it (HPL<, 6L>5), as the game puts its badge by the tile
 const NOTE_CARD = {
-  link: (c) => (c.link === "into" ? "→" : "+"),
+  link: (c) => (c.link === "into" ? "/" : "+"),
   // the words before and after sit on lines of their own on a card: plain, not raised or lowered as on the line
-  pre: (c) => flat((c.pre || []).map((w) => NOTE_PRE[w] || esc(wordLabel(w))).join(" ")),
+  pre: (c) => flat((c.pre || []).map((w) => NOTE_PRE[w] || noteWord(w)).join(" ")),
   grade: (c) => {
     const len = lengthOf(c) ? sup(NOTE_LENGTH[lengthOf(c)] || "") : "";
     const pm = { plus: sup("+"), minus: sup("−") }[pmOf(c)] || "";
-    const side = hasSide(c.severity) ? (c.direction === "left" ? "L" : "R") : "";
-    return `${len}${esc((NOTE_GRADE[c.severity] || c.severity) + side)}${pm}${noteChange(c)}`;
+    return `${len}${esc(noteGradeSide(c))}${pm}${noteChange(c)}`;
   },
   words: (c) => noteOnly(c),
   post: (c) => flat([cutLabel(c) ? esc(cutLabel(c)) : "", ...(c.extras || []).map(noteWord)].filter(Boolean).join(" ")),
@@ -199,18 +229,20 @@ notes.none = function (keepView = true) {
   $("notes-title").textContent = "Pacenotes";
   $("notes-meta").replaceChildren(el("div", { className: "muted", textContent: t("pacenotes.pickStage") }));
   $("notes-list").replaceChildren();
+  notes.showMemo();
   stageLines(notes.layer, notes.select, keepView);
 };
 
 notes.select = async function (o, keepView = false) {
   state.stage = o;
   notes.lastError = null; // the stage before's, not this one's
-  markSelected();
+  markSelected(); // another stage: its variants' list, its full stage picked (variants.follow)
   $("notes-title").textContent = shown(o);
   $("notes-meta").replaceChildren(el("div", { className: "muted", textContent: t("pacenotes.computing") }));
+  const asked = notes.variant;
   let v;
   try {
-    v = await api("pacenote_view", o.label);
+    v = await api("pacenote_view", o.label, asked || null);
   } catch (e) {
     reportError(e.message);
     // said where the calls would be: the panel would otherwise stay at "computing the calls…"
@@ -222,13 +254,17 @@ notes.select = async function (o, keepView = false) {
     notes.showVersions();
     notes.layer.clearLayers();
     $("notes-list").replaceChildren();
+    notes.showMemo();
     $("notes-timeline").hidden = true;
     if (!keepView && o.trace && o.trace.length) map.fitBounds(L.latLngBounds(o.trace.map(ll)).pad(0.08));
     return;
   }
-  if (state.stage !== o || state.stepNo !== STEP.notes) return;
+  if (state.stage !== o || state.stepNo !== STEP.notes || notes.variant !== asked) return; // another picked meanwhile: its own
+  if (v.built && asked && !(v.variants || []).some((x) => x.name === asked)) return variants.pick(null); // removed in Route since: the full stage (onChange)
+  if (notes.view && (notes.view.variant || {}).name !== (v.variant || {}).name) notes.playStop(); // another road
   notes.lastError = null;
   notes.view = v;
+  notes.showDrive();
   notes.draw();
   boxes.load(o); // the props, rally items and side roads the legend shows: the calls do not wait for them
   notes.showSaved();
@@ -321,8 +357,42 @@ notes.renameVersion = function (i, row) {
   field.focus();
   field.select();
 };
+// the stage's variants (the list under the stage): each has calls of its own; the one picked there is shown and changed.
+// A variant driven the other way is not driven in 3D (the drive goes the full stage's way): every way of showing one
+// (the list, Ctrl+Z) comes here, and the Drive buttons (here and the 3D view's) are off while it shows
+notes.showDrive = function () {
+  const v = notes.view || {};
+  const back = !!notes.noDrive();
+  const drive = document.querySelector('#notes-switch [data-nshow="drive"]');
+  if (drive) {
+    drive.disabled = back;
+    drive.title = t(back ? "pacenotes.variant.noDrive" : "pacenotes.mode.drive.title");
+  }
+  // driving, the 3D view goes back to orbiting (its onMode puts notes.mode to "3d")
+  if (notes.drive && window.viewer3d) window.viewer3d.blockDrive(notes.noDrive());
+};
+// why a 3D drive is not offered now (the button's tip), "": it is. A variant built is driven on its own road (either
+// way); one not built yet goes on the full stage's line, which a reversed one cannot be driven on
+notes.noDrive = () => {
+  const v = notes.view && notes.view.variant;
+  return v && v.reverse && !notes.view.drive_built ? t("pacenotes.variant.noDrive") : "";
+};
+// the variant whose own road the 3D view loads (built), or null: the full stage's line
+notes.drive3d = () => (notes.view && notes.view.variant && notes.view.drive_built ? notes.view.variant.name : null);
+// another picked in the list under the stage: its calls (a reversed one not built is not driven: orbiting then, as
+// draw's blockDrive has it)
+notes.pickVariant = async function () {
+  if (state.stage) await notes.select(state.stage, true);
+};
+variants.onChange(({ picked }) => {
+  if (state.stepNo !== STEP.notes || !state.stage) return;
+  if (picked) notes.pickVariant();
+  else boxes.draw(); // the list read again: what is outside its road, faded
+});
+
+// the full stage's versions (a variant's calls have none: the list hides while one shows)
 notes.showVersions = function () {
-  const v = notes.view && notes.view.built && !notes.view.error ? notes.view : null;
+  const v = notes.view && notes.view.built && !notes.view.error && !notes.view.variant ? notes.view : null;
   $("notes-versions").hidden = !v;
   if (!v) return $("notes-versions-list").replaceChildren();
   const { at, list } = notes.version();
@@ -360,23 +430,33 @@ notes.draw = function () {
   notes.listCall = null; // the list is made again: its current call is marked again on the next move
   const v = notes.view;
   notes.layer.clearLayers();
-  if (!v || !v.built) {
-    $("notes-meta").replaceChildren(el("div", { className: "muted", textContent: t("pacenotes.noLine") }));
+  if (!v || !v.built || v.error) {
+    // a variant picked (the list under the stage): Build first, or why its calls cannot be worked out
+    const picked = variants.chosen();
+    const said = v && v.error ? v.error : picked && picked.error ? picked.error : picked ? t("pacenotes.noLine.variant", { name: picked.title }) : t("pacenotes.noLine");
+    $("notes-meta").replaceChildren(el("div", { className: v && v.error ? "error" : "muted", textContent: said }));
     $("notes-list").replaceChildren();
+    $("notes-timeline").hidden = true;
+    notes.playStop();
+    notes.showMemo();
     $("legend").hidden = true;
     return;
   }
-  if (v.error) {
-    $("notes-meta").replaceChildren(el("div", { className: "error", textContent: v.error }));
-    return;
+  // the line the build uses: a click on it adds a call there. A variant's: its start to its stop or finish, the rest of
+  // the road faded (#530)
+  const [i0, i1] = notes.part(v);
+  const lit = v.line.slice(i0, i1 + 1).map(ll);
+  if (i0 > 0 || i1 < v.line.length - 1) {
+    L.polyline(v.line.map(ll), { color: "#90a4ae", weight: 4, opacity: 0.35, interactive: false }).addTo(notes.layer);
+    variants.wash(notes.layer, v.line.map(ll), i0, i1);
   }
-  // the line the build uses: a click on it adds a call there
-  L.polyline(v.line.map(ll), { color: "#1d2228", weight: 9, opacity: 0.55, interactive: false }).addTo(notes.layer);
-  const road = L.polyline(v.line.map(ll), { color: "#cfd8dc", weight: 5, opacity: 0.9 }).bindTooltip(t("pacenotes.road.title"), { sticky: true }).addTo(notes.layer);
+  L.polyline(lit, { color: "#1d2228", weight: 9, opacity: 0.55, interactive: false }).addTo(notes.layer);
+  const road = L.polyline(lit, { color: "#cfd8dc", weight: 5, opacity: 0.9 }).bindTooltip(t("pacenotes.road.title"), { sticky: true }).addTo(notes.layer);
   // the road between the corners in its surface's colour (as Route), with the surfaces shown (S); clicks go through
   if (boxOn("surfaces"))
     for (const [a, b, surface] of notes.surfaceSpans(v))
-      L.polyline(v.line.slice(a, b + 1).map(ll), { color: surfaceColor(surface), weight: 5, opacity: 0.95, interactive: false }).addTo(notes.layer);
+      if (b >= i0 && a <= i1)
+        L.polyline(v.line.slice(Math.max(a, i0), Math.min(b, i1) + 1).map(ll), { color: surfaceColor(surface), weight: 5, opacity: 0.95, interactive: false }).addTo(notes.layer);
   road.on("click", (e) => {
     L.DomEvent.stop(e);
     if (measure.on) return measure.add(e.latlng); // measuring (D): a point, not a call
@@ -397,7 +477,7 @@ notes.draw = function () {
         ? noteOnly(c)
         : esc(callText(c))
       : noteStyle()
-      ? `${(c.pre || []).includes("Caution") ? "!" : ""}${lengthOf(c) ? sup(NOTE_LENGTH[lengthOf(c)] || "") : ""}${esc((NOTE_GRADE[c.severity] || c.severity) + (hasSide(c.severity) ? (c.direction === "left" ? "L" : "R") : ""))}${{ plus: sup("+"), minus: sup("−") }[pmOf(c)] || ""}${changeOf(c) ? NOTE_CHANGE[changeOf(c)] || ">" + (changeOf(c).match(/\d/) || [""])[0] : ""}${c.suggest ? "?" : ""}${cutLabel(c) ? " " + esc(cutLabel(c)) : ""}${more}`
+      ? `${(c.pre || []).includes("Caution") ? "!" : ""}${lengthOf(c) ? sup(NOTE_LENGTH[lengthOf(c)] || "") : ""}${esc(noteGradeSide(c))}${{ plus: sup("+"), minus: sup("−") }[pmOf(c)] || ""}${changeOf(c) ? NOTE_CHANGE[changeOf(c)] || ">" + (changeOf(c).match(/\d/) || [""])[0] : ""}${c.suggest ? "?" : ""}${cutLabel(c) ? " " + esc(cutLabel(c)) : ""}${more}`
       : `${gradeSide(c)}${c.suggest ? "?" : ""}${cutLabel(c) ? " " + cutLabel(c) : ""}${more}`;
     const mark = L.marker(ll(c.mid), {
       draggable: true,
@@ -470,6 +550,7 @@ notes.draw = function () {
     })
   );
   $("notes-spell").checked = !noteStyle();
+  notes.showMemo();
   notes.legend();
   $("legend").hidden = notes.drive;
   if (state.stage) edgeEdit.showFor(state.stage);
@@ -477,10 +558,18 @@ notes.draw = function () {
   if (notes.drive && window.viewer3d) window.viewer3d.setNotes(v);
 };
 
-// the nearest point of the line the build uses
+// the points of the line (one every 4 m) a variant's calls are on: its start to its stop or finish; all for the full stage
+notes.part = function (v) {
+  const n = v.line.length - 1;
+  if (!v.variant || v.start_m == null) return [0, n];
+  const end = v.stop_m ?? v.finish_m;
+  return [Math.max(0, Math.floor(v.start_m / 4)), end == null ? n : Math.min(n, Math.ceil(end / 4))];
+};
+// the nearest point of the line the build uses (a variant's part of it)
 notes.snap = function (latlng) {
   const at = map.latLngToLayerPoint(latlng);
-  const pts = notes.view.line.map((c) => map.latLngToLayerPoint(ll(c)));
+  const [i0, i1] = notes.part(notes.view);
+  const pts = notes.view.line.slice(i0, i1 + 1).map((c) => map.latLngToLayerPoint(ll(c)));
   let best = null,
     bd = Infinity;
   for (let k = 1; k < pts.length; k++) {
@@ -498,10 +587,11 @@ notes.plain = (eds) => eds.map(({ index, ...e }) => e);
 notes.setEdits = async function (edits, versions = notes.view && notes.view.versions, crests = notes.view && notes.view.crests) {
   const o = state.stage;
   if (!o || !notes.view) return;
-  notes.undo.push({ edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests });
+  const variant = notes.variant || null; // a variant's own edits (its versions and crests are the full stage's)
+  notes.undo.push({ label: o.label, edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests, variant });
   try {
-    const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, !!crests);
-    if (state.stage !== o) return;
+    const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, !!crests, null, variant);
+    if (state.stage !== o || (notes.variant || null) !== variant) return; // another picked meanwhile: its calls show
     notes.view = v;
     notes.draw();
     notes.showSaved();
@@ -513,11 +603,23 @@ notes.setEdits = async function (edits, versions = notes.view && notes.view.vers
   }
 };
 
+// the stage's last change (another stage's stay for when it is selected again)
 notes.undoLast = async function () {
-  const prev = notes.undo.pop();
-  if (!prev || !state.stage) return;
+  const o = state.stage;
+  const k = o ? notes.undo.findLastIndex((e) => e.label === o.label) : -1;
+  if (k < 0) return;
+  const [prev] = notes.undo.splice(k, 1);
+  const was = notes.variant;
   try {
-    notes.view = await api("set_pacenote_edits", state.stage.label, prev.edits, prev.versions || null, prev.crests);
+    const v = await api("set_pacenote_edits", o.label, prev.edits, prev.versions || null, prev.crests, null, prev.variant || null);
+    if (state.stage !== o) return;
+    notes.view = v;
+    variants.pick(prev.variant || null, true); // the change undone may be another variant's: its calls show (here, not asked again)
+    if (notes.variant !== was) {
+      notes.playStop(); // another road
+      boxes.load(o); // its rally items
+    }
+    notes.showDrive();
     notes.draw();
     notes.showSaved();
     setStatus(t("pacenotes.status.undone", { stage: shown(state.stage) }));
@@ -919,7 +1021,7 @@ function wordSides(pre, post, onChange) {
 notes.addBox = async function (lonlat, close) {
   let g = {};
   try {
-    g = await api("pacenote_guess", state.stage.label, lonlat);
+    g = await api("pacenote_guess", state.stage.label, lonlat, notes.variant || null);
   } catch (_) {}
   const sev = sevSelect(g.severity || "4", true),
     dir = dirSelect(g.direction || "left", g.severity || "4");
@@ -1227,13 +1329,14 @@ notes.playTick = function (t) {
   if (P.view !== v) [P.profile, P.groups, P.view, P.cardKey] = [npProfile(v.line), npGroups(v), v, null]; // a call changed
   P.last = t;
   const i = Math.min(P.profile.length - 1, Math.floor(P.m / 4));
-  const want = P.m > v.finish_m ? Math.sqrt(2 * 3 * Math.max(0, 4 * (v.line.length - 1) - P.m)) : P.profile[i];
+  const end = v.end_m ?? 4 * (v.line.length - 1); // a variant: where its build ends its road
+  const want = P.m > v.finish_m ? Math.sqrt(2 * 3 * Math.max(0, end - P.m)) : P.profile[i];
   P.v += Math.max(-7 * dt, Math.min(4.8 * dt, want - P.v));
   const before = P.m;
   P.m += Math.max(0.5, P.v) * dt;
   for (const g of P.groups)
     if (g.read > before && g.read <= P.m && window.viewer3d && window.viewer3d.voiceOn()) window.viewer3d.speakCall(g.cs);
-  if (P.m >= 4 * (v.line.length - 1) - 1) return notes.playToggle(false);
+  if (P.m >= end - 1) return notes.playToggle(false);
   notes.playDraw();
   requestAnimationFrame(notes.playTick);
 };
@@ -1249,7 +1352,7 @@ notes.playCards = function () {
   const P = notes.play,
     box = $("np-cards");
   if (!P.groups || P.m == null || !window.viewer3d) return (box.hidden = true);
-  // a row per call, a card per corner in it (side by side: "4R → SqL + 5R"); a distance or the finish on the card
+  // a row per call, a card per corner in it (side by side: "4R / SqL + 5R"); a distance or the finish on the card
   // before it, or its own card when the call has no corner. The rows stack upwards: the call just passed on top
   const rows = P.groups.map((g) => {
     const items = [];
@@ -1261,6 +1364,9 @@ notes.playCards = function () {
     }
     return { g, items, at: items[0].at, end: Math.max(...g.cs.map((c) => c.s1_m ?? c.gate_distance)) };
   });
+  // the finish (read 50 m before the line) passed only once the corners before it are: its row stays after theirs
+  const fin = rows.find((r) => r.g.cs[0].kind === "finish");
+  if (fin) fin.end = Math.max(fin.end, ...rows.map((r) => (r === fin ? -Infinity : r.end)));
   const upcoming = rows.filter((r) => r.end > P.m - 2).slice(0, 3);
   const past = rows.filter((r) => r.end <= P.m - 2).pop();
   const shown = past ? [past, ...upcoming] : upcoming;
@@ -1422,7 +1528,8 @@ notes.show3d = async function () {
     notes.mode = m; // the 3D view's own Orbit / Drive
     notes.markMode();
   };
-  await window.viewer3d.show(o.label);
+  window.viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reversed one not built stays orbiting
+  await window.viewer3d.show(o.label, notes.drive3d()); // a variant built: its own road on the full stage's level
   if (!notes.drive || state.stage !== o) return;
   const c = notes.carry;
   if (c) window.viewer3d.goToM(c.m);
@@ -1511,6 +1618,7 @@ onLanguage(() => {
   if (notes.view) {
     notes.draw();
     notes.showSaved();
+    notes.showDrive(); // why a reverse one is not driven (both Drive buttons' tips)
   } else if (state.stage && notes.lastError) {
     $("notes-meta").replaceChildren(el("div", { className: "warning small", textContent: t("pacenotes.noCalls", { error: notes.lastError }) }));
   } else if (!state.stage) notes.none();

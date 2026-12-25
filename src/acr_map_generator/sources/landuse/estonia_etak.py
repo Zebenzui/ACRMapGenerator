@@ -16,7 +16,8 @@ from __future__ import annotations
 from ...core.land_cover import FIELD
 from ...core.registry import SourceInfo, register
 from ..terrain.estonia_maaruum import CRS, ENVELOPE, LICENCE, LICENCE_URL
-from .wfs import Layer, WfsLandUse
+from .outlines import Layer
+from .wfs import WfsLandUse
 
 # layer -> its sorts of land (tyyp_tekst) -> the class (core/land_cover.py); "": known, no class of its own yet
 CLASSES: dict[str, dict[str, str]] = {

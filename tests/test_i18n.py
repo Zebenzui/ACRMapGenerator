@@ -14,7 +14,7 @@ LOCALES = WEB / "locales"
 
 # each language's plural forms (CLDR), as i18next names its keys (key_one, key_other, ...): a language added needs its
 # row here, so its plurals are checked
-PLURALS = {"en": {"one", "other"}, "ko": {"other"}}
+PLURALS = {"en": {"one", "other"}, "es": {"one", "other"}, "ko": {"other"}}
 SUFFIX = re.compile(r"_(zero|one|two|few|many|other)$")
 PLACEHOLDER = re.compile(r"{{\s*(\w+)\s*}}")
 TERMS = (
@@ -215,7 +215,7 @@ def test_the_language_setting(monkeypatch):
     assert a.settings()["language"] == "ko"
 
 
-@pytest.mark.parametrize("code", ["en", "ko"])
+@pytest.mark.parametrize("code", ["en", "es", "ko"])
 def test_i18n_js_knows_each_language_file(code):
     """Settings lists the languages from i18n.js's LANGUAGES: each file there, each there a file."""
     js = (WEB / "i18n.js").read_text(encoding="utf-8")
@@ -259,3 +259,21 @@ def test_the_theme_setting():
     assert a.info()["theme"] == "light"
     assert "error" in a.set_theme("pink")
     assert a.settings()["theme"] == "light"
+
+
+def test_the_welcome_card_once_a_version(monkeypatch):
+    """The welcome card: on the first start of a version, again until it is closed, not again for that version, again
+    after an update; never in a source tree that is not installed (no version)."""
+    from acr_map_generator.core import paths
+    from acr_map_generator.gui import api as api_mod
+
+    a = api_mod.Api()
+    monkeypatch.setattr(paths, "app_version", lambda: "0.11.0")
+    assert a.welcome() == {"version": "0.11.0"}
+    assert a.welcome() is not None  # shown until it is closed
+    a.welcome_seen()
+    assert a.welcome() is None
+    monkeypatch.setattr(paths, "app_version", lambda: "0.12.0")
+    assert a.welcome() == {"version": "0.12.0"}
+    monkeypatch.setattr(paths, "app_version", lambda: "")
+    assert a.welcome() is None

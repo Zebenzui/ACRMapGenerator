@@ -112,6 +112,8 @@ internal static class Scenery
         return res;
     }
 
+    internal static List<string> CellLayers(LegacyPackage pkg, byte[] d) => Layers(pkg, d, ParseCell(d));
+
     static byte[] WithLayers(LegacyPackage pkg, byte[] d, CellProps c, IReadOnlyList<string> layers)
     {
         using var ms = new MemoryStream();
@@ -151,6 +153,20 @@ internal static class Scenery
         return c.Values.TryGetValue(2, out var v) && d[v.at] != 0;
     }
 
+    /// (fork extension) The cell export without bIsSpatiallyLoaded: loaded by its data layers alone.
+    internal static byte[] NotSpatial(byte[] d)
+    {
+        var c = ParseCell(d);
+        if (!c.Values.TryGetValue(2, out var v)) return d;
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        Unv.WriteHeader(w, [.. c.Slots.Where(s => s.Index != 2)]);
+        int first = c.Values.Values.Min(x => x.at);
+        w.Write(d, first, v.at - first);
+        w.Write(d, v.at + v.len, d.Length - v.at - v.len);
+        return ms.ToArray();
+    }
+
     internal const string CellExportClass = CellClass;
 
     /// The cell export with bIsAlwaysLoaded set (a non-zero bool: its slot gets one value byte among the values).
@@ -174,7 +190,9 @@ internal static class Scenery
 
     // ---------------- build ----------------
 
-    internal sealed record Plan(HashSet<string> KeepCells, string[] ReverseLayers, string HiddenLayer, HashSet<string> HideClasses, Regex[] HideMeshes);
+    /// SetLayers (fork extension, Variants.cs): cells given this one layer, whatever they had (a variant's marshals).
+    internal sealed record Plan(HashSet<string> KeepCells, string[] ReverseLayers, string HiddenLayer, HashSet<string> HideClasses, Regex[] HideMeshes,
+                                Dictionary<string, string>? SetLayers = null);
 
     static Plan LoadPlan(Toml cfg) => new(
         cfg.Arr("cells", "keep").Cast<string>().ToHashSet(),
@@ -183,7 +201,8 @@ internal static class Scenery
         cfg.Arr("persistent", "hide_actor_classes").Cast<string>().ToHashSet(),
         cfg.Arr("persistent", "hide_meshes").Cast<string>().Select(x => new Regex(x)).ToArray());
 
-    public static JsonObject Build(string legacy, string outRoot, Toml cfg, string usmap, bool actorHidden = false)
+    public static JsonObject Build(string legacy, string outRoot, Toml cfg, string usmap, bool actorHidden = false, IReadOnlyList<DataLayers.Own>? own = null,
+                                   List<Variants.Drive>? drives = null)
     {
         var path = HostPaths.Resolve(legacy, Persistent);
         var raw = (File.ReadAllBytes(path), File.ReadAllBytes(Path.ChangeExtension(path, ".uexp")));
@@ -192,7 +211,20 @@ internal static class Scenery
         if (!h0.AsSpan().SequenceEqual(raw.Item1) || !u0.AsSpan().SequenceEqual(raw.Item2))
             throw new InvalidDataException("persistent level does not round-trip byte-exactly through LegacyPackage");
         var plan = LoadPlan(cfg);
+        if (drives is not null) pkg.AddExportName((plan = Variants.Cells(plan, drives)).HiddenLayer);   // fork extension: Variants.cs
         var report = new JsonObject { ["round_trip"] = "byte-exact" };
+
+        // fork extension: the stage's own data layers (DataLayers.cs), added before the cells name them
+        var cellLayer = new Dictionary<string, string>();
+        if (own is { Count: > 0 })
+        {
+            foreach (var l in own)
+            {
+                DataLayers.AddInstance(pkg, l.Asset, l.Instance);
+                foreach (var c in l.Cells) cellLayer[c] = l.Instance;
+            }
+            report["own_layers"] = DataLayers.Report(own);
+        }
 
         // cells
         var moves = new SortedDictionary<string, int>();
@@ -205,15 +237,30 @@ internal static class Scenery
             if (!c.Values.ContainsKey(0)) { unchanged++; continue; }   // no LevelStreaming: nothing streams
             var name = pkg.ExportName(e);
             var now = Layers(pkg, d, c);
+            if (cellLayer.TryGetValue(name, out var ownLayer))
+            {
+                // fork extension: a cell of the stage's own layer, in that layer only
+                pkg.SetExportData(e, WithLayers(pkg, d, c, [ownLayer]));
+                cellLayer.Remove(name);
+                kept++;
+                continue;
+            }
             if (plan.KeepCells.Contains(name)) { kept++; continue; }
             var rev = now.Where(plan.ReverseLayers.Contains).ToList();
-            var next = rev.Count > 0 ? rev : [plan.HiddenLayer];
+            List<string> next = plan.SetLayers?.GetValueOrDefault(name) is { } only ? [only] : rev.Count > 0 ? rev : [plan.HiddenLayer];   // fork extension: SetLayers
             if (next.SequenceEqual(now)) { unchanged++; continue; }
             pkg.SetExportData(e, WithLayers(pkg, d, c, next));
             retagged++;
             string Short(List<string> l) => l.Count == 0 ? "none" : string.Join("+", l.Select(x => x.Replace("DataLayer_", "")[..4]));
             var k = $"{Short(now)} -> {Short(next)}";
             moves[k] = moves.GetValueOrDefault(k) + 1;
+        }
+        if (cellLayer.Count > 0) throw new InvalidDataException($"own data layers: no streaming cell {string.Join(", ", cellLayer.Keys)} in the persistent level");
+        if (own is { Count: > 0 })
+        {
+            var inst = DataLayers.Instances(pkg);
+            if (own.Any(l => !inst.Contains(l.Instance))) throw new InvalidDataException($"own data layers: WorldDataLayers lists {string.Join(", ", inst)}");
+            Console.WriteLine($"own data layers: {inst.Count} instances in WorldDataLayers; {string.Join(", ", own.Select(l => $"{l.Asset} ({l.Instance[10..14]}, {l.Cells.Count} cells)"))}");
         }
         report["cells"] = new JsonObject
         {
@@ -411,7 +458,8 @@ internal static class Scenery
 
     /// Re-reads the persistent level of a (round-tripped) mod root: the only forward-layer or layer-less streaming
     /// cells must be the kept ones, and every component of the hidden actors must carry a zero bVisible slot.
-    public static int Check(string root, Toml cfg, string usmap, TextWriter w, JsonNode? report = null)
+    public static int Check(string root, Toml cfg, string usmap, TextWriter w, JsonNode? report = null, List<Variants.Drive>? drives = null,
+                            Dictionary<string, string>? marshalCells = null)   // fork extension: drives, marshalCells (Variants.cs)
     {
         var expected = (report?["persistent"]?["actors"] as JsonArray)?.Select(x => x!.GetValue<string>()).ToHashSet();
         int fail = 0;
@@ -419,7 +467,9 @@ internal static class Scenery
         var path = HostPaths.Resolve(root, Persistent);
         var pkg = new LegacyPackage(path);
         var plan = LoadPlan(cfg);
+        if (drives is not null) plan = Variants.Cells(plan, drives, marshalCells ?? []);   // fork extension: Variants.cs
         int forward = 0, total = 0;
+        var wrong = new List<string>();   // fork extension: cells given one layer (SetLayers) with others
         var forwardNames = new List<string>();
         for (int e = 0; e < pkg.ExportCount; e++)
         {
@@ -430,9 +480,12 @@ internal static class Scenery
             total++;
             var l = Layers(pkg, d, c);
             if (l.Count == 0 || l.Any(x => !plan.ReverseLayers.Contains(x))) { forward++; forwardNames.Add(pkg.ExportName(e)); }
+            if (plan.SetLayers?.GetValueOrDefault(pkg.ExportName(e)) is { } only && !l.SequenceEqual([only])) wrong.Add(pkg.ExportName(e));
         }
-        C(forwardNames.ToHashSet().SetEquals(plan.KeepCells),
-          $"scenery: {forward} of {total} streaming cells load in the forward variant ({string.Join(", ", forwardNames)}); kept: {string.Join(", ", plan.KeepCells)}");
+        if (plan.SetLayers is { Count: > 0 } given)   // fork extension
+            C(wrong.Count == 0, $"scenery: {given.Count} cells with one variant's layer alone{(wrong.Count > 0 ? "; not: " + string.Join(", ", wrong) : "")}");
+        C(forwardNames.ToHashSet().SetEquals(plan.KeepCells.Concat(plan.SetLayers?.Keys.AsEnumerable() ?? [])),
+          $"scenery: {forward} of {total} streaming cells load in {(drives is null ? "the forward variant" : "one of the variants")} ({string.Join(", ", forwardNames)}); kept: {string.Join(", ", plan.KeepCells)}");
         var mappings = new FileUsmapTypeMappingsProvider(usmap, StringComparer.OrdinalIgnoreCase).MappingsForGame!;
         int actors = 0, comps = 0, hidden = 0;
         var found = new HashSet<string>();

@@ -16,11 +16,15 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain and vegetation height in Wales (1 m) | Welsh Government LiDAR 2020-2023 (DataMapWales) | Open Government Licence v3.0 |
 | Terrain, vegetation height and road surface in Estonia (1 m) | Maa- ja Ruumiamet elevation models (DTM, nDSM) and classified LiDAR point cloud (the board's geoportal) | the board's open data licence (commercial use allowed, with the source and date) |
 | Terrain in Catalonia (50 cm) | ICGC LiDAR terrain model 2021-2023 | CC BY 4.0 |
+| Terrain in the rest of Spain (5 m) | IGN / CNIG terrain model MDT05 (WCS) | CC BY 4.0 |
+| The same at 50 cm, and its point cloud (~5 points/m²): files the user downloads | CNIG MDT50cm and PNOA-LiDAR, 3rd coverage 2022-2025 ([below](#spain-files-downloaded-by-hand)) | CC BY 4.0 |
 | Terrain elsewhere (30 m, a surface model) | Copernicus DEM GLO-30 (AWS) | Copernicus WorldDEM-30 licence (see [licensing](licensing.md)) |
 | Road surface area, side roads (~34 points/m²) | IGN LiDAR HD classified point clouds | Etalab Licence Ouverte 2.0 |
 | Vegetation height (50 cm) | IGN LiDAR HD canopy height model (MNH) | Etalab Licence Ouverte 2.0 |
+| Vegetation height in Catalonia and the rest of Spain (1 m) | made by the app from the classified point cloud above | as the point cloud's |
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
+| Land cover in Spain (fields, orchards and vineyards, meadows, forest, scrub, yards, wetland) | SIOSE AR, reference year 2017 (IGN and the regions), and the crops farmers declare in SIGPAC (FEGA) | CC BY 4.0, both |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
 | Ground colour (20 cm) | IGN BD ORTHO aerial imagery | Etalab Licence Ouverte 2.0 |
 | Ground colour, map background (10–50 cm, Switzerland, Austria, Spain, Czechia, Estonia, USA, Japan, Québec) | The countries' own aerial imagery ([below](#aerial-imagery)) | each its own (commercial use allowed, with attribution) |
@@ -48,7 +52,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Finland | FI | NLS file service | 0.5–5 pts/m², CC BY 4.0 |
 | Estonia | EE | Maa- ja Ruumiamet geoportal: DTM 1 m per 5 km sheet, nDSM 1 m per 1 km sheet, LAZ per 1 km | open data licence (source and date). **Implemented** (terrain, canopy, point cloud): files by the geoportal's download links, the sheet worked out from L-EST97; the LAZ has no index, so a sheet is downloaded whole (about 4 points/m² on the regular flights; the scenery finds trees from 3.0, #207) |
 | Sweden | SE | Lantmäteriet | check licence/coverage |
-| Poland | PL | Geoportal GUGiK | nationwide point cloud |
+| Poland | PL | Geoportal GUGiK | nationwide LAZ, 4-20 pts/m², a 1 m terrain model (NMT) and a surface model (NMPT); free for any use, no named licence. The servers seem to answer only from the EU (checked 2026-12-23, [#548](https://github.com/icq4ever/ACRMapGenerator/discussions/548)). **Tried on one real stage; used where the servers answer**: [Poland](#poland) |
 | Latvia | LV | LĢIA | check |
 | Catalunya | ES | ICGC (3rd LiDAR coverage 2021-2023), CNIG (PNOA LiDAR) | ICGC: 8+ pts/m², classified, LAZ in 1 km sheets (not COPC); MET 50 cm / 1 m / 5 m as one COG each for Catalonia (EPSG:25831); CC BY 4.0. **ICGC MET implemented** (terrain); **LiDAR Territorial implemented** (point cloud: 25 pts/m², classes 2-6, 8, 12, 75-77; trees and buildings) and **Cobertes del Sòl 2024** (land cover, 1 m COG: the kind of tree). |
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
@@ -63,10 +67,32 @@ Korea is restricted: NGII LiDAR needs an application or security review, and onl
 Trees and buildings (`[scenery]`) need classified points (vegetation 3/4/5, building 6) at 4 pts/m² or more,
 checked 2026-12: **France** IGN LiDAR HD (classes 3-6, COPC, ~10-65 pts/m²; IRC ortho and BD Forêt for kinds),
 **Catalonia** ICGC (above), **Estonia** Maa- ja Ruumiamet (5 = all vegetation, 6 = the topographic map's building
-outlines, ~4 pts/m²): supported. **Rest of Spain** CNIG PNOA-LiDAR 3rd coverage (2022-2026: classes 3/4/5 at 1 and
-3 m, 6, ~5 pts/m², 2 x 2 km LAZ; not yet a provider; the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa Forestal de
-España for kinds). **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
+outlines, ~4 pts/m²): supported. **Rest of Spain** ([by hand](#spain-files-downloaded-by-hand)) CNIG PNOA-LiDAR 3rd coverage (2022-2026: classes 3/4/5 at 1 and
+3 m, 6, ~5 pts/m², LAZ in 1 x 1 km tiles; no direct links, so the user downloads the files,
+[#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
+Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
 from OSM; not done). Copernicus elsewhere: not enough.
+
+### Spain: files downloaded by hand
+
+The CNIG's [download centre](https://centrodedescargas.cnig.es/CentroDescargas/) gives its finest data to a person only.
+The app downloads nothing from it and reads no order file (`.jnlp`) of it: the user downloads the files on the site and
+puts them, names unchanged, in the project's `_cache/terrain/` and `_cache/lidar/`, for all its stages. For another project there, copy them.
+
+- **MDT50cm, 3rd coverage** (GeoTIFF per 1:5000 sheet, about 3.6 x 2.3 km): the terrain. A sheet is known by its cells and
+  its place, not by its name. Fetch needs them for the whole road and 60 m either side: a cell of the 5 m model is wider
+  than the road. That model fills only the ground further out, and the distance; there can be a step of some decimetres
+  where a sheet ends. The 3rd coverage is still being published: where the site has no sheet yet, **Fetch with 5 m there**
+  goes on after a warning (`coarse = true` in the stage file's `[terrain]` table), and the sheets are taken once they
+  are in the folder. A stage whose file names its own terrain (`sources = { terrain = "es_ign_mdt05" }` or
+  `"copernicus_dem30"` in its `[terrain]` table) is fetched without them.
+- **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Fetch works
+  without it, but where a tile is missing there are no trees or buildings, so a finished stage needs it.
+
+1 · Route says how many of a stage's files are there (for the terrain in the Canaries, whose sheets the app does not know,
+how much of the road has them); **Files to download…** there lists what is missing, the tiles with the most of the road first, and opens the site's search at it, by
+plain links. While it is open it looks at the folders every 2 seconds: a file put there is counted once it is copied whole,
+and **Fetch** appears when the road's terrain is complete. Catalonia is not concerned: the ICGC's data is downloaded by the app.
 
 Point density matters. About 0.5 pts/m² is enough for terrain shape but not road detail. At 10 pts/m² or more,
 road edges, ditches and berms are visible.
@@ -77,6 +103,36 @@ Coastal Corsica: Shom "Lidar Corsica 2017–2018" (open, attribution).
 
 Stage routes and elevation profiles for reference: rally-maps.com. It blocks automated fetches, so read it by
 hand and take geometry from LiDAR/OSM.
+
+### Poland
+
+GUGiK's terrain (1 m, by WCS), canopy height (surface minus terrain) and classified point cloud (LAZ per map sheet, found
+in its WFS index). They were written without reaching the servers, which seem to answer only from the EU. A user in Poland
+made a whole stage with them (Kosocicka, 1.7 km in the south of Kraków, 2026-12-24): Fetch and Build went through, with
+885 trees and 350 building pieces. The data took about 28 minutes, most of it the point cloud (files of 65 to 97 MB).
+Not checked yet: how the terrain's heights (KRON86) and those of the newer point clouds (EVRF2007), about 0.2 m apart, fit
+together, and the canopy made from the point cloud here. Please say how other places went in
+[#550](https://github.com/icq4ever/ACRMapGenerator/issues/550).
+
+The app asks the servers whether they answer when the map is zoomed in there, or when a stage there needs them, and the
+Log says what it found (`core/reach.py`; any provider can name its servers for this, `SourceInfo.hosts`):
+
+- They answer: these sources are used. That is remembered, so a server that is down later stops the Fetch with an error
+  and does not turn the stage to coarser data.
+- They do not: the stage is built from the worldwide 30 m terrain, without a canopy or a point cloud. They are asked
+  again after an hour, or when the app is started again.
+- They answer, but a request gets nothing back: it is asked three times, waiting 480 s each. The Log names each such
+  request, and any that took over 10 s. The surface model took about 4 minutes for each request, small or large
+  (2026-12-24), so the canopy's tiles are asked for together. Where it still fails, the canopy is made from the point cloud
+  (`sources/canopy/from_pointcloud.py`).
+
+To use the worldwide terrain in any case, name it in the stage file (it leaves the canopy and the point cloud as they
+are):
+
+```toml
+[terrain]
+sources = { terrain = "copernicus_dem30" }
+```
 
 ## Aerial imagery
 
@@ -120,7 +176,9 @@ ISO 3166-2), and add it to the table here.
 
 ## Land cover
 
-What the ground beside the road is comes from a country's own maps, as outlines (kind `landuse`). Today France and Estonia.
+What the ground beside the road is comes from a country's own maps, as outlines (kind `landuse`). Today France, Estonia and
+Spain. The class list, the fetch, the raster, the Stage IR and the game's textures are the same for every country; a
+country adds where its outlines are and which class each of its sorts of land has.
 
 **The map does not say what is seen in a field.** The app takes the field's median colour on the aerial photo, 5 m in
 from its outline: red/green under 0.985 is green, up to 1.03 green but not sure, over it ripe or harvested. Ploughed
@@ -201,19 +259,67 @@ ETAK, the Estonian Topographic Database, from the board's WFS
 
 The service is slow at times: 1 to 3 s a layer as a rule, up to 26 s now and then, so a request waits 90 s.
 
+### Spain
+
+With Catalonia, the Balearics and the Canaries. Two sources (no key; checked 2026-12-26), the declared crops over the map:
+
+| Source | What | Class |
+|---|---|---|
+| Water of SIOSE AR | rivers, lakes, reservoirs, pools, the sea | none, whatever lies below; a river's parcel can be a wood (below) |
+| SIGPAC `cultivo_declarado` | cereals, sunflower, pulses, vegetables, fallow, stubble | field: green or ripe, by the aerial photo |
+| | olives, vines, almonds, citrus and other fruit, nuts | grass or bare earth between the rows (meadow or soil), by the aerial photo |
+| | lucerne, clover, sown grass | meadow |
+| | planted woods | forest |
+| SIOSE AR | bosque de frondosas, mixto; de coníferas | forest; forest (conifer) |
+| | matorral, combinación de vegetación | scrub, or forest where trees have half of it |
+| | wetlands, bogs, salt marshes | wetland |
+| SIGPAC again | permanent pasture; with bushes | meadow; scrub |
+| SIOSE AR again | cultivo herbáceo | field |
+| | fruit trees, olives, vines | as above, by the photo |
+| | prado, pastizal, parks | meadow |
+| | buildings, industry, farms, harbours | yard |
+| | roads, bare ground, rock, beaches, quarries, greenhouses, airports, salt pans | none |
+
+- **SIOSE AR** follows the parcels of the land register, so its outlines are as fine as fields, and leaves no gaps. Its
+  classes are the CODIIGE codes, 46 of them. It is of 2017: what was sown, planted or felled since comes from the
+  declarations. From the IDEE's INSPIRE WFS (`https://servicios.idee.es/wfs-inspire/ocupacion-suelo`, layer
+  `lcv:LandCoverUnit`), which gives GML only. It says 503 when asked for several things at once, so it is asked for one
+  page at a time, and again after a wait. A page's `numberMatched` is the page's own count: a page that is not full is the last.
+- **SIGPAC** is the land parcel system for the EU's farm aid. The declared crops of the current year, by 1068 crop codes, from
+  FEGA's OGC API - Features (`https://sigpac-hubcloud.es/ogcapi`), 250 objects an answer. The parcels themselves (`recintos`)
+  come without their use there, so they are not asked for.
+- **Looked at** over the aerial photo in eight places of 1 km² (Castellón, Jaén, Asturias, Navarre, Galicia, Tenerife,
+  Mallorca, Catalonia): fields, terraces, woods, scrub and villages lie where the photo has them. Not right: a wood
+  felled after 2017 stays a wood where the map has it as one, and open ground in a town (streets, squares) has no class.
+- **Woods the map does not have**: SIOSE has pine woods as scrub (330), and a dry ravine 50 m wide as a watercourse
+  (511: the land register's whole parcel). Its scrub, mixtures (340, 260), bare ground (354) and watercourses are
+  therefore checked against the LiDAR point cloud, and are forest where trees over 3 m stand close together (half of the
+  22 m around; `process/tree_cover.py`). On a 1 km stage in Castellón that is 17 ha more, and they lie on the woods of the
+  photo. Only files the stage has are read: where none is, the map stands as it is.
+- **Time**: SIOSE gives about 100 outlines a second, so Spain is asked by squares of 1 km, not 4: the 6 squares of a 1 km
+  stage in Castellón took 50 s. They are kept, as everywhere.
+- Not taken: SIOSE's edition of 2020 (not on the service), the land use layer of the same WFS (what land is used for, not
+  what is on it), Catalonia's own land cover (`icgc_mcsc.py`: a raster, used for the kinds of trees).
+
 ### Adding a country
 
 1. Its licence must allow commercial use.
 2. A WFS: a module in `sources/landuse/` as `estonia_etak.py`, importing it in `__init__.py`. It is data only: the
    licence, credit and area (`SourceInfo`), the URL and CRS, and per layer its name, the properties that name an object
    (`""`: the answer's own id) and its sort of land, and a table from the sorts to the classes (`core/land_cover.py`; `FIELD` and `VINEYARD` are told by
-   the photo). Layers that overlap get a `level` each. `wfs.py` does the rest: pages, a second try, several layers at once.
-   Anything else than a WFS: the functions of `LandUseProvider` ([architecture.md](architecture.md#data-kinds-and-providers)).
+   the photo). Layers that overlap get a `level` each. `wfs.py` and `outlines.py` do the rest: pages, a second try, several layers at once.
+   Not a GeoServer: the same module on `LandUseMap` (`outlines.py`), each layer with the `service` it comes from, as
+   `spain_siose.py`: `GmlWfs` for a WFS that gives GML only (most INSPIRE services), with a function that reads the sort of
+   land, `OgcApi` for an OGC API - Features. A server of another kind is a new `Service` beside them, for every country.
+   Else the functions of `LandUseProvider` ([architecture.md](architecture.md#data-kinds-and-providers)).
 3. List every sort of land the source has, also those without a class: `""` where what lies below
    shows, `CLEAR` where nothing may (water, rock). One not listed is warned of at each build.
+   Sorts that are often a wood in truth (scrub, bare ground) go in the layer's `unsure`: the point cloud decides there, if
+   its provider has `whole_files` (Spain and Catalonia now).
 4. A country without a provider of any kind yet needs its border (`scripts/make_borders.py`).
 5. Look at the classes over the aerial photo (the map's Land cover view), then add the source here, in
-   [licensing.md](licensing.md#source-data) and in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+   [licensing.md](licensing.md#source-data) and in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). A test
+   (`test_every_land_cover_source_is_credited`) fails where one of the three does not name it.
 
 No text in the app names the countries: the tick box, the steps and the views go by the provider's area.
 

@@ -7,17 +7,32 @@ import json
 import numpy as np
 
 from ..core import manifest
-from ..core.rally import GROUPS, HAND_KINDS, KINDS, MAX_SPECTATORS, MODELS, OWN_LIVERY, SETTINGS, RallyConfig, livery_of
-from .rally_objects import generate
+from ..core.rally import (
+    DRIVE_GROUPS,
+    DRIVE_KINDS,
+    GROUPS,
+    HAND_KINDS,
+    KINDS,
+    MAX_SPECTATORS,
+    MODELS,
+    OWN_LIVERY,
+    SETTINGS,
+    RallyConfig,
+    livery_of,
+)
+from .rally_objects import copied_drive, generate, generate_drive
 
 NEAR_PUBLIC = 4.0  # m: a tape this near a spectator is the one in front of them
 TAPE_SIGN = 1.5  # m: not one with a no-public sign or a barrier this near, which closes a side road or a bend
 
 
-def view(stage) -> dict:
+def view(stage, drive: str | None = None) -> dict:
     """The stage's rally day for the map: its settings, `placed` (the stage file lists the objects) or not (there are
     none: the rules place nothing until asked to), `waits` (unfound), the objects {kind, at: [lon, lat], heading} or {kind (core.rally.LINES), line:
-    [[lon, lat], ...]}, and the rules' notes (what had no room; place_rally's)."""
+    [[lon, lat], ...]}, and the rules' notes (what had no room; place_rally's). `drives`: the variants ({name, title,
+    reverse}), each with its own of the `drive_groups`. drive: one of them, its own items as the objects (`placed`:
+    its list is there), those every drive shares as `shared` (to be seen, not edited), and the full stage's and the
+    other variants' own as `others` (seen faded); StageError: no such variant."""
     cfg, country = stage.config.rally, stage.config.location.country
     path = manifest.layer_path(stage.area, "centreline")
     out = {
@@ -32,9 +47,22 @@ def view(stage) -> dict:
         "waits": unfound(stage),
         "objects": [],
         "notes": [],
+        "drives": [{"name": v.name, "title": v.title, "reverse": v.reverse} for v in stage.config.variants],
+        "drive_groups": list(DRIVE_GROUPS),
+        "drive": drive or None,
+        "shared": [],
+        "others": [],
     }
-    if cfg.objects is not None:
-        out["objects"] = [o.model_dump(exclude_none=True) for o in cfg.objects]
+    objs = cfg.objects
+    if drive:
+        out["shared"] = [o.model_dump(exclude_none=True) for o in objs or () if o.kind not in DRIVE_KINDS]
+        own = [o for o in objs or () if o.kind in DRIVE_KINDS]
+        own += [o for v in stage.config.variants if v.name != drive for o in v.rally or ()]
+        out["others"] = [o.model_dump(exclude_none=True) for o in own]
+        objs = variant(stage, drive).rally
+        out["placed"] = objs is not None
+    if objs is not None:
+        out["objects"] = [o.model_dump(exclude_none=True) for o in objs]
     return out
 
 
@@ -47,15 +75,40 @@ def unfound(stage) -> bool:
     return step.optional(stage) and not all(f.exists() for f in step.outputs(stage))
 
 
-def replaced(stage, kinds) -> tuple[list[dict], list[str]]:
+def variant(stage, name: str):
+    """The stage's variant of that name (core.stage.StageVariant). StageError: it has none (removed meanwhile)."""
+    from ..core.stage import StageError
+
+    v = next((v for v in stage.config.variants if v.name == name), None)
+    if v is None:
+        raise StageError(f"[[variants]]: no variant {name!r} (removed?)")
+    return v
+
+
+def replaced(stage, kinds, drive: str | None = None) -> tuple[list[dict], list[str]]:
     """The stage's objects with those of `kinds` as the rules place them now, the others as they are on the map, and
-    the rules' notes. The spectators take the tape in front of them along."""
+    the rules' notes. The spectators take the tape in front of them along. drive: a variant's own items instead (its
+    rally), the kinds some of DRIVE_KINDS, placed along it as it is driven; the chicane's, which no rule places, the
+    full stage's copied to it (rally_objects.copied_drive)."""
     kinds = set(kinds)
     if not kinds or not kinds <= set(KINDS):
         raise ValueError(f"rally kinds to place: some of {', '.join(KINDS)}")
+    if drive and not kinds <= set(DRIVE_KINDS):
+        raise ValueError("those stand once for every drive: place them with the full stage chosen")
     if unfound(stage):
         raise ValueError("the trees and buildings are not found yet: Save, then Fetch the stage")
     kinds -= set(HAND_KINDS)  # no rule would put them back
+    if drive:
+        old = [o.model_dump(exclude_none=True) for o in variant(stage, drive).rally or []]
+        copy = kinds & set(GROUPS["chicane"])  # no rule: the full stage's copied, turned round for a reversed one
+        rules = kinds - copy
+        new, notes = (
+            generate_drive(stage, drive, rules, course=bool(rules & set(GROUPS["course"]))) if rules else ([], [])
+        )
+        if copy:
+            more, said = copied_drive(stage, drive, copy)
+            new, notes = new + more, notes + said
+        return [o for o in old if o["kind"] not in kinds] + new, notes
     new, notes = generate(stage, course=bool(kinds & set(GROUPS["course"])))  # only when asked for
     cfg: RallyConfig = stage.config.rally
     old = [o.model_dump(exclude_none=True) for o in cfg.objects or []]

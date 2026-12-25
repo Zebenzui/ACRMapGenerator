@@ -168,7 +168,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
     public JsonObject Write(LegacyPackage cell, TypeMappings mappings)
     {
         var rep = new JsonObject();
-        int actor = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportClass(e) == "SplinesActor");
+        var (actor, actorCls) = Owner(cell);   // fork extension: GameMeshInstances.StageActor.cs
         int root = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportOuter(e) == actor + 1 && cell.ExportName(e) == "Root");
         { int p = 0; if (Unv.ReadHeader(cell.GetExportData(root), ref p).Count != 0) throw new NotSupportedException($"{cell.ExportName(actor)}.Root has properties (not at the origin)"); }
         int engine = cell.FindImport("/Script/CoreUObject", "Package", 0, "/Script/Engine");
@@ -185,6 +185,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         var list = new JsonArray();
         var perMesh = new JsonObject();
         var names = new Dictionary<string, int>();
+        var taken = Enumerable.Range(0, cell.ExportCount).Where(e => cell.ExportOuter(e) == actor + 1).Select(cell.ExportName).ToHashSet();   // fork extension
         long totalBytes = 0;
         foreach (var ((mesh, matKey), inst) in _groups)
         {
@@ -203,6 +204,8 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             {
                 string bn = prefix + shortName;
                 int number = names.TryGetValue(bn, out var c) ? c + 1 : 0;   // FName number: Name, Name_0, Name_1, ...
+                // fork extension: past another placer's in the same cell (a drive's gantries and its own objects, Variants.Drive.Finish)
+                while (taken.Contains(number == 0 ? bn : $"{bn}_{number - 1}")) number++;
                 names[bn] = number;
                 int idx = cell.AddExport(Cls(cls), Cdo(cls), actor + 1, bn, number, 0, true, data);
                 cell.SetExportDeps(idx - 1, [], cbs, [Cls(cls), Cdo(cls)], [actor + 1]);
@@ -239,7 +242,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                              : $"{inst.Count} {SmcClass}s (no instancing: {why})") + (instanced && Cull(mesh) is { } cull ? $", fading out {cull.start / 100}-{cull.end / 100} m away" : "");   // fork extension
         }
         // the actor lists its new components (InstanceComponents) and creates them before it is serialized (CBS)
-        cell.SetExportData(actor, props.AppendInstanceComponents(cell.GetExportData(actor), "SplinesActor", comps));
+        cell.SetExportData(actor, props.AppendInstanceComponents(cell.GetExportData(actor), actorCls, comps));
         var deps = cell.ExportDeps(actor);
         int[] Of(string k) => deps.Where(d => d.kind == k).Select(d => d.index).ToArray();
         cell.SetExportDeps(actor, Of("SBS"), [.. Of("CBS"), .. comps], Of("SBC"), Of("CBC"));
@@ -588,11 +591,13 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
     /// vertices placed by it land where the merged mesh would put them (handedness), positive determinant; origins inside
     /// the physics bounds; LOD0 placed by the read-back matrix stays out of the road corridor as a drawn game mesh must
     /// (a tree's branches may reach over it: VisualObjects.cs).
+    /// fork extension: holds, the instances the cell holds (default the IR's objects.instances; a drive's own: its
+    /// drive_objects, with the main's templates); what, said before each line.
     public static int Check(LegacyPackage cell, StageBuild.Ir ir, StageBuild.Placement pl, Toml cfg, RoadProbe? probe, JsonNode? report,
-                            Func<V3, bool> inPhysicsBounds, Func<DefaultFileProvider> openGame, TextWriter w)
+                            Func<V3, bool> inPhysicsBounds, Func<DefaultFileProvider> openGame, TextWriter w, JsonArray? holds = null, string what = "")
     {
         int failures = 0;
-        void C(bool ok, string what) { w.WriteLine($"{Advisory.Verdict(ok, what, out var bad)} {what}"); if (bad) failures++; }
+        void C(bool ok, string line) { line = what + line; w.WriteLine($"{Advisory.Verdict(ok, line, out var bad)} {line}"); if (bad) failures++; }
         var listed = report?["component_list"] as JsonArray;
         if (listed is null) { C(false, "game meshes by reference: no component list in the report"); return failures; }
         DefaultFileProvider? game = null;
@@ -600,14 +605,14 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         {
             game = openGame();
             var props = new Props(game.MappingsForGame!);
-            int actor = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportClass(e) == "SplinesActor");
+            var (actor, actorCls) = Owner(cell);   // fork extension: GameMeshInstances.StageActor.cs
             int root = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportOuter(e) == actor + 1 && cell.ExportName(e) == "Root");
-            var instComps = ReadInstanceComponents(props, cell.GetExportData(actor));
+            var instComps = ReadInstanceComponents(props, actorCls, cell.GetExportData(actor));
             var actorCbs = cell.ExportDeps(actor).Where(d => d.kind == "CBS").Select(d => d.index).ToHashSet();
 
             var stage = ir.Objects;
             var templates = stage["templates"]!.AsObject();
-            var byId = stage["instances"]!.AsArray().ToDictionary(i => i!["id"]!.GetValue<string>(), i => i!);
+            var byId = (holds ?? stage["instances"]!.AsArray()).ToDictionary(i => i!["id"]!.GetValue<string>(), i => i!);   // fork extension: holds
             V3 Ue(Vector3 v) => pl.ToUe([v.X, v.Y, v.Z]);
             double meshPenLimit = (probe?.MaxPen ?? 0) + cfg.Num("objects", "road_overlap_tolerance_m") * 100, overhang = cfg.Num("objects", "overhang_height_m") * 100;
 
@@ -709,7 +714,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             }
             int hismCount = listed.Count(c => c!["class"]!.GetValue<string>() == HismClass);
             C(found == listed.Count && owned == found && parsed == found,
-              $"game meshes by reference: {found} of {listed.Count} reported components in the cell, {owned} owned by the SplinesActor (InstanceComponents, created before it), " +
+              $"game meshes by reference: {found} of {listed.Count} reported components in the cell, {owned} owned by {cell.ExportName(actor)} (InstanceComponents, created before it), " +
               $"{parsed} parse to their end with their mesh, attached to its Root, CreationMethod Instance" + (problems.Count > 0 ? $"; {string.Join("; ", problems.Take(5))}" : ""));
             C(treeOk == hismCount, $"game meshes by reference: {treeOk} of {hismCount} instanced components' cluster trees cover every instance once and bound each placed mesh");
             C(cullOk == hismCount, $"game meshes by reference: {cullOk} of {hismCount} instanced components with the cull distances [objects] cover_cull_m gives their mesh ({culled} fading out)");   // fork extension
@@ -730,15 +735,15 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         return failures;
     }
 
-    static HashSet<int> ReadInstanceComponents(Props props, byte[] d)
+    static HashSet<int> ReadInstanceComponents(Props props, string cls, byte[] d)
     {
-        var (slot, _) = props.Slot("SplinesActor", "InstanceComponents", "ArrayProperty");
+        var (slot, _) = props.Slot(cls, "InstanceComponents", "ArrayProperty");
         int p = 0;
         var slots = Unv.ReadHeader(d, ref p);
         foreach (var s in slots.Where(s => !s.Zero && s.Index <= slot))
         {
             if (s.Index == slot) { int n = BitConverter.ToInt32(d, p); return Enumerable.Range(0, n).Select(i => BitConverter.ToInt32(d, p + 4 + 4 * i)).ToHashSet(); }
-            p += props.ValueSize("SplinesActor", s.Index, d, p);
+            p += props.ValueSize(cls, s.Index, d, p);
         }
         return [];
     }
@@ -753,6 +758,8 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         public uint[] Custom = [];   // fork extension
         public List<double[]> Matrices = new();
         public List<Node> Nodes = new();
+        public double MassKg;   // fork extension: GameMeshInstances.KnockOver.cs (mass_kg)
+        public bool OverrideMass;
     }
 
     /// Our own components' layout (the properties Write sets, then the native data).
@@ -793,7 +800,12 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                         {
                             var bs = Unv.ReadHeader(d, ref p);
                             foreach (var x in bs.Where(x => !x.Zero))
-                                p += SlotName(props, "BodyInstance", x.Index) switch { "CollisionProfileName" => 8, "CollisionEnabled" => 1, var o => throw new InvalidDataException($"BodyInstance.{o}") };
+                            {
+                                string o = SlotName(props, "BodyInstance", x.Index);
+                                if (o == "MassInKgOverride") r.MassKg = BitConverter.ToSingle(d, p);   // fork extension: GameMeshInstances.KnockOver.cs
+                                if (o == "bOverrideMass") r.OverrideMass = d[p] != 0;
+                                p += BodyValueSize(o);
+                            }
                             break;
                         }
                     case "RelativeLocation" or "RelativeRotation" or "RelativeScale3D": p += 24; break;
@@ -847,7 +859,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                 case "RelativeLocation": loc = V(); p += 24; break;
                 case "RelativeRotation": rot = V(); p += 24; break;
                 case "RelativeScale3D": scale = V(); p += 24; break;
-                case "BodyInstance": { var bs = Unv.ReadHeader(d, ref p); foreach (var x in bs.Where(x => !x.Zero)) p += SlotName(props, "BodyInstance", x.Index) == "CollisionProfileName" ? 8 : 1; break; }
+                case "BodyInstance": { var bs = Unv.ReadHeader(d, ref p); foreach (var x in bs.Where(x => !x.Zero)) p += BodyValueSize(SlotName(props, "BodyInstance", x.Index)); break; }
                 case "OverrideMaterials": IntArray(d, ref p); break;
                 case "Mobility" or "CreationMethod": p += 1; break;
                 default: p += 4; break;   // StaticMesh, AttachParent
@@ -855,6 +867,13 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         }
         return new TrsValue(new V3(loc[0], loc[1], loc[2]), rot[0], rot[1], rot[2], new V3(scale[0], scale[1], scale[2]));
     }
+
+    /// The size of a value of a BodyInstance we write (fork extension: MassInKgOverride, bOverrideMass).
+    static int BodyValueSize(string prop) => prop switch
+    {
+        "CollisionProfileName" => 8, "CollisionEnabled" or "bOverrideMass" => 1, "MassInKgOverride" => 4,
+        var o => throw new InvalidDataException($"BodyInstance.{o}"),
+    };
 
     static int[] IntArray(byte[] d, ref int p)
     {
@@ -869,7 +888,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         foreach (var name in new[] { "StaticMesh", "AttachParent", "CreationMethod", "Mobility", "bDisableCollision", "NumBuiltInstances", "InstanceCountToRender",
                                      "InstancingRandomSeed", "InstanceStartCullDistance", "InstanceEndCullDistance",   /* fork extension: the cull distances */ "SortedInstances", "InstanceReorderTable", "OverrideMaterials", "BuiltInstanceBounds",
                                      "CacheMeshExtendedBounds", "BodyInstance", "RelativeLocation", "RelativeRotation", "RelativeScale3D",
-                                     "Origin", "BoxExtent", "SphereRadius", "CollisionProfileName", "CollisionEnabled", "NumCustomDataFloats" /* fork extension */ })
+                                     "Origin", "BoxExtent", "SphereRadius", "CollisionProfileName", "CollisionEnabled", "MassInKgOverride", "bOverrideMass", "NumCustomDataFloats" /* fork extension: GameMeshInstances.KnockOver.cs, CustomData.cs */ })
         {
             if (props.SlotAny(cls, name) == slot) return name;
         }

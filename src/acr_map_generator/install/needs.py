@@ -9,9 +9,8 @@ import subprocess
 from pathlib import Path
 
 from ..core.files import run_text
-from . import folders
+from . import folders, gamewatch
 
-GAME_EXES = ("acr.exe", "acr-win64-shipping.exe")  # Assetto Corsa Rally running: the install is refused
 LEGACY_MARK = Path(
     "acr/legacy-vanilla/acr/Content/Environments/WalesS4HafrenSouth/DataAssets/DA_WalesS4HafrenSouthBakedData.uasset"
 )
@@ -26,11 +25,7 @@ def _run(args: list[str]) -> subprocess.CompletedProcess | None:
 
 
 def game_running() -> bool:
-    r = _run(["tasklist", "/FO", "CSV", "/NH"])
-    if r is None:
-        return False
-    names = {line.split('","')[0].strip('"').lower() for line in r.stdout.splitlines() if line}
-    return any(n in names for n in GAME_EXES)
+    return bool(gamewatch.pids())
 
 
 def usmap(game: Path | None, work: Path) -> tuple[Path | None, bool]:
@@ -64,9 +59,19 @@ def dotnet_sdk() -> str | None:
     return ok[-1] if ok else None
 
 
+# The rows a fix job needs first, by their key. Reading the mappings runs acr-mappings and checks them with acr-additive
+# (.NET); extracting runs retoc and acr-ref (.NET, PowerShell), and acr-ref reads the game's files with the mappings:
+# without them it looked for a Dumper-7 file in C:\Dumper-7 and stopped on a path the user had never heard of (#484).
+FIX_AFTER = {
+    "mappings": ["dotnet", "mappings_tool"],
+    "extract": ["pwsh", "dotnet", "retoc", "usmap"],
+}
+
+
 def requirements() -> list[dict]:
     """What the builder needs, each {key, ok, title, detail, fix?, command?}: `fix` names a job the app can run
-    (fix_job), `command` is what to run by hand."""
+    (fix_job), `command` is what to run by hand. A row with `fix` also has `after`: the keys of the rows its job
+    needs first (FIX_AFTER)."""
     game, work = folders.game_dir(), folders.work_dir()
     out = []
 
@@ -74,7 +79,7 @@ def requirements() -> list[dict]:
         out.append({"key": key, "ok": bool(ok), "title": title, "detail": detail, **more})
 
     def add_closed() -> None:
-        running = game_running()  # asked once: tasklist takes 0.25 s
+        running = game_running()
         add("closed", not running, "The game closed", "Assetto Corsa Rally is running" if running else "")
 
     add(
@@ -134,6 +139,7 @@ def requirements() -> list[dict]:
         (f"{found}{'' if validated else ' (not validated)'}" if found else "none for this game build")
         + "; reading them starts the game and closes it",
         fix="mappings",
+        after=FIX_AFTER["mappings"],
     )
     add(
         "legacy",
@@ -141,6 +147,7 @@ def requirements() -> list[dict]:
         "Host level extracted from the game",
         str(work / "acr" / "legacy-vanilla"),
         fix="extract",
+        after=FIX_AFTER["extract"],
     )
     from .status import state_problem  # here: status reads the stage files, needs is read at start
 
@@ -149,6 +156,12 @@ def requirements() -> list[dict]:
         add("state", False, "The install record", problem)
     add_closed()
     return out
+
+
+def blocked(reqs: list[dict], fix: str) -> dict | None:
+    """The first missing row that the fix job `fix` needs first (FIX_AFTER), None when it can run."""
+    after = FIX_AFTER.get(fix, [])
+    return next((r for r in reqs if r["key"] in after and not r["ok"]), None)
 
 
 def ready(reqs: list[dict]) -> str | None:

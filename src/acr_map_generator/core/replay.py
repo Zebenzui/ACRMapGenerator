@@ -62,6 +62,25 @@ def _rounded(p: tuple[float, float]) -> tuple[float, float]:
     return round(p[0], 7), round(p[1], 7)
 
 
+def rows(c: ReplayConfig) -> str:
+    """The table's keys, as the stage file has them (none: empty)."""
+    out = ""
+    for key, rs in (
+        ("cameras", [f"{{ at = {_toml(k.at)}, over_road = {k.over_road:.2f} }}" for k in c.cameras]),
+        ("off", [_toml(p) for p in c.off]),
+    ):
+        if rs:
+            out += f"{key} = [\n" + "".join(f"  {r},\n" for r in rs) + "]\n"
+    return out
+
+
+def hand_of(cfg, drive: str | None = None) -> ReplayConfig:
+    """The cameras set by hand a drive is placed with: the full stage's [replay], or a variant's own (its [[variants]]
+    replay; one without: the full stage's, as stage files had them before variants had their own)."""
+    v = next((v for v in cfg.variants if v.name == drive), None) if drive else None
+    return v.replay if v is not None and v.replay is not None else cfg.replay
+
+
 def set_text(text: str, c: ReplayConfig) -> str:
     """Stage-file text with these cameras set by hand (none of either: the table goes)."""
     from ..process.route_import import replace_blocks
@@ -70,14 +89,7 @@ def set_text(text: str, c: ReplayConfig) -> str:
         return text
     block = ""
     if c.cameras or c.off:
-        block = "[replay]  # the replay's cameras set by hand (5 · Cameras; docs/stage-format.md)\n"
-        for key, rows in (
-            ("cameras", [f"{{ at = {_toml(k.at)}, over_road = {k.over_road:.2f} }}" for k in c.cameras]),
-            ("off", [_toml(p) for p in c.off]),
-        ):
-            if rows:
-                block += f"{key} = [\n" + "".join(f"  {r},\n" for r in rows) + "]\n"
-        block += "\n"
+        block = "[replay]  # the replay's cameras set by hand (5 · Cameras; docs/stage-format.md)\n" + rows(c) + "\n"
     return replace_blocks(text, {"replay": block})
 
 

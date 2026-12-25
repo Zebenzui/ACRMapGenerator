@@ -10,7 +10,8 @@ What applies to this repository and to stages built with it. This is a summary, 
 | Stage definitions (stage and project files, `examples/*/*.acrmg`, `examples/*/*/*.toml`) | CC BY-SA 4.0 ([locations/LICENSE](../locations/LICENSE)) |
 | Example routes (`examples/*/*.kml`, `examples/*/*/*.route.geojson`) | ODbL 1.0: they follow OpenStreetMap roads ("© OpenStreetMap contributors") |
 | Documentation (`docs/`, README) | MIT OR Apache-2.0, like the code |
-| Official builds (the installer on the releases page) | the code licences, plus the [terms of use](../TERMS.md): a stage distributed in any form must credit the tool; selling needs permission first |
+| The name "ACR Map Generator" and its logo | not covered by the code licences: a modified version you distribute uses a different name, and may say it is based on ACR Map Generator |
+| Official builds (the installer on the releases page) | the code licences, plus the [terms of use](../TERMS.md): a stage distributed in any form, and a video, stream or pictures of one, must credit the tool; selling needs permission first |
 
 The licence of a program does not cover what it produces. Stages built with this tool carry the obligations of
 their **source data** and of the **stage definition** they were built from. Following them is the responsibility of
@@ -29,6 +30,9 @@ The stages owe their ground to these open data sources; thanks to each of them (
 | Maa- ja Ruumiamet elevation (terrain and canopy in Estonia) | the board's open data licence (1 January 2025) | commercial use and redistribution allowed; name the source and the date the data was obtained, with the licence link: "Elevation data *dd.mm.yyyy*, Republic of Estonia Land and Spatial Development Board (https://geoportaal.maaruum.ee/opendata-licence)" (the date is the day of Fetch) |
 | IGN BD TOPO, BD CARTO, BD Forêt; RPG (ASP); BCAE 2 (ministry of agriculture) (land cover in France: fields, meadows, forest) | Etalab Licence Ouverte 2.0 | attribute "© IGN – BD TOPO, BD CARTO, BD Forêt; ASP/IGN – RPG; Ministère de l'Agriculture/IGN – BCAE 2; *dd.mm.yyyy* (Etalab 2.0)", the date the data was fetched; commercial use allowed |
 | Estonian Topographic Database, ETAK (land cover in Estonia: fields, meadows, forest) | the board's open data licence (1 January 2025) | as above: "Estonian Topographic Database *dd.mm.yyyy*, Republic of Estonia Land and Spatial Development Board (https://geoportaal.maaruum.ee/opendata-licence)" |
+| SIOSE AR (IGN Spain and the regions; land cover in Spain: fields, meadows, forest) | CC BY 4.0 | the wording the IGN asks for in work made from its data: "Obra derivada de sioseAR 2016-2018 CC-BY 4.0 scne.es"; commercial use allowed. The table of its producers names OpenStreetMap among some twenty public bodies; its technical document lists no OSM data among what it is made from, and the IGN publishes the whole as CC BY 4.0, which is what the app relies on |
+| SIGPAC, the crops farmers declare (FEGA; land cover in Spain) | CC BY 4.0 | no wording asked for; stages name "SIGPAC *dd.mm.yyyy* CC-BY 4.0 FEGA", the date the data was obtained; commercial use allowed. Of a declaration the app keeps the crop, the outline and the parcel's number, not the farmer's file number |
+| GUGiK elevation and point cloud (Poland) | free of charge, for any purpose; no named licence | none stated; stages name "Główny Urząd Geodezji i Kartografii (GUGiK), geoportal.gov.pl" |
 | ICGC LiDAR terrain model (terrain in Catalonia) | CC BY 4.0 | attribute "© Institut Cartogràfic i Geològic de Catalunya (ICGC), CC BY 4.0"; commercial use allowed |
 | Copernicus DEM GLO-30 (terrain outside France) | Copernicus WorldDEM-30 licence | free: reproduction, distribution, adaptation; with a stage made from it, the notice "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved" and, in its licence or legal notice, "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30"; no suggestion of endorsement |
 | Copernicus Sentinel-2 (ground colour outside France) | Copernicus Sentinel data terms | free, commercial use allowed; attribute "Contains modified Copernicus Sentinel data" |
@@ -48,14 +52,19 @@ stage.
 
 ## Crediting the tool
 
-Exports carry a tool credit next to the data attribution: `sources.credit` / `sources.url` in the Stage IR
-(appended to the ACR location info box by the builder) and `producer.credit` / `producer.url` in the package.
+Exports carry a tool credit next to the data attribution: `sources.credit` / `sources.url` in the Stage IR and
+`producer.credit` / `producer.url` in the package. In the game, the location's info box says, in this order: the
+project's description, who made it (the project file's `[author]`: name, email, url), "Made with ACR Map Generator" and
+the open data's credit, short (names of the data and their makers, without links or dates; the full credit is in each
+stage's `CREDITS.md`). One text for all the stages of the location.
 
 **The official builds** (the installer on the releases page) are free to use, under the [terms of use](../TERMS.md)
 the installer asks you to accept: a stage made with one, whenever it is distributed (free or paid, in any form),
 must keep that credit ("Made with ACR Map Generator" and the repository's link) and name ACR Map Generator with a
-link to the repository where it is published (its download page, release notes or description). Free distribution
-needs nothing more; sharing is the default, so selling needs permission first: ask in an issue.
+link to the repository where it is published (its download page, release notes or description). A video, a stream or
+pictures of such a stage name the tool the same way in their description, with the open data's attribution from the
+stage's `CREDITS.md`. Free distribution needs nothing more; sharing is the default, so selling needs permission first:
+ask in an issue.
 
 ## CREDITS.md: the credits that go with a stage
 
@@ -72,6 +81,13 @@ its licence and link, from `build/manifest.json`), then what to keep when sharin
 
 The [terms of use](../TERMS.md) ask whoever distributes a stage to keep it with the stage.
 
+**For a video's description:** 📋 Copy credits, beside Credits in 6 · Build (the Stage IR's row) and 8 · Install (each
+stage's row), puts the same credits on the clipboard as a few plain lines to paste: the stage and its location, who
+made it (name and website, no email), "Made with ACR Map Generator, an open-source tool" and the link, the design's
+licence, and the open data short, as the game's info box gives it (each maker named once, each licence's link
+once) but with the date the data was obtained where the licence asks for it (Estonia's), then `#AssettoCorsaRally #ACRMG #ACRMapGenerator`. No Markdown, and no angle brackets
+(YouTube refuses them). The full credit stays in CREDITS.md.
+
 ## The stage design's licence
 
 A project names the licence of its stage design (its routes, stage files and placements) in its project file,
@@ -86,7 +102,8 @@ file and its contributors. If you publish a modified stage file, share it under 
 ## Built mods
 
 Building a Stage IR into Assetto Corsa Rally (acr-extrastages) uses assets from your own copy of the game.
-Whether and how such mods may be distributed is governed by the game's terms, not by this repository.
+Whether and how such mods may be distributed is governed by the game's terms, not by this repository: its end user
+licence agreement (EULA), <https://store.steampowered.com/eula/3917090_eula_0>.
 
 ## Names
 

@@ -70,6 +70,8 @@ def _surface_out(st: Stage) -> list[Path | None]:
 def _fetch(kind: str) -> Callable[[Stage], Path]:
     def run(st: Stage) -> Path:
         p = registry.select(kind, st.area)
+        if note := registry.passed_over(kind, st.area):
+            print(f"  {note}")
         out = p.fetch(st.area, st.area.kind_dir(kind))
         manifest.record(st.area, p, out)
         return out
@@ -89,7 +91,7 @@ def _area_params(kind: str) -> Callable[[Stage], dict]:
         }
         if getattr(provider, "params", None):  # what the provider fetches (e.g. the OSM road classes)
             out["provider_params"] = provider.params
-        return out
+        return {**out, **_files_there(st, kind)}
 
     return params
 
@@ -106,9 +108,28 @@ def _reach(st: Stage):
     return build_reach(st)
 
 
+def _by_hand(st: Stage) -> None:
+    """Stops where the road's terrain is in files the user has yet to download (Spain), but for a stage that takes the 5 m
+    model there ([terrain] coarse): the files may not be out yet."""
+    from .core.stage import StageError
+    from .process.corridor import BUFFER
+    from .sources import cnig
+
+    if lacks := cnig.lacks([p[:2] for p in st.line], BUFFER, st.area.sources, st.area.root):
+        share = f"{max(1, round(lacks * 100))}% of the road"
+        if st.config.terrain.coarse:
+            print(f"  WARNING: {share} has no 50 cm terrain: the 5 m model there, too rough for the shape of a road")
+            return
+        raise StageError(
+            f"{st.name}: {share} has no 50 cm terrain yet. Spain's is downloaded by hand: "
+            f"1 · Route, Files to download… says what is missing. The files go in {cnig.folder(cnig.project_of(st.area.root), cnig.TERRAIN)}"
+        )
+
+
 def _terrain(st: Stage) -> Path:
     from .process.shafts import fill_shafts
 
+    _by_hand(st)
     out = _fetch("terrain")(st)
     fill_shafts(st, tiles_too=False)  # the corridor's are fetched later
     return out
@@ -118,6 +139,7 @@ def _corridor(st: Stage):
     from .process.corridor import fetch_corridor
     from .process.shafts import fill_shafts
 
+    _by_hand(st)  # the line may have grown since the terrain was fetched
     out = fetch_corridor(st)
     fill_shafts(st)
     return out
@@ -127,7 +149,8 @@ def _corridor_params(st: Stage) -> dict:
     from .process import corridor as c
     from .process.junctions import SIDE_BUFFER
 
-    return {"res": c.FINE_RES, "tile": c.TILE, "buffer": c.BUFFER, "overlap": c.OVERLAP, "side_buffer": SIDE_BUFFER}
+    return {"res": c.FINE_RES, "tile": c.TILE, "buffer": c.BUFFER, "overlap": c.OVERLAP, "side_buffer": SIDE_BUFFER,
+            **_files_there(st, "terrain")}  # fmt: skip
 
 
 def _canopy(st: Stage):
@@ -146,6 +169,7 @@ def _canopy_params(st: Stage) -> dict:
         "buffer": c.BUFFER,
         "provider": _provider(st, "canopy"),
         "side_buffer": SIDE_BUFFER,
+        **_files_there(st, "canopy"),
     }
 
 
@@ -182,6 +206,15 @@ def _pointcloud(st: Stage):
     return fetch_pointcloud(st)
 
 
+def _files_there(st: Stage, kind: str) -> dict:
+    """For a step's params: the user's own files its provider has over the stage (its `state`), {} for the others, so that
+    their steps' params stay as they were."""
+    pid = _provider(st, kind)
+    state = getattr(registry.get(kind, pid), "state", None) if pid else None
+    files = state(st.area) if state else None
+    return {} if files is None else {"files": files}
+
+
 def _pointcloud_params(st: Stage) -> dict:
     from .process import pointcloud as pc
 
@@ -189,7 +222,8 @@ def _pointcloud_params(st: Stage) -> dict:
         density = registry.select("pointcloud", st.area).info.density
     except LookupError:
         density = 0.0
-    return {"res": pc.cell_size(density), "tile": pc.TILE, "band": pc.BAND, "provider": _provider(st, "pointcloud")}
+    return {"res": pc.cell_size(density), "tile": pc.TILE, "band": pc.BAND, "provider": _provider(st, "pointcloud"),
+            **_files_there(st, "pointcloud")}  # fmt: skip
 
 
 def _surface(st: Stage):
@@ -272,12 +306,13 @@ def _landuse(st: Stage):
 def _landuse_params(st: Stage) -> dict:
     from .process import landuse as lu
 
+    provider = registry.select("landuse", st.area)
     out = {
         "provider": _provider(st, "landuse"),
-        "params": registry.select("landuse", st.area).params,
+        "params": provider.params,
         "band": lu.BAND,
         "tile": lu.TILE,
-        "square": lu.SQUARE,
+        "square": lu.square_of(provider),
     }
     if down := lu.failed(st.area):  # the squares its server did not give: once they come, ground_classes runs again
         out["missing"] = down["missing"]
@@ -320,7 +355,8 @@ def _scenery_params(st: Stage) -> dict:
     cfg = st.config.scenery
     return {"max_distance_m": cfg.max_distance_m, "cover_band_m": cfg.cover_band_m, "far_trees_m": cfg.far_m,
             "edges": read_edges(st.path), "res": sc._cell(st), **consts,
-            "provider": _provider(st, "pointcloud"), "landcover": _provider(st, "landcover")}  # fmt: skip
+            "provider": _provider(st, "pointcloud"), "landcover": _provider(st, "landcover"),
+            **_files_there(st, "pointcloud")}  # fmt: skip
 
 
 def _by_reference() -> bool:
@@ -366,7 +402,7 @@ def _replay_cameras(st: Stage):
 def _replay_cameras_outputs(st: Stage) -> list[Path | None]:
     from .export.replay_cameras import FILE
 
-    return [stage.parent / FILE for stage in _stage_ir_outputs(st)]
+    return [stage.parent / FILE for stage in _stage_ir_outputs(st)]  # (the variants' are written with it)
 
 
 def _stage_params(st: Stage) -> dict:
@@ -384,7 +420,17 @@ def _stage_params(st: Stage) -> dict:
         "look": c.route.look,  # the road's look ([install] road_look folded in): each segment's look and style
         "timing": c.timing.model_dump(),
         "pacenotes": c.pacenotes.model_dump(),
+        # only with some: a stage without variants keeps its fingerprint, so it is not built again for them
+        # their own cameras set by hand are the replay_cameras step's alone
+        **({"variants": [v.model_dump(exclude={"replay"}) for v in c.variants]} if c.variants else {}),
     }
+
+
+def _replay_params(st: Stage) -> dict:
+    """The cameras set by hand: [replay], and the variants' own when one has them (a stage without keeps its
+    fingerprint)."""
+    own = {v.name: v.replay.model_dump() for v in st.config.variants if v.replay is not None}
+    return st.config.replay.model_dump() | ({"variants": own} if own else {})
 
 
 def _code(*groups: tuple[str, ...]) -> tuple[str, ...]:
@@ -512,17 +558,20 @@ STEPS: list[Step] = [
     ),
     Step(
         "ground_classes",
-        ("reach", "landuse", "imagery"),
-        lambda st: {},
+        ("reach", "landuse", "imagery", "pointcloud"),  # pointcloud: for the files it downloads (process/tree_cover.py)
+        lambda st: _files_there(st, "pointcloud"),
         _ground_classes,
         _layer("ground_classes"),
         code=(
             "process/ground_classes.py",
+            "process/tree_cover.py",
+            "core/laz.py",
             "process/landuse.py",
             "process/imagery.py",
             "core/land_cover.py",
-            "sources/landuse/wfs.py",
+            "sources/landuse/outlines.py",
             "{landuse}",
+            "{pointcloud}",
         ),
         doc="what the ground beside the road is (field, meadow, forest, ...): the outlines, the fields by the photo",
         optional=lambda st: _provider(st, "landuse") is not None,
@@ -595,6 +644,9 @@ STEPS: list[Step] = [
         code=_code(
             (
                 "export/stage_ir.py",
+                "export/variants.py",
+                "core/variants.py",
+                "core/section.py",
                 "export/pacenotes.py",
                 "core/pacenote_words.py",
                 "process/surface.py",
@@ -621,6 +673,7 @@ STEPS: list[Step] = [
                 "export/ground_bake.py",
                 "export/land_cover.py",
                 "export/menu_images.py",
+                "export/difficulty.py",
                 "core/image.py",
                 "export/dds.py",
             ),
@@ -632,7 +685,7 @@ STEPS: list[Step] = [
     Step(
         "replay_cameras",
         ("stage_ir",),  # in its folder, which that step makes anew: the two are always of the same stage
-        lambda st: st.config.replay.model_dump(),
+        _replay_params,
         _replay_cameras,
         _replay_cameras_outputs,
         code=("export/replay_cameras.py", "export/mesh_ground.py", "core/replay.py"),
@@ -704,11 +757,14 @@ def _fingerprint(st: Stage, step: Step, recorded: dict) -> str:
 
 
 def source_changed(st: Stage, layer: str, kind: str) -> tuple[str, str] | None:
-    """(the provider that made the layer, the one selected now) when they differ, else None."""
+    """(the provider that made the layer, the one selected now) when they differ, else None. A canopy made from the point
+    cloud because the selected one's server failed is not asked for again: it serves as well, and the server is slow."""
     made = manifest.made_by(st.area, layer)
     try:
         now = registry.select(kind, st.area).info.id
     except LookupError:
+        return None
+    if layer == "canopy" and (manifest.load(st.area)["layers"].get(layer) or {}).get("fallback_from") == now:
         return None
     return (made, now) if made and made != now else None
 

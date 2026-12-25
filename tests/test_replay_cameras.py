@@ -331,6 +331,84 @@ def test_the_app_says_whether_the_cameras_set_by_hand_are_saved_and_built(tmp_pa
     assert state(s.set_replay("SS1 Test", {"cameras": [], "off": []})) == (False, False)  # all placed again
 
 
+def test_a_variants_cameras_are_its_own_in_the_app(tmp_path, monkeypatch):
+    """5 · Cameras with a variant picked (#537): its changes go into its own entry, the full stage's stay; a new one
+    starts with its own (here none: the full stage's road is not measured)."""
+    import tomllib as toml
+
+    from test_session import _files
+
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.process import route_import
+    from acr_map_generator.session import Session
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    folder = _ir(tmp_path / "ir", _straight(600))
+    monkeypatch.setattr(replay_builds.view_cache, "ir_paths", lambda _: [folder / "stage.json"])
+    rc.write(folder)
+    s.set_variants("SS1 Test", [{"label": "", "reverse": True}])
+    sid = s.stage("SS1 Test").stage_id
+    (v,) = toml.loads(stage_mod.terrain_text(sid))["variants"]
+    assert v["name"] == "reverse" and v["replay"] == {}  # its own from the start
+    hand = {"cameras": [{"at": _lonlat(200, 9), "over_road": 3.0}], "off": []}
+    out = s.set_replay("SS1 Test", hand, "reverse")
+    assert out["by_hand"] == checked(hand).model_dump(mode="json") and out["drive"] == "reverse"
+    assert out["drive_built"] is False  # its own file not built here
+    cfg = toml.loads(stage_mod.terrain_text(sid))
+    assert ReplayConfig(**cfg["variants"][0]["replay"]) == checked(hand) and "replay" not in cfg
+    assert s.replay_view("SS1 Test")["by_hand"] == ReplayConfig().model_dump(mode="json")  # the full stage's as it was
+    assert "no variant" in s.replay_view("SS1 Test", "gone")["error"]
+    with pytest.raises(StageError, match="no variant 'gone'"):
+        s.set_replay("SS1 Test", hand, "gone")
+
+
+def test_a_new_variant_takes_the_full_stages_cameras_beside_its_road(tmp_path, monkeypatch):
+    """#537: those the last build placed and those set by hand now, and the places turned off, beside its road; the
+    build's only when it was built with those set by hand now (one turned off since stays off)."""
+    from acr_map_generator.core.stage import StageVariant
+    from acr_map_generator.export import stage_ir, variants
+
+    folder = _ir(tmp_path, _straight(1500))
+    hand = _hand([(900, 7, 2.0), (100, 7, 2.0)], [(1200, 8)])  # the second camera is outside its road
+    built = rc.write(folder, hand)
+    # its road: metres 400 to 1300 of the full stage's (E, N, height) in the stage's CRS
+    x = np.arange(400.0, 1301.0, 10.0)
+    cl = np.column_stack([ORIGIN["easting"] + x, np.full_like(x, ORIGIN["northing"]), np.full_like(x, 100.0)])
+    drive = SimpleNamespace(
+        road=SimpleNamespace(cl=cl, hl=np.full(len(x), 3.0), hr=np.full(len(x), 3.0), cf=np.zeros(len(x))),
+        sec=SimpleNamespace(s0=0.0, s1=900.0),
+    )
+    monkeypatch.setattr(stage_ir, "_read_road", lambda st: None)
+    monkeypatch.setattr(stage_ir, "_section", lambda *a: None)
+    monkeypatch.setattr(variants, "place_variant", lambda *a: drive)
+    monkeypatch.setattr(replay_builds.view_cache, "ir_paths", lambda _: [folder / "stage.json"])
+    st = SimpleNamespace(
+        config=SimpleNamespace(variants=[StageVariant(name="part", reverse=True)], replay=hand),
+        area=SimpleNamespace(crs=ORIGIN["crs"]),
+    )
+    got = replay_builds.copied(st, "part")
+    xs = [
+        Transformer.from_crs("EPSG:4326", ORIGIN["crs"], always_xy=True).transform(*c.at)[0] - ORIGIN["easting"]
+        for c in got.cameras
+    ]
+    placed = [c for c in built["cameras"] if "fixed" not in c and 400 <= c["position"][0] <= 1300]
+    assert len(got.cameras) >= len(placed) + 1  # the build's beside it, and the one set by hand there
+    assert all(400 - rc.BAND_M <= x <= 1300 + rc.BAND_M for x in xs)  # none far from its road (not the one at 100)
+    assert any(c.at == hand.cameras[0].at and c.over_road == 2.0 for c in got.cameras)
+    assert got.off == hand.off
+    # one turned off since the build: the build's are not taken, those set by hand now are
+    st.config.replay = _hand([(900, 7, 2.0)], [(1200, 8), (700, 8)])
+    got = replay_builds.copied(st, "part")
+    assert [c.at for c in got.cameras] == [st.config.replay.cameras[0].at] and len(got.off) == 2
+    # no Stage IR: those set by hand still
+    monkeypatch.setattr(replay_builds.view_cache, "ir_paths", lambda _: [tmp_path / "none/stage.json"])
+    assert len(replay_builds.copied(st, "part").cameras) == 1
+    assert replay_builds.copied(st, "gone") == ReplayConfig()
+
+
 def test_the_stage_files_table():
     text = '[stage]\nid = "a"\n\n[terrain]\nresolution = 1.0\n'
     assert set_text(text, ReplayConfig()) == text
@@ -348,10 +426,53 @@ def test_the_stage_files_table():
             checked({"cameras": [wrong]})
 
 
+def test_a_variants_own_cameras_are_the_replay_steps_alone():
+    """A camera changed on a variant builds its cameras again, not the Stage IR; a stage without keeps its
+    fingerprints."""
+    from acr_map_generator.core.stage import StageVariant
+
+    v = StageVariant(name="back", reverse=True)
+    st = SimpleNamespace(config=SimpleNamespace(replay=ReplayConfig(), variants=[v]))
+    before = pipeline._replay_params(st)
+    assert before == ReplayConfig().model_dump()  # as before variants had their own
+    v.replay = _hand([(700, 7, 2)])
+    assert pipeline._replay_params(st)["variants"] == {"back": v.replay.model_dump()}
+    assert v.model_dump(exclude={"replay"}) == StageVariant(name="back", reverse=True).model_dump(exclude={"replay"})
+
+
 def test_the_step_comes_after_the_stage_ir_and_its_file_goes_with_it():
     names = [s.name for s in pipeline.STEPS]
     assert names.index("replay_cameras") > names.index("stage_ir")
     assert pipeline.BY_NAME["replay_cameras"].deps == ("stage_ir",)
+
+
+def test_each_variant_has_cameras_of_its_own_along_its_road(tmp_path):
+    # the full stage 1500 m to the east; "back" drives its metres 1300 to 400 the other way
+    line = _straight(1500)
+    _ir(tmp_path, line, [("box", 850, -4, [900, 3, 0.4], 0.0)])  # a wall along the north side there
+    back = _ir(tmp_path / "variants/back", line[1300:399:-1]) / "stage.json"
+    ir = json.loads(back.read_text(encoding="utf-8"))
+    del ir["road_line"], ir["collision"]  # what a variant's file does not have
+    back.write_text(json.dumps(ir | {"variant": {"name": "back", "road_m": [1300.0, 400.0]}}), encoding="utf-8")
+    full = tmp_path / "stage.json"
+    ir = json.loads(full.read_text(encoding="utf-8"))
+    full.write_text(
+        json.dumps(ir | {"variants": [{"name": "back", "file": "variants/back/stage.json"}]}), encoding="utf-8"
+    )
+
+    hand = _hand([(900, 7, 2), (1450, 7, 2)])  # the second is past where "back" starts
+    r = rc.write_variants(rc.Placer(tmp_path), hand)["back"]
+    assert json.loads((tmp_path / "variants/back" / rc.FILE).read_text(encoding="utf-8")) == r
+    assert r["length_m"] == pytest.approx(900) and r["coverage"] == 1 and r["left_out"] == [1]
+    _in_order(r)
+    for c in r["cameras"]:
+        assert c["position"][0] == pytest.approx(1300 - c["at_m"], abs=0.2)  # from its own start, to the west
+        assert c["position"][2] > 0 and c["side"] == "left"  # south of the wall, which is on its left
+    assert [c["at_m"] for c in r["cameras"] if "fixed" in c] == pytest.approx([400], abs=6)
+    # its own set by hand (#537): those alone, not the full stage's
+    own = rc.write_variants(rc.Placer(tmp_path), hand, {"back": _hand([(700, 7, 2)])})["back"]
+    assert own["left_out"] == [] and [c["at_m"] for c in own["cameras"] if "fixed" in c] == pytest.approx([600], abs=6)
+    assert rc.write_variants(rc.Placer(tmp_path), hand, {"back": None})["back"]["left_out"] == [1]  # none: the full's
 
 
 def test_the_builder_reads_this_format():
@@ -359,4 +480,17 @@ def test_the_builder_reads_this_format():
 
     text = (folders.BUILDER / "tools/acr-ref/ReplayCameras.cs").read_text(encoding="utf-8")
     assert f'Schema = "{rc.SCHEMA}"' in text
-    assert "Path.Combine(ir.Dir, " + ", ".join(f'"{p}"' for p in rc.FILE.split("/")) + ")" in text
+    assert "Path.Combine(ir.DriveDir, " + ", ".join(f'"{p}"' for p in rc.FILE.split("/")) + ")" in text
+
+
+def test_the_full_stages_own_objects_hide_too(tmp_path):
+    # with variants, the full stage's own rally day items (a tent, an ambulance) are in drive_objects, not objects
+    folder = _ir(tmp_path, _straight(200), [("box", 100, 20, [20, 5, 1], np.pi / 2)])
+    path = folder / "stage.json"
+    ir = json.loads(path.read_text(encoding="utf-8"))
+    ir["drive_objects"] = {"instances": ir["objects"]["instances"]}
+    ir["objects"]["instances"] = []
+    path.write_text(json.dumps(ir), encoding="utf-8")
+    sight = rc._scene(folder, ir, rc._Road(ir))
+    a, b = np.array([[90.0, 102, 15], [92, 102, 5]]), np.array([[110.0, 102, 15], [108, 102, 5]])
+    assert sight.sees(a, b).tolist() == [False, True]

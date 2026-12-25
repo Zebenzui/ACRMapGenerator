@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from conftest import fake_stage
 
 from acr_map_generator import install
 from acr_map_generator import native_terrain_texturing as ng
@@ -246,9 +247,9 @@ def test_a_spec_matches_the_value_it_was_made_from():
 
 
 def test_install_passes_it_to_the_spec():
-    args = install.spec_args(Path("ir"), "PerafortSS1", {}, out_dir=Path("specs"), native="seed=1;tile_scale=1")
+    args = install.spec_args(Path("ir"), "AcrMgPerafortSS1", {}, out_dir=Path("specs"), native="seed=1;tile_scale=1")
     assert args[args.index("-NativeGround") + 1] == "seed=1;tile_scale=1"
-    assert "-NativeGround" not in install.spec_args(Path("ir"), "PerafortSS1", {}, out_dir=Path("specs"))
+    assert "-NativeGround" not in install.spec_args(Path("ir"), "AcrMgPerafortSS1", {}, out_dir=Path("specs"))
 
 
 @pytest.fixture
@@ -259,8 +260,9 @@ def builder(tmp_path, monkeypatch):
     install.specs_dir(work).mkdir(parents=True)
     monkeypatch.setattr(install.folders, "game_dir", lambda: game)
     monkeypatch.setattr(install.folders, "work_dir", lambda: work)
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda sid: tmp_path / "ir" / sid)
-    monkeypatch.setattr(install.stage_spec, "road_look", lambda sid: {})
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: tmp_path / "ir" / st.name)
+    monkeypatch.setattr(install.stage_spec, "road_look", lambda st: {})
     return tmp_path
 
 
@@ -271,18 +273,18 @@ def _installed(root: Path, native: dict | None) -> None:
     (ir / "stage.json").write_text("{}", encoding="utf-8")
     os.utime(ir / "stage.json", (now - 100, now - 100))
     work, mods = root / "work", install.mods_dir(root / "game")
-    spec = {"Id": "PerafortSS1", "IrDir": str(ir), "Location": {"Row": "Perafort"}, "Sky": {"Latitude": 41.3}}
+    spec = {"Id": "AcrMgPerafortSS1", "IrDir": str(ir), "Location": {"Row": "AcrMgPerafort"}, "Sky": {"Latitude": 41.3}}
     if native:
         spec["NativeGround"] = native
-    f = install.specs_dir(work) / "perafortss1.json"
+    f = install.specs_dir(work) / "acrmgperafortss1.json"
     f.write_text(json.dumps(spec), encoding="utf-8")
     os.utime(f, (now - 60, now - 60))
     for folder in (install.dist_dir(work), mods):
-        c = install.container("PerafortSS1", folder)
+        c = install.container("AcrMgPerafortSS1", folder)
         c.write_bytes(b"")
         os.utime(c, (now - 50, now - 50))
     install.state_path(work).parent.mkdir(parents=True, exist_ok=True)
-    install.state_path(work).write_text(json.dumps({"ids": ["PerafortSS1"]}), encoding="utf-8")
+    install.state_path(work).write_text(json.dumps({"ids": ["AcrMgPerafortSS1"]}), encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -299,8 +301,8 @@ def _installed(root: Path, native: dict | None) -> None:
 )
 def test_a_stage_installed_with_another_ground_is_out_of_date(builder, monkeypatch, installed, now, why):
     _installed(builder, ng.spec_entry(ng.builder_value(installed)) if installed else None)
-    monkeypatch.setattr(ng, "stage_value", lambda sid: ng.builder_value(now))
-    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {"location_row": "Perafort"})["SS1"]
+    monkeypatch.setattr(ng, "stage_value", lambda st: ng.builder_value(now))
+    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {"location_row": "AcrMgPerafort"})["SS1"]
     assert (why in row.get("why", [])) if why else "the ground's look changed" not in row.get("why", [])
 
 
@@ -324,7 +326,7 @@ def test_a_regional_style_sets_the_four_textures(stage_file):
 
 
 def test_the_first_time_on_takes_the_countrys_style(stage_file, monkeypatch):
-    monkeypatch.setattr(ng, "_country", lambda stage_id: "ES")
+    monkeypatch.setattr(ng, "_country", lambda st: "ES")
     assert ng.settings("ss1")["style_here"] == "greece"
     assert ng.set_settings("ss1", {"enabled": True})["style"] == "greece"
     ng.set_settings("ss1", {"style": "alsace"})
@@ -336,7 +338,7 @@ def test_the_first_time_on_takes_the_countrys_style(stage_file, monkeypatch):
 
 
 def test_a_stage_set_up_before_the_styles_keeps_its_look(stage_file, monkeypatch):
-    monkeypatch.setattr(ng, "_country", lambda stage_id: "ES")
+    monkeypatch.setattr(ng, "_country", lambda st: "ES")
     stage_file.write_text(STAGE + "\n[native_ground]\nenabled = true\n", encoding="utf-8")
     ng.set_settings("ss1", {"enabled": False})
     assert ng.set_settings("ss1", {"enabled": True})["style"] == "wales"
@@ -354,3 +356,41 @@ def test_the_styles_are_choices_and_the_defaults_have_one():
     assert len({tuple(by.items()) for by in ng.STYLES.values()}) == len(ng.STYLES)
     assert ng.style_of(ng.DEFAULTS) == "wales" == ng.style_for(None) == ng.style_for("US")
     assert set(ng.COUNTRY_STYLE.values()) <= set(ng.STYLES)
+
+
+def test_the_ground_look_reads_the_stage_once(example_location, monkeypatch):
+    """2 · Terrain (#552): its country and its land cover map from the one stage read."""
+    example_location("ss1")
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    ng.settings("x_t")
+    assert len(reads) == 1
+
+
+def test_a_new_stage_starts_with_its_countrys_textures():
+    template = stage_mod.TEMPLATE.read_text(encoding="utf-8")
+    for country, style in (("ES", "greece"), ("FR", "alsace"), ("IT", "monte_carlo"), ("GB", "wales"), (None, "wales")):
+        cfg = ng.read(ng.start_text(template, country))
+        assert cfg["enabled"] and cfg["land_cover"] and ng.style_of(cfg) == style
+    assert not ng.read(template)["enabled"]  # a file without the table keeps the aerial imagery
+
+
+def test_only_a_new_stage_file_starts_with_them(tmp_path, monkeypatch):
+    from test_session import _files
+
+    from acr_map_generator.process import route_import
+    from acr_map_generator.session import Session
+
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    kml, roads = _files(tmp_path)
+    s = Session(kml, roads_file=roads)
+    label = s.stages[0].label
+    written = s.write(label)
+    assert written.created and ng.read(written.stage_path.read_text(encoding="utf-8"))["enabled"]
+    # made before: no table, and it stays so when the stage is written again
+    text = written.stage_path.read_text(encoding="utf-8")
+    head, _, rest = text.partition("[native_ground]")
+    _, _, rest = rest.partition("\n\n")
+    written.stage_path.write_text(head + rest, encoding="utf-8")
+    again = s.write(label)
+    assert not again.created and "[native_ground]" not in again.stage_path.read_text(encoding="utf-8")

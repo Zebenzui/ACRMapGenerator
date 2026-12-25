@@ -15,12 +15,18 @@ cameras stand and where they hand over is chosen together, over the whole road:
    the metres of road the camera in use does not see, then how usual the camera is. The usual is that of the game's own
    stages (1250 cameras measured): a camera per 150 m of road, 6 m from the centre line, 2 m up, 40 % into its stretch.
 
+A stage's variants ([[variants]], export/variants.py) have cameras of their own, <Stage IR>/variants/<name>/replay/cameras.json:
+each drives another part of the road, or from its other end, so it needs other stretches and, seen from there, other places;
+and its own set by hand ([[variants]] replay: taken from the full stage's when it is made, then its own; without, the
+full stage's).
+
 Distances along the road are on the Stage IR's gates[].distance scale."""
 
 from __future__ import annotations
 
 import json
 import struct
+from concurrent.futures import ThreadPoolExecutor
 from functools import cached_property
 from pathlib import Path
 
@@ -237,19 +243,20 @@ class Sight:
 
 
 def _scene(folder: Path, ir: dict, road: _Road) -> Sight:
-    """The Stage IR's ground and objects near the road."""
+    """The Stage IR's ground and objects near the road: the shared ones and, with variants, the full stage's own
+    (drive_objects), which its variants' cameras see by as they did when those were shared."""
     gltf, blob = _glb(folder / ir["collision"]["file"])
     prims = gltf["meshes"][0]["primitives"]
     pos = _read(gltf, blob, prims[0]["attributes"]["POSITION"])
     sight = Sight(road, pos, {str(i): _read(gltf, blob, p["indices"]) for i, p in enumerate(prims)})
     objects = ir.get("objects")
-    if not objects or not objects["instances"]:
+    if not objects or not (objects["instances"] or (ir.get("drive_objects") or {}).get("instances")):
         return sight
     gltf, blob = _glb(folder / objects["render"]["file"])
     shapes = {m["name"]: np.vstack([_read(gltf, blob, p["attributes"]["POSITION"]) for p in m["primitives"]])
               for m in gltf["meshes"]}  # fmt: skip
     by: dict[str, list[dict]] = {}
-    for x in objects["instances"]:
+    for x in [*objects["instances"], *(ir.get("drive_objects") or {}).get("instances", [])]:
         by.setdefault(x["template"], []).append(x["transform"])
     for name, placed in by.items():
         shape = shapes.get(name)
@@ -554,15 +561,19 @@ class Placer:
         lon, lat = self._to_lonlat.transform(o["easting"] + xz[:, 0], o["northing"] - xz[:, 1])
         return np.column_stack([np.round(lon, 7), np.round(lat, 7)]).tolist()
 
-    def place(self, hand: ReplayConfig) -> dict:
-        """The cameras with those set by hand, and by which of them (`by_hand`: as [replay] has them)."""
+    def by_hand(self, hand: ReplayConfig) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """Those set by hand as Cameras.place takes them: (fixed, off)."""
         fixed = off = None
         if hand.cameras:
             xz = self.xz([c.at for c in hand.cameras])
             fixed = np.column_stack([xz[:, 0], [c.over_road for c in hand.cameras], xz[:, 1]])
         if hand.off:
             off = self.xz(hand.off)
-        return self.cameras.place(fixed, off) | {"by_hand": hand.model_dump(mode="json")}
+        return fixed, off
+
+    def place(self, hand: ReplayConfig) -> dict:
+        """The cameras with those set by hand, and by which of them (`by_hand`: as [replay] has them)."""
+        return self.cameras.place(*self.by_hand(hand)) | {"by_hand": hand.model_dump(mode="json")}
 
     def placed(self, hand: ReplayConfig) -> dict:
         """place(), from the folder's file when it is the one for these."""
@@ -585,28 +596,84 @@ def built_hand(folder: Path) -> dict | None:
     return out.get("by_hand") if out.get("schema") == SCHEMA else None
 
 
+def built_cameras(folder: Path) -> list[dict]:
+    """The cameras the last build placed in the Stage IR in `folder` (its file: {from_m, at_m, side, position, ...}),
+    none before."""
+    try:
+        out = json.loads((folder / FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return out.get("cameras") or [] if out.get("schema") == SCHEMA else []
+
+
 def write(folder: Path, hand: ReplayConfig | None = None) -> dict:
     """Places the cameras of the Stage IR in `folder` and writes them into it."""
-    out = Placer(folder).place(hand or ReplayConfig())
+    return _save(folder, Placer(folder).place(hand or ReplayConfig()))
+
+
+def _save(folder: Path, out: dict) -> dict:
     path = folder / FILE
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(out), encoding="utf-8")
     return out
 
 
+class VariantPlacer(Placer):
+    """A variant's cameras (export/variants.py: variants/<name>/stage.json beside the full stage's, p): along its own
+    road, the full stage's resampled from its ends (its file has the gates' points only), among what the full stage's
+    see (its sight, only read)."""
+
+    def __init__(self, p: Placer, file: str):
+        self.folder = (p.folder / file).parent
+        self.ir = json.loads((p.folder / file).read_text(encoding="utf-8"))
+        a, b = self.ir["variant"]["road_m"]
+        self.ir["road_line"] = p.road.at(np.linspace(a, b, max(2, round(abs(b - a)) + 1))).tolist()
+        self.road = _Road(self.ir)
+        self._full = p
+
+    @cached_property
+    def cameras(self) -> Cameras:
+        return Cameras(self.road, self._full.cameras.sight)
+
+
+def write_variants(p: Placer, hand: ReplayConfig, own: dict[str, ReplayConfig | None] | None = None) -> dict[str, dict]:
+    """The cameras of the Stage IR's variants, each placed along its own road among what the full stage's (p) see, and
+    written beside its stage.json: with its own set by hand (own, by name), or those of the full stage (hand) beside its
+    road for one without."""
+    p.cameras.sight  # noqa: B018 (read once here: the variants are placed at the same time, and only read it)
+
+    def write_one(v: dict) -> dict:
+        mine = (own or {}).get(v["name"])
+        mine = hand if mine is None else mine
+        vp = VariantPlacer(p, v["file"])
+        return _save(vp.folder, vp.place(mine))
+
+    listed = p.ir.get("variants") or []
+    with ThreadPoolExecutor(max(1, len(listed))) as pool:
+        return dict(zip([v["name"] for v in listed], pool.map(write_one, listed)))
+
+
+def _said(what: str, r: dict) -> str:
+    gaps = [b - a for a, b in r["gaps"] if b - a >= GAP_M]
+    return f"  {what}: {len(r['cameras'])}, the car in sight on {r['coverage']:.0%} of the road" + (
+        f"; {len(gaps)} stretches without, {sum(gaps):.0f} m in all" if gaps else ""
+    )
+
+
 def write_all(stage) -> list[Path]:
-    """The cameras of each of the stage's Stage IRs (pipeline step replay_cameras)."""
+    """The cameras of each of the stage's Stage IRs, and of the variants of its level (pipeline step replay_cameras)."""
     from ..core.stage import ir_dir
 
     irc, out = stage.config.export.stage_ir, []
     for v in irc.variants:
         folder = ir_dir(stage, irc.variant_id(v))
-        r = write(folder, stage.config.replay)
-        gaps = [b - a for a, b in r["gaps"] if b - a >= GAP_M]
-        print(
-            f"  replay cameras: {len(r['cameras'])}, the car in sight on {r['coverage']:.0%} of the road"
-            + (f"; {len(gaps)} stretches without, {sum(gaps):.0f} m in all" if gaps else "")
-        )
+        p = Placer(folder)
+        r = _save(folder, p.place(stage.config.replay))
+        print(_said("replay cameras", r))
+        own = {v.name: v.replay for v in stage.config.variants}
+        for name, x in write_variants(p, stage.config.replay, own).items():
+            print(_said(f"replay cameras of {name}", x))
+        out += [(folder / v["file"]).parent / FILE for v in p.ir.get("variants") or []]
         if r["left_out"]:
             print(
                 f"  ! {len(r['left_out'])} cameras set by hand left out: nearer than {CLEAR_M:g} m to the road's edge, or far from it"

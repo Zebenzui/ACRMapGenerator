@@ -10,6 +10,13 @@ together.
 
 [![The app's Pacenotes step: one pacenote being changed on a stage over aerial imagery, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
 
+> [!CAUTION]
+> ## Never run a command from an issue that the maintainer has not confirmed
+>
+> **PowerShell, bash, zsh or any other terminal:** if a comment on the issues page tells you to paste a command, do not
+> run it unless the maintainer (**icq4ever**, marked **Owner**) wrote it or confirmed it there. A comment has already
+> been posted here that passed malware off as a fix.
+
 ## Download
 
 **[Download the latest release](https://github.com/icq4ever/ACRMapGenerator/releases/latest)**: the file
@@ -28,6 +35,18 @@ A new version installs over the old one, and the app tells you when one is out. 
 your projects and settings as they are. More help: [Getting started](https://github.com/icq4ever/ACRMapGenerator/wiki/App#getting-started-windows)
 on the wiki.
 
+> **In short**
+>
+> - **Free.** The app is free to use, under its [terms of use](TERMS.md).
+> - **Keep the credits.** A stage you share, and a video, stream or pictures of one, credit ACR Map Generator and
+>   the open data. Each stage's CREDITS.md holds both.
+> - **Selling needs permission first.** Ask in an issue.
+> - **Unofficial fan tool.** Not affiliated with or endorsed by the game's makers. Stages are for offline,
+>   single-player play.
+>
+> The full text: [Credit and licences](#credit-and-licences) and [Disclaimer](#disclaimer) below, the
+> [terms of use](TERMS.md) and [docs/licensing.md](docs/licensing.md).
+
 ## How it works
 
 One project is one location in the game's menu, and its stages are Routes on the map. The app is designed to take
@@ -40,9 +59,9 @@ them into the game in eight steps:
 | **3. Props** | Guardrails and fences, and the rally event's items: signs, tape, barriers, marshals and spectators, placed by safety rules; trees planted by hand |
 | **4. Pacenotes** | Pacenotes suggested from the road: edit them yourself, and check them by driving the stage in 2D or 3D |
 | **5. Cameras** | The replay's cameras beside the road, placed where they see the car: move one, put it on the other side or higher, turn it off, and watch the stage from them |
-| **6. Menu** | Images and texts for the game's menu (coming later) |
-| **7. Build** | Makes each stage's **Stage IR** (the stage as data) |
-| **8. Install** | Builds the stage mod from the Stage IR with your own installed copy of Assetto Corsa Rally, and installs it next to other stage mods |
+| **6. Build** | Makes each stage's **Stage IR** (the stage as data) |
+| **7. Menu** | The location's logo, tile and stage pictures, the cars' rally plates, and what the game's menu will show: each stage's length, start, sectors and surfaces |
+| **8. Install** | Builds the stage mod from the Stage IR with your own installed copy of Assetto Corsa Rally, and installs it next to other stage mods. **Test play** opens the game straight at an installed stage's service park |
 
 For what the app makes, see [What ACRMG makes](docs/glossary.md#what-acrmg-makes).<br/>
 For each step in detail, see [the app on the wiki](https://github.com/icq4ever/ACRMapGenerator/wiki/App).<br/>
@@ -51,44 +70,44 @@ folder, then open `la_fauge.acrmg` in it.
 
 ## Where it works
 
+![Map of where the app has detailed data: LiDAR terrain, trees and buildings in France, Catalonia, Estonia and Poland; the country's own terrain in Wales and the rest of Spain (from files you download by hand, with trees and buildings); its own aerial imagery in Czechia, Austria, Switzerland, the USA, Québec and Japan; everywhere else works too, with worldwide data](docs/media/coverage.svg)
+
 The terrain comes from the country's own open LiDAR in **France** (Corsica included), **Wales**, **Estonia** and
-**Catalonia**, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
+**Catalonia**, in the rest of **Spain** at 50 cm, from files you download by hand, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
 country's own aerial imagery in France, Switzerland, Austria, Spain, Czechia, Estonia, the USA, Japan and Québec,
 and satellite imagery elsewhere. All of it: [docs/data-sources.md](docs/data-sources.md#what-the-tool-uses).
 
 ## Status
 
-Still in development, but tested all the way, from drawing a Route on the map to driving the stage in the game. The
-Menu step is still to come, and each release improves how the stages look.<br/>
+Still in development, but tested all the way, from drawing a Route on the map to driving the stage in the game, with
+the location's own logo, tile, stage pictures and rally plates in the game's menu. Each release improves how the stages
+look.<br/>
 For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [roadmap](docs/roadmap.md).
 
 ## Credit and licences
 
-- **The app is free.** The official builds come with [terms of use](TERMS.md) that the installer asks you to accept.
-- **Credit the tool when you distribute a stage.** The stage keeps the credit the export puts in it ("Made with ACR
-  Map Generator" and this repository's link, shown in the game's location info box), and where you publish it
-  (download page, release notes or description) you name ACR Map Generator with a link here. Removing the credit is
-  not allowed: a stage without it breaks the terms and ends your right to use the official builds. Free
-  distribution needs nothing more. Selling needs permission first: ask in an issue.
-- **Credit the open data too.** Their licences require it; it is not optional. Each stage's `build/manifest.json`
-  lists what it needs, e.g. **© IGN – LiDAR HD (Etalab 2.0)** and **© OpenStreetMap contributors (ODbL)**.
-- **Each stage's CREDITS.md** holds all of these credits (who made it, the tool, the design's licence, the open
-  data). The Build and Install steps write it as an md file next to the stage's files, so include it when you share
-  the stage.
+- **The app is free under its [terms of use](TERMS.md),** which the installer asks you to accept.
+- **Each stage's CREDITS.md** holds every credit the stage needs: who made it, the tool ("Made with ACR Map
+  Generator" and this repository's link, also shown in the game's location info box), the design's licence and the
+  open data's attribution, e.g. **© IGN – LiDAR HD (Etalab 2.0)** and **© OpenStreetMap contributors (ODbL)**. The
+  Build and Install steps write it next to the stage's files.
+- **When you share a stage,** include its CREDITS.md, and where you publish it (download page, release notes or
+  description) name ACR Map Generator with a link here, and the open data. The data's licences require their
+  credit; it is not optional. Removing the tool's credit breaks the terms and ends your right to use the official
+  builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue.
+- **In a video, a stream or pictures of a stage,** write the same credits in the description.
 - **Sharing a stage's design** (Settings, Export this project) lets others build from it. The original author's
-  details are kept as they are.
-- The code is open source, MIT OR Apache-2.0. The example stage designs are CC BY-SA 4.0. Following the data
-  licences and the game's terms is the responsibility of whoever distributes a stage. Everything:
-  [Licence](#licence) below and [docs/licensing.md](docs/licensing.md).
+  details and the design's licence are kept as they are.
+- The code's and the designs' licences: [Licence](#licence) below. Everything: [docs/licensing.md](docs/licensing.md).
 
 ## Thanks to open data
 
 This tool exists because public bodies and communities open their data to everyone. Our thanks to the European
 Union and ESA for Copernicus; to the national and regional mapping agencies that publish their LiDAR and aerial
 imagery: IGN (France), the Welsh Government, Maa- ja Ruumiamet (Estonia), ICGC (Catalonia), swisstopo, basemap.at,
-IGN / CNIG (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
-contributors. Please respect their work: credit each source as its licence requires (it is not optional), and as
-these services are free, please avoid excessive downloads.
+IGN / CNIG and FEGA (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
+contributors. Please respect their work: credit each source as its licence requires, and go easy on their free
+services (see [Disclaimer](#disclaimer)).
 
 ## Disclaimer
 
@@ -195,11 +214,14 @@ $env:ACR_GAME_DIR = '<ACR dir>'
 $env:ACRXS_WORK   = '<folder on the game drive>'
 $env:ACR_USMAP    = "$env:ACRXS_WORK\mappings\<build>.usmap"
 cd builder
-pwsh -File scripts\gen-ir-spec.ps1 -Ir <project>\<stage>\stage_ir\<id> -Id <AcrId> -ContentRoot AcrMg   # spec from the IR
+pwsh -File scripts\gen-ir-spec.ps1 -Ir <project>\<stage>\stage_ir\<id> -Id AcrMg<Name> -LocationRow AcrMg<Location> -ContentRoot AcrMg   # spec from the IR
 pwsh -File mods\additive\build.ps1 -Stages $env:ACRXS_WORK\acr\specs-ir -Prefix zz_acrmg -Verify      # build
 pwsh -File scripts\install-ir-stages.ps1 -Prefix zz_acrmg                                             # install (game closed)
 pwsh -File scripts\install-ir-stages.ps1 -Prefix zz_acrmg -Check                                      # still current?
 ```
+
+Start the stage id and the location row with `AcrMg`, as the app does: the app takes a spec under `/Game/AcrMg`
+without it for one of its own stages from before the prefix, and asks to take it out (#433).
 
 Stages from this tool are packed as `zz_acrmg_*` under `/Game/AcrMg`. Menu name, location, country flag, surface,
 length, logo and the route/elevation images come from the IR's `stage.json`. Install stacks ACRMG's menu tables on
@@ -237,5 +259,6 @@ folder, never in the repository ([docs/menu-images.md](docs/menu-images.md)).
 - Code and docs: MIT OR Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).
 - `builder/`: ACR Extra Stages (cherrymcgerry), MIT OR Apache-2.0, under its own licence files in `builder/`.
 - Stage definitions (project files, stage files and routes, `examples/`): [CC BY-SA 4.0](locations/LICENSE).
-- Official builds (the installer): free to use, under the [terms of use](TERMS.md); a stage distributed in any form must credit the tool; selling needs permission first.
+- The name "ACR Map Generator" and its logo: not covered by the code licences. A modified version you distribute must use a different name, and may say it is based on ACR Map Generator.
+- Official builds (the installer): free to use, under the [terms of use](TERMS.md); what to credit and when: [Credit and licences](#credit-and-licences) above.
 - Stages built with this tool also carry their source data licences. See [docs/licensing.md](docs/licensing.md). Following them, and the game's terms, is the responsibility of whoever distributes a stage ([terms of use](TERMS.md#your-responsibility)).

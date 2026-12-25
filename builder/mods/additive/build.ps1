@@ -153,6 +153,15 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
         if ($s.Marshals) { $sbArgs += @('--marshals-legacy', $legacy) }
         # fork extension: the spec's ReplayCameras (gen-ir-spec.ps1 -ReplayCameras): the replay's TV cameras along this road (ReplayCameras.cs)
         if ($s.ReplayCameras) { $sbArgs += @('--replay-cameras', '1') }
+        # fork extension: the spec's OwnLayers, [{Asset, Cells} or {Asset, Drive}]: the own data layers of the stage and of
+        # each variant (acr-ref DataLayers.cs, Variants.cs), copies of Hafren's forward gameplay layer asset; the spec's
+        # DataLayers rows point the menu at them
+        if ($s.OwnLayers) {
+            $ownFile = Join-Path $work "ownlayers-$idLower.json"
+            ConvertTo-Json -Depth 5 -InputObject @($s.OwnLayers) | Set-Content -Encoding utf8 $ownFile
+            $sbArgs += @('--own-layers', $ownFile, '--own-layers-template',
+                (Join-Path $legacy 'acr\Content\Environments\WalesS4HafrenSouth\DataLayers\DL_HafrenSouthFullForwardGameplayActors.uasset'))
+        }
         # road look: the spec's VisualStyle (gen-ir-spec.ps1: gravel_fine for a mostly GravelFine stage), else by the menu
         # surface: [textured.<style>] in config/visuals.toml (e.g. Tarmac -> Alsace asphalt, gravel_fine -> Loutraki gravel)
         if ($s.VisualStyle) { $sbArgs += @('--visuals-style', ([string]$s.VisualStyle).ToLowerInvariant()) }
@@ -235,6 +244,11 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
             if (-not (Test-Path $art)) { throw "${id}: missing DR2 loading art $art" }
             $menuArgs += @('--art', $art)
         }
+        elseif ($s.Menu.ArtPng) {
+            # fork extension: the stage's own art (an IR's menu/art.png), as placed (#457)
+            $menuArgs += @('--art-png', $s.Menu.ArtPng)
+            foreach ($k in 'Zoom', 'X', 'Y') { if ($null -ne $s.Menu."Art$k") { $menuArgs += @("--art-$($k.ToLowerInvariant())", ([double]$s.Menu."Art$k").ToString([cultureinfo]::InvariantCulture)) } }
+        }
         Run $additiveTool @menuArgs
     }
     # stage-build output: its Tex/Mat are copied into $outMod above, nothing reads it after this point
@@ -259,17 +273,23 @@ if (-not $stamped -or (Compare-Object $stamped $current)) {
 $filters = @('Data/Database/Main/')
 # templates of the generated menu textures (Menu.cs Images)
 if (@($specs | ? { $_.Menu -and $_.Menu.Images })) { $filters += 'Data/UITextures/Tracks/Tracks/Wales' }
-if (@($specs | ? { $_.Menu -and $_.Menu.Images -and $_.Menu.Art })) {
+if (@($specs | ? { $_.Menu -and $_.Menu.Images -and ($_.Menu.Art -or $_.Menu.ArtPng) })) {
     $filters += @('Data/UITextures/Tracks/T_HafrenSouthBackground', 'Data/UITextures/Tracks/TracksImages/Wales/T_Severne',
         'Data/UITextures/Tracks/LobbyImages/SingleStage/Wales/T_Afon_Lobby')
 }
 # templates of the generated location tile / logo (MenuLocations.cs)
-if (@($specs | ? { $_.Location.Template -and ($_.Location.TileArt -or $_.Location.GenLogo) })) {
+if (@($specs | ? { $_.Location.Template -and ($_.Location.TileArt -or $_.Location.TilePng -or $_.Location.GenLogo) })) {
     $filters += @('Data/UITextures/Tracks/T_WalesRally', 'Data/UITextures/Tracks/T_RallyWales')
+}
+# templates of the car's rally plate banners (MenuLocations.cs Round, Wide)
+if (@($specs | ? { $_.Location.Template -and $_.Location.Plates })) {
+    $filters += @('VehiclesShared/Textures/RallyPlates/T_GreeceRound_B', 'VehiclesShared/Textures/RallyPlates/T_GreeceWide_B')
 }
 foreach ($s in $specs) {
     # fork extension: the service park level of an IR spec, for stage-build's copy
     if ($s.IrDir -and $s.ServicePark) { $filters += "Levels/$($s.ServicePark)" }
+    # fork extension: the template of the stage's own data layer assets (OwnLayers)
+    if ($s.OwnLayers) { $filters += 'Environments/WalesS4HafrenSouth/DataLayers/DL_HafrenSouthFullForwardGameplayActors' }
     if (-not $s.Clone -or -not $s.Clone.Packages) { continue }
     foreach ($p in $s.Clone.Packages.PSObject.Properties.Name) { $filters += $p.Substring('/Game/'.Length) }
 }
@@ -288,8 +308,8 @@ Write-VanillaStamp $legacy $paks
 $tool = Join-Path $workRoot 'bin\acr-additive\acr-additive.exe'
 $acrRef = Join-Path $workRoot 'bin\acr-ref\acr-ref.exe'
 if (-not $SkipToolBuild) {
-    Run dotnet build (Join-Path $root 'tools\acr-additive\AcrAdditive.csproj') -c Release -o (Split-Path $tool) --nologo -v q
-    Run dotnet build (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+    Run dotnet publish (Join-Path $root 'tools\acr-additive\AcrAdditive.csproj') -c Release -o (Split-Path $tool) --nologo -v q
+    Run dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
 }
 
 $dist = Join-Path $work 'dist'
@@ -348,15 +368,38 @@ if (-not $SkipRegistry) {
     $logoDir = Join-Path $work 'location-logos'
     & pwsh -NoProfile -File (Join-Path $root 'scripts\menu-location-logos.ps1') -Specs ($regSpecs -join ';') -Out $logoDir | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'menu-location-logos.ps1 failed' }
-    # own logo images (Location.LogoPng): fitted into the plate, replacing a generated one of the same row
+    # the car's rally plates (Location.Plates): <Row>.round.png and <Row>.wide.png, written into DT_StickersTrackLogos
+    & pwsh -NoProfile -File (Join-Path $root 'scripts\rally-plates.ps1') -Specs ($regSpecs -join ';') -Out $logoDir | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'rally-plates.ps1 failed' }
+    # own logo images (Location.LogoPng): fitted into the logo, or with Location.LogoFrame put in the plate of its
+    # LogoStyle (with the ACRMG band unless LogoTag is false); either replaces a generated one of the same row
     $ownLogos = @{}
     foreach ($f in $regSpecs) {
         $l = (Get-Content $f -Raw | ConvertFrom-Json).Location
-        if ($l.LogoPng -and $l.Template -and -not $l.Logo -and -not $ownLogos.ContainsKey($l.Row)) { $ownLogos[$l.Row] = $l.LogoPng }
+        if ($l.LogoPng -and $l.Template -and -not $l.Logo -and -not $ownLogos.ContainsKey($l.Row)) { $ownLogos[$l.Row] = $l }
     }
     foreach ($row in $ownLogos.Keys) {
-        & pwsh -NoProfile -File (Join-Path $root 'scripts\location-logo-png.ps1') -In $ownLogos[$row] -Out (Join-Path $logoDir "$row.png") | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "location-logo-png.ps1 failed for $row" }
+        $l = $ownLogos[$row]
+        $out = Join-Path $logoDir "$row.png"
+        if ($l.LogoFrame) {
+            $fa = @('-In', $l.LogoPng, '-Out', $out)
+            if ($l.LogoStyle) { $fa += @('-Style', $l.LogoStyle) }
+            if ($l.LogoTag -eq $false) { $fa += '-NoTag' }
+            if ($l.LogoBackground) { $fa += @('-Background', $l.LogoBackground) }
+            if ($l.LogoText) {
+                $fa += @('-Text', $l.Name.ToUpperInvariant(), '-TextColour', $(if ($l.LogoTextColour) { $l.LogoTextColour } else { 'white' }))
+                if ($null -ne $l.LogoTextOffsetY) { $fa += @('-TextOffsetY', ([double]$l.LogoTextOffsetY).ToString([Globalization.CultureInfo]::InvariantCulture)) }
+            }
+            foreach ($k in 'Zoom', 'OffsetX', 'OffsetY', 'Rotate') {
+                if ($null -ne $l."Logo$k") { $fa += @("-$k", ([double]$l."Logo$k").ToString([Globalization.CultureInfo]::InvariantCulture)) }
+            }
+            & pwsh -NoProfile -File (Join-Path $root 'scripts\location-logo-frame.ps1') @fa | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "location-logo-frame.ps1 failed for $row" }
+        }
+        else {
+            & pwsh -NoProfile -File (Join-Path $root 'scripts\location-logo-png.ps1') -In $l.LogoPng -Out $out | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "location-logo-png.ps1 failed for $row" }
+        }
     }
     $artDir = Join-Path $workRoot 'dr2\menu-art\frontend\streamed_textures\loading'
     # DR2 loading art is read only for generated tiles (Location.TileArt); IR-only registries need no DR2 install

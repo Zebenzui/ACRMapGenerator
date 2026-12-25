@@ -25,7 +25,9 @@ The package, by what it does:
 - stage_spec: a stage's spec (its ACR id, menu row, sky, weather, road look, gen-ir-spec.ps1's arguments);
 - needs: what the builder needs (Install's checklist);
 - status: what is installed, and whether it is out of date (by the Stage IR's content) or its Stage IR is gone;
-- jobs: the install, uninstall, check and fix jobs that run the builder.
+- jobs: the install, uninstall, check and fix jobs that run the builder;
+- play: Test play, the game opened straight at a stage (a session's pak, linked into ~mods while the game opens);
+- gamewatch: whether the game runs, holds a file open.
 
 Each module calls the others through their module (folders.work_dir()), so a test replaces a function in the module
 that has it (monkeypatch.setattr(install.folders, "work_dir", ...)).
@@ -35,6 +37,7 @@ from .folders import (
     BUILDER,
     CONTENT_ROOT,
     PREFIX,
+    ROW_PREFIX,
     WORK_NOT_CHOSEN,
     container,
     content_dir,
@@ -51,7 +54,9 @@ from .folders import (
     work_dir,
     work_problem,
 )
+from .gamewatch import GAME_EXES
 from .jobs import (
+    OLD_NAMED,
     InstallJob,
     _decode,
     check_job,
@@ -63,18 +68,22 @@ from .jobs import (
     lost_ir,
     pwsh,
     pwsh_call,
+    remove_ids,
     uninstall_job,
     write_credits,
 )
-from .needs import GAME_EXES, LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
+from .needs import LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
 from .stage_spec import (
     AUTO_STYLE,
     SKY_DAY,
     acr_id,
     ir_folder,
     ir_head,
+    location_row,
     looks_used,
     menu_name,
+    read_stage,
+    renamed,
     road_look,
     road_style,
     road_styles,
@@ -96,6 +105,7 @@ from .status import (
     ir_record,
     lost_stages,
     menu_location,
+    old_named,
     read_state,
     stage_states,
 )
@@ -106,11 +116,13 @@ __all__ = [
     "BUILDER_SOURCES",
     "CONTENT_ROOT",
     "GAME_EXES",
+    "InstallJob",
     "LEGACY_MARK",
+    "OLD_NAMED",
     "PREFIX",
+    "ROW_PREFIX",
     "SKY_DAY",
     "WORK_NOT_CHOSEN",
-    "InstallJob",
     "_decode",
     "acr_id",
     "builder_content",
@@ -134,17 +146,22 @@ __all__ = [
     "ir_head",
     "ir_record",
     "keep_spec",
+    "location_row",
     "looks_used",
     "lost_ir",
     "lost_stages",
     "menu_location",
     "menu_name",
     "mods_dir",
+    "old_named",
     "pending_dir",
     "pwsh",
     "pwsh_call",
+    "read_stage",
     "read_state",
     "ready",
+    "remove_ids",
+    "renamed",
     "require_work",
     "requirements",
     "road_look",
@@ -163,8 +180,8 @@ __all__ = [
     "start_min_width",
     "state_path",
     "uninstall_job",
-    "write_credits",
     "usmap",
     "work_dir",
     "work_problem",
+    "write_credits",
 ]

@@ -36,7 +36,7 @@ def write_atomic(path: Path, text: str) -> None:
 
 def console_text(raw: bytes | None) -> str:
     """A program's output as text: UTF-8 (Rust tools, the builder, Piper), else the console's code page that Windows
-    tools write in (dotnet, tasklist; cp949 on a Korean Windows), the way it was read before UTF-8 was the rule."""
+    tools write in (dotnet; cp949 on a Korean Windows), the way it was read before UTF-8 was the rule."""
     if not raw:
         return ""
     try:

@@ -59,7 +59,8 @@ function Run([string]$exe) {
 # The menu tables a stage registry overrides (acr-additive Registry.AllTables, the superset).
 $Tables = @(
     'Common/DT_Levels', 'TrackSelection/DT_Tracks', 'TrackSelection/DT_TracksVariants', 'TrackSelection/DT_TracksLocations',
-    'TrackSelection/DT_TracksTextures', 'TrackSelection/DT_TracksLocationsBackgrounds', 'TrackSelection/DT_TracksLocationsLogos'
+    'TrackSelection/DT_TracksTextures', 'TrackSelection/DT_TracksLocationsBackgrounds', 'TrackSelection/DT_TracksLocationsLogos',
+    'Common/DT_DataLayers'   # fork extension: a stage's own data layer rows (acr-additive Registry.DataLayersTable)
 )
 function TablePath([string]$t) { "acr/Content/Data/Database/Main/$t.uasset" }
 

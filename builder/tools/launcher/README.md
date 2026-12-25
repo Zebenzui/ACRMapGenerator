@@ -27,6 +27,7 @@ tools\acr-additive\acr-additive.exe
 tools\dr2-extract\dr2-extract.exe
 tools\retoc\retoc.exe             retoc fetches oo2core_9_win64.dll next to itself on first use (never shipped)
 tools\acr-mappings\acr-mappings.exe
+OFL-Barlow.txt                    licence of the Barlow font embedded in the exe (the generated location logo)
 work\                             created on first run (settings, caches, logs, built containers)
 ```
 

@@ -43,9 +43,9 @@
     <span class="link"></span>
     <button data-step="5" class="step" title="The replay's cameras beside the road: where each one stands and what it films, placed where they see the car (Ctrl+5)" data-i18n-title="steps.cameras.title"><span class="n">5</span><span data-i18n="steps.cameras">Cameras</span></button>
     <span class="link"></span>
-    <button data-step="6" class="step" title="Menu images, descriptions and credits (Ctrl+6)" data-i18n-title="steps.menu.title"><span class="n">6</span><span data-i18n="steps.menu">Menu</span></button>
+    <button data-step="6" class="step" title="The Stage IR of each stage, with its calls and menu: what the builder makes the mod from (Ctrl+6)" data-i18n-title="steps.build.title"><span class="n">6</span><span data-i18n="steps.build">Build</span></button>
     <span class="link"></span>
-    <button data-step="7" class="step" title="The Stage IR of each stage, with its calls and menu: what the builder makes the mod from (Ctrl+7)" data-i18n-title="steps.build.title"><span class="n">7</span><span data-i18n="steps.build">Build</span></button>
+    <button data-step="7" class="step" title="The location's logo, the rally plates and what the game's menu will show (Ctrl+7)" data-i18n-title="steps.menu.title"><span class="n">7</span><span data-i18n="steps.menu">Menu</span></button>
     <span class="link"></span>
     <button data-step="8" class="step" title="Build the ACR mod and install it (Ctrl+8)" data-i18n-title="steps.install.title"><span class="n">8</span><span data-i18n="steps.install">Install</span></button>
   </nav>
@@ -54,7 +54,7 @@
     <button id="fetch-all" data-i18n-title="route.fetch.all.title" title="Fetch the data of every stage that needs it, one after the other" disabled>Fetch all</button>
     <button id="fetch-cancel" title="Stop after the step that is running" hidden data-i18n-title="route.fetch.cancel.title" data-i18n="route.fetch.cancel">Cancel</button>
   </div>
-  <div class="toolbar step-tools" data-step="7" hidden>
+  <div class="toolbar step-tools" data-step="6" hidden>
     <button id="build-stage" class="primary" title="Build the selected stage from the project as saved (edits are saved first): LiDAR terrain, centre line, Stage IR" disabled>Build stage</button>
     <button id="build-all" title="Build every stage of the file, one after the other" disabled>Build all</button>
     <button id="build-cancel" title="Stop after the step that is running" data-i18n-title="build.cancel.title" data-i18n="build.cancel" hidden>Cancel</button>
@@ -110,6 +110,7 @@
       <ol id="fetch-steps" class="list steps"></ol>
 
       <h4 title="What Fetch found measuring the line on the LiDAR (its centre line step): where the LiDAR suggests another line, and the stretches to look at; a click shows one on the map" data-i18n-title="route.checks.title" data-i18n="route.checks">Checks</h4>
+      <div id="site-files"></div>
       <div id="fetch-checks"></div>
 
       <h4 data-i18n="route.surfaces">Surfaces</h4>
@@ -182,7 +183,7 @@
             <div class="row tight" data-i18n-title="props.marshals.title" title="A prototype: the game's own marshals (Hafren South's) at the start and at the stop zone, moved to this road by the builder: the one who calls the car to the line, the one who stops it after the finish, and those around them. Put in at the install ([rally] marshals in the stage file): a change needs installing again, not building">
               <label><input type="checkbox" id="rally-marshals"> <span data-i18n="props.marshals">Marshals at the start and the stop (prototype)</span></label>
             </div>
-            <p class="muted small hint" data-i18n="props.hint" data-i18n-title="props.hint.title" title="The map's Chicane tool puts bales with chevrons, boards and cones anywhere, on the road too; Rally lines has the tape and the crowd barriers: click the line's points, the last one again (or Enter) finishes; Control signs, Safety points, Course marking, Vehicles and Spectators the rest. Drag one to move it; click it for its card on the map's right: turn it (or drag its handle, or Q and E), change which way its chevrons point or add one more; right-click (or Delete) removes it. Ctrl+Z undoes, Save (Ctrl+S) keeps.">Add with the map's tools; drag to move, click to turn, right-click to remove.</p>
+            <p class="muted small hint" data-i18n="props.hint" data-i18n-title="props.hint.title" title="The map's Chicane tool puts bales with chevrons, boards and cones anywhere, on the road too; Rally lines has the tape and the crowd barriers: click the line's points, the last one again (or Enter) finishes; Control signs, Safety points, Course marking, Vehicles and Spectators the rest. Drag one to move it; click it for its card on the map's right: turn it (or drag its handle, or Q and E, or Shift and the wheel), change which way its chevrons point or add one more; right-click (or Delete) removes it. A tool's next one is seen under the cursor, turned the same way; Ctrl+D adds another like the one picked. Ctrl+Z undoes, Save (Ctrl+S) keeps. With variants, the one picked in the list under the stage is the drive whose signs, points, vehicles, course marking and chicanes are shown and changed; Copy, on the Chicanes row, takes the full stage's chicanes, turned round on a reversed one.">Add with the map's tools; drag to move, click to turn, right-click to remove.</p>
           </div>
         </div>
         <details id="terrain-advanced">
@@ -316,7 +317,9 @@
           <button type="button" id="notes-version-copy" data-i18n="pacenotes.versions.add.copy" data-i18n-title="pacenotes.versions.add.copy.title" title="A new version that starts as the one in use">+ Copy this one</button>
         </div>
       </div>
-      <label class="small" data-i18n-title="pacenotes.spell.title" title="The calls in words, as the co-driver says them. Off: the pacenote notation (→ into, + and, ⁺ ⁻ plus / minus, ! caution, ᴸᵍ long, &gt; tightens, &lt; opens, @ places, / over); the wiki's Pacenotes page explains it"><input type="checkbox" id="notes-spell"> <span data-i18n="pacenotes.spell">Spell out the calls (for newcomers)</span></label>
+      <label class="small" data-i18n-title="pacenotes.spell.title" title="The calls in words, as the co-driver says them. Off: the pacenote notation (/ into, + and, ⁺ ⁻ plus / minus, ! caution, ᴸᵍ long, &gt; tightens, &lt; opens, @ places, ^ crest, ^^ jump, KNS kinks, BR brake, SD slow down); the wiki's Pacenotes page explains it"><input type="checkbox" id="notes-spell"> <span data-i18n="pacenotes.spell">Spell out the calls (for newcomers)</span></label>
+      <div class="notes-print small"><button type="button" id="notes-print" data-i18n="pacenotes.print" data-i18n-title="pacenotes.print.title" title="The stage's pacenotes as a pacenote book, in the notation, with your edits: print it, or save it as a PDF in the print dialog">Print…</button> <select id="notes-print-paper" data-i18n-title="pacenotes.print.paper.title" title="The paper: A4, or A5 for a smaller notebook"><option>A4</option><option>A5</option></select></div>
+      <label class="notes-memo small"><span data-i18n="pacenotes.memo">Note before the stage</span><textarea id="notes-memo" rows="2" maxlength="600" data-i18n-placeholder="pacenotes.memo.placeholder" placeholder="e.g. wet patch after the fence; the junction at 4.2 km is easy to miss" data-i18n-title="pacenotes.memo.title" title="Your own note for this stage, printed under the header of the pacenote book. Kept with the stage's pacenotes, for every version; Save keeps it"></textarea></label>
       <ol id="notes-list" class="list notes"></ol>
     </section>
     <section id="replay-box" hidden>
@@ -358,16 +361,21 @@
     <div id="map"></div>
     <div id="download-notice" hidden></div>
     <div id="step-pane" hidden>
-      <div class="step-card" data-step="6" hidden>
-        <h2 data-i18n="menu.heading">6 · Menu</h2>
-        <p data-i18n="menu.intro">What the game's menus show: the location's logo and tile, each stage's artwork, descriptions and the credits.</p>
-        <p class="muted" data-i18n="menu.later">Coming later.</p>
+      <div class="step-card wide menu-card" data-step="7" hidden>
+        <h2 data-i18n="menu.heading">7 · Menu</h2>
+        <p data-i18n="menu.intro">What the game's menus show: the location and its logo, each stage's length, start, sectors and surfaces, and the pictures.</p>
+        <div id="menu-unsaved"></div>
+        <section id="menu-place" class="menu-place" hidden></section>
+        <section id="menu-logo" class="menu-logo" hidden></section>
+        <section id="menu-stages" class="menu-stages" hidden></section>
+        <section id="menu-pictures" class="menu-pictures" hidden></section>
       </div>
       <div class="step-card wide" data-step="8" hidden>
         <h2 data-i18n="install.heading">8 · Install</h2>
-        <p data-i18n-html="install.intro">Builds each stage's ACR mod from its Stage IR (7 · Build) with the bundled builder, and installs it in the game's <code>~mods</code> folder as <code>zz_acrmg_*</code> files, next to the other stage mods. A stage takes a few minutes; the game must be closed. For offline play only.</p>
+        <p data-i18n-html="install.intro">Builds each stage's ACR mod from its Stage IR (6 · Build) with the bundled builder, and installs it in the game's <code>~mods</code> folder as <code>zz_acrmg_*</code> files, next to the other stage mods. A stage takes a few minutes; the game must be closed. For offline play only.</p>
         <div id="inst-progress" hidden><div class="bar"><span id="inst-bar"></span></div><span id="inst-progress-text" class="muted"></span></div>
         <div id="inst-error" class="error" hidden></div>
+        <div id="inst-credits-note" class="inst-credits-note" hidden data-i18n="install.creditsNote">Installed. Showing it in a video, a stream or pictures? Put its credits in the description: 📋 Copy credits in the stage's row.</div>
         <div id="inst-lost" class="inst-lost" hidden></div>
         <div id="inst-no-file" class="muted" data-i18n="install.noFile">Open a project to install its stages.</div>
         <div id="inst-location" class="inst-location" hidden></div>
@@ -444,6 +452,7 @@
       <div id="v3-note" data-i18n="map.v3.older" hidden>This is the last build: what you changed since shows here once the stage is built again (Build).</div>
       <!-- the 3D view's layers: a column at the bottom right, as the map's legend (#278); their words are the map's boxes' (boxes.js label3d) -->
       <div id="v3-layers">
+        <div id="v3-ground" hidden><span data-i18n="map.v3.ground">ground</span><span class="v3-seg"><button data-look="aerial" title="The aerial imagery on the ground, as the game draws it with Ground look off" data-i18n-title="map.v3.ground.aerial.title" data-i18n="map.v3.ground.aerial">aerial</button><button data-look="native" title="The ground as the game draws it with Ground look (2 · Terrain): each kind in the colour of its texture (grass, banks, rock, the verge, the land cover map's fields and forest floor). Plain colours, so what stands beside the road shows well: where each goes, not how it looks up close" data-i18n-title="map.v3.ground.native.title" data-i18n="map.v3.ground.native">game</button></span></div>
         <label id="v3-scenery" class="v3-check" title="The trees and buildings the Stage IR places, as simple shapes at their measured height: a conifer a cone, a broadleaf a round crown, a building a box" data-i18n-title="map.v3.scenery.title"><input type="checkbox" checked> <span>trees, buildings</span></label>
         <label id="v3-edges" class="v3-check" title="The road's edges as the Stage IR has them (those drawn by hand, W in Route, once built)" data-i18n-title="map.v3.edges.title"><input type="checkbox" checked> <span data-i18n="map.v3.edges">road edges</span></label>
         <label id="v3-roadside" class="v3-check" title="What stands beside the road as the Stage IR places it: guardrails, parapets, walls, rockfaces, fences and barriers (simple stand-ins: the game draws its own meshes)" data-i18n-title="map.v3.roadside.title"><input type="checkbox" checked> <span>roadside</span></label>
@@ -501,6 +510,27 @@
     <p class="muted small" data-i18n="about.trademark">Assetto Corsa Rally is a trademark of its owners. This tool is not affiliated with them; mods are for offline play, at your own risk.</p>
     <div class="actions"><button id="about-close" class="primary" data-i18n="common.close">Close</button></div>
   </div>
+</dialog>
+<dialog id="welcome-dialog" tabindex="-1">
+  <div class="wc-head">
+    <img src="icon.svg" alt="">
+    <div><h2 id="welcome-title">ACR Map Generator</h2><p id="welcome-sub"></p></div>
+  </div>
+  <div class="wc-tile">
+    <span class="ic">📋</span>
+    <div><b data-i18n="welcome.credits">Credit the stage when you publish or show it</b>
+      <div class="muted"><div data-i18n="welcome.credits.where">Put the tool and the open data's sources in a video's, a stream's or pictures' description.</div>
+      <div data-i18n="welcome.credits.why">The map data's licences and this app's terms of use require it.</div>
+      <div data-i18n="welcome.credits.copy">[📋 Copy credits] in Build or Install copies the text to paste.</div></div></div>
+  </div>
+  <div class="wc-tile support">
+    <span class="ic">♥</span>
+    <div><b data-i18n="welcome.support">ACRMG is free and open source</b>
+      <div class="muted"><div data-i18n="welcome.support.work">It is the work of its developer's time, passion and effort.</div>
+      <div data-i18n="welcome.support.ask">If it has helped you, please consider supporting it.</div></div>
+      <div class="wc-links"><button id="welcome-kofi" type="button">Ko-fi</button><button id="welcome-sponsors" type="button">GitHub Sponsors</button></div></div>
+  </div>
+  <div class="wc-foot"><button id="welcome-close" class="primary wc-close" type="button" disabled><span id="welcome-close-text"></span><span class="fill"></span></button></div>
 </dialog>
 <dialog id="update-dialog">
   <div class="about">
@@ -581,12 +611,68 @@
     <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="copy" data-i18n="map.mv.copy">Copy</button><button value="move" class="primary" data-i18n="map.mv.move">Move</button></div>
   </form>
 </dialog>
+<dialog id="leave-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="lv-heading"></h2>
+    <p id="lv-note" hidden></p>
+    <p data-i18n="map.leave.what">Not saved yet:</p>
+    <ul id="lv-what"></ul>
+    <p class="muted small" data-i18n="map.leave.help">Don't save drops them: the project opens next time as last saved.</p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="discard" data-i18n="map.leave.discard">Don't save</button><button value="save" class="primary" data-i18n="map.leave.save">Save</button></div>
+  </form>
+</dialog>
+<dialog id="close-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.close.anyway">Close anyway?</h2>
+    <p id="cl-note"></p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="close" class="primary" data-i18n="map.close.close">Close</button></div>
+  </form>
+</dialog>
+<dialog id="restore-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.restore.heading">Changes not saved from last time</h2>
+    <ul id="rs-what"></ul>
+    <p id="rs-help" class="muted small"></p>
+    <div class="actions"><button value="drop" data-i18n="map.restore.drop">Drop them</button><button value="restore" class="primary" data-i18n="map.restore.restore">Restore</button></div>
+  </form>
+</dialog>
 <dialog id="old-projects-dialog" class="small-dialog">
   <form method="dialog">
     <h2 data-i18n="map.op.heading">Projects now go in a Projects folder</h2>
     <p id="op-what"></p>
     <p class="muted small" data-i18n="map.op.help">The work folder (Settings) keeps the projects in its Projects folder, next to data that all projects share. Leave: they stay where they are and are still listed; not asked again.</p>
     <div class="actions"><button value="leave" data-i18n="map.op.leave">Leave them</button><button value="move" class="primary" data-i18n="map.mv.move">Move</button></div>
+  </form>
+</dialog>
+<dialog id="old-named-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="install.on.heading">Stages installed under their old names</h2>
+    <p id="on-what"></p>
+    <p class="muted small" data-i18n="install.on.help">The stages' names in the game's tables now start with AcrMg, so they no longer clash with other stage mods. The old ones are taken out of the game; the other stages stay installed. Then install each project's stages again in 8 · Install: their personal records start fresh. Nothing is installed until the old ones are out.</p>
+    <p id="on-state" class="small"></p>
+    <div class="actions"><button value="later" data-i18n="install.on.later">Later</button><button id="on-go" type="button" class="primary" data-i18n="install.on.go">Take them out</button></div>
+  </form>
+</dialog>
+<dialog id="site-files-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="route.site.heading">Spain (outside Catalonia): files to download by hand</h2>
+    <p data-i18n="route.site.why">The finest data of Spain outside Catalonia is given to a person only, on the site of the CNIG. The 50 cm terrain must be there for the whole road before Fetch: a cell of the 5 m model is wider than the road. Download the files there and put them in the folders below, in the project's _cache.</p>
+    <div id="sf-what"></div>
+    <p id="sf-none" class="muted small" hidden><span data-i18n="route.site.none">No 50 cm terrain on the site for this place? It is still being published.</span> <button id="sf-coarse" type="button" data-i18n="route.site.useCoarse">Fetch with 5 m there</button></p>
+    <p class="muted small" data-i18n="route.site.help">Each button opens the site's search in your browser at the places where files are missing. Leave the files' names as they are. A file put in its folder is counted here by itself.</p>
+    <div class="actions"><button id="sf-close" value="close" data-i18n="common.close">Close</button><button id="sf-fetch" type="button" class="primary" hidden>Fetch</button></div>
+  </form>
+</dialog>
+<dialog id="play-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="play-heading"></h2>
+    <p class="muted small" data-i18n="play.intro">Opens the game straight at the stage's service park, without its logos and menus. The session is offline: no time is uploaded.</p>
+    <label id="play-variant-row"><span data-i18n="play.variant">Variant</span><select id="play-variant"></select></label>
+    <label><span data-i18n="play.car">Car</span><select id="play-car"></select></label>
+    <label><span data-i18n="play.weather">Weather</span><select id="play-weather"></select></label>
+    <label><span data-i18n="play.hour">Start time</span><input type="range" id="play-hour" min="0" max="23.75" step="0.25"><output id="play-hour-v" for="play-hour"></output></label>
+    <label><span id="play-wet-name"></span><input type="range" id="play-wet" min="0" max="1" step="0.05"><output id="play-wet-v" for="play-wet"></output></label>
+    <div class="actions"><button id="play-cancel" type="button" data-i18n="map.cancel">Cancel</button><button id="play-go" value="play" class="primary" data-i18n="play.go">▶ Play</button></div>
   </form>
 </dialog>
 <section id="log-panel" hidden>
@@ -619,14 +705,21 @@
 <script src="sideroads.js"></script>
 <script src="marks.js"></script>
 <script src="points.js"></script>
+<script src="variants.js"></script>
 <script src="line.js"></script>
 <script src="steps.js"></script>
 <script src="wiring.js"></script>
+<script src="welcome.js"></script>
 <script src="edges.js"></script>
 <script src="build.js"></script>
 <script src="install.js"></script>
+<script src="play.js"></script>
 <script src="weather.js"></script>
+<script src="logo.js"></script>
+<script src="menu.js"></script>
+<script src="pictures.js"></script>
 <script src="notes.js"></script>
+<script src="notes_print.js"></script>
 <script src="replay.js"></script>
 <script src="terrain.js"></script>
 <script src="native_ground.js"></script>

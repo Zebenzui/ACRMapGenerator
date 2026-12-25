@@ -152,9 +152,85 @@ def test_the_install_page_offers_the_stage_irs_credits_too(example_location, tmp
     monkeypatch.setattr(install.folders, "work_dir", lambda: None)
     ir = tmp_path / "ir"
     ir.mkdir()
-    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda stage_id: ir)
+    monkeypatch.setattr(install.stage_spec, "ir_folder", lambda st: ir)
     monkeypatch.setattr(install.stage_spec, "ir_head", lambda ir: None)
     assert "ir_credits" not in install.stage_states([("T", "x_t")], "x", {})["T"]
     credits.write(stage, ir / credits.FILE)
     row = install.stage_states([("T", "x_t")], "x", {})["T"]
     assert row["ir_credits"] is True and "credits" not in row
+
+
+def test_the_info_box_takes_short_credits():
+    est = "Elevation data 18.12.2026, Republic of Estonia Land and Spatial Development Board (https://geoportaal.maaruum.ee/x)"
+    assert credits.short_attribution(est) == "Elevation data, Republic of Estonia Land and Spatial Development Board"
+    fr = "© IGN – BD TOPO, BD CARTO; Ministère de l'Agriculture/IGN – BCAE 2; 17.12.2026 (Etalab 2.0)"
+    assert (
+        credits.short_attribution(fr)
+        == "© IGN – BD TOPO, BD CARTO; Ministère de l'Agriculture/IGN – BCAE 2 (Etalab 2.0)"
+    )
+    assert credits.short_attribution("© OpenStreetMap contributors (ODbL)") == "© OpenStreetMap contributors (ODbL)"
+    assert credits.short_attribution("Data https://example.org/x, Maker") == "Data, Maker"
+
+
+def test_the_info_box_names_the_project_its_author_the_tool_and_the_data(tmp_path):
+    project = tmp_path / "vissi"
+    project.mkdir()
+    attr = [
+        "Orthophoto 17.12.2026, Board (https://b.ee/l)",
+        "© OpenStreetMap contributors (ODbL)",
+        "Elevation data 18.12.2026, Board (https://b.ee/l)",
+        "Orthophoto 18.12.2026, Board (https://b.ee/l)",
+    ]
+    # no project file: the tool and the data only, each maker once, sorted (the stages' order changes nothing), a
+    # date of another download changes nothing
+    assert (
+        credits.menu_text(project, attr)
+        == credits.menu_text(project, attr[::-1])
+        == (
+            "Made with ACR Map Generator. Data: Board: Elevation data, Orthophoto; © OpenStreetMap contributors (ODbL)."
+        )
+    )
+    stage_mod.location_file(project).write_text(
+        '[location]\nname = "Vissi"\n[author]\nname = "A. Maker"\nemail = "a@example.org"\n'
+        '[project]\ndescription = """Forest roads\nof the south!"""\n',
+        encoding="utf-8",
+    )
+    text = credits.menu_text(project, attr[2:] + ["ICGC orthophoto, CC BY 4.0", "ICGC elevation, CC BY 4.0"])
+    assert text == (  # one line, its own end kept; a licence is no maker
+        "Forest roads of the south! Made by A. Maker — a@example.org. Made with ACR Map Generator. "
+        "Data: Board: Elevation data, Orthophoto; ICGC elevation, CC BY 4.0; ICGC orthophoto, CC BY 4.0."
+    )
+
+
+def test_the_video_text_is_short_plain_and_ends_with_the_hashtags(example_location):
+    """#438: a few plain lines for a video's description: the author by name and website (no email), the tool and
+    its link, the design's licence, the open data short (each maker once, each licence's link once) but with the
+    date the data was obtained, which Estonia's licence asks for, OSM
+    once, no Markdown and no angle brackets (YouTube refuses them), then the three hashtags."""
+    board = "Republic of Estonia Land and Spatial Development Board (https://geoportaal.maaruum.ee/opendata-licence)"
+    ee = {"licence": "EE open data", "url": "https://geoportaal.maaruum.ee/x"}
+    stage = _stage(
+        example_location,
+        {
+            "terrain": {**ee, "title": "Elevation", "attribution": f"Elevation data 18.12.2026, {board}"},
+            "imagery": {**ee, "title": "Ortho", "attribution": f"Orthophoto 18.12.2026, {board}"},
+            "canopy": IGN,
+            "landcover": {"title": "Foo", "attribution": "© Foo <maps>"},
+            "roads": OSM,
+        },
+    )
+    text = credits.video_text(stage)
+    lines = text.splitlines()
+    assert lines[0] == f"{stage.config.stage.name}, La Fauge (FR): a rally stage for Assetto Corsa Rally."
+    assert lines[1] == "Made by Yi donghoon — https://studio42.kr" and "@" not in text
+    assert "Made with ACR Map Generator, an open-source tool: https://github.com/icq4ever/ACRMapGenerator" in text
+    assert "Stage design: CC BY-SA 4.0" in text
+    data = next(x for x in lines if x.startswith("Data: "))
+    assert data.count("OpenStreetMap") == 1 and "© IGN – LiDAR HD (Etalab 2.0)" in data
+    assert (
+        "Republic of Estonia Land and Spatial Development Board: Elevation data 18.12.2026, Orthophoto 18.12.2026"
+        in data
+    )
+    assert data.count("https://geoportaal.maaruum.ee/opendata-licence") == 1
+    assert "<" not in text and ">" not in text and "**" not in text
+    assert lines[-1] == "#AssettoCorsaRally #ACRMG #ACRMapGenerator"

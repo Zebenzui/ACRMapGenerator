@@ -16,6 +16,7 @@
         tools\acr-mappings\acr-mappings.exe   cargo build --release
         README.md                             the README without the "For developers" section
         LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md, CHANGELOG.md, VERSION
+        OFL-Barlow.txt                        the licence of the Barlow font embedded in the launcher (assets\rally-plate\OFL.txt)
 
     Never in the zip (checked before zipping): Oodle (oo2core*, *oodle*; retoc downloads it on the user's PC), any
     .usmap, game containers or assets, work\, third_party\, .pdb files.
@@ -152,6 +153,9 @@ try {
         Copy-Item -LiteralPath $src -Destination (Join-Path $stage $f) -Force
         Write-Host "    + $f"
     }
+    # the launcher embeds Barlow (SIL OFL 1.1): its licence goes with it
+    Copy-Item -LiteralPath (Join-Path $root 'assets\rally-plate\OFL.txt') -Destination (Join-Path $stage 'OFL-Barlow.txt') -Force
+    Write-Host '    + OFL-Barlow.txt'
 
     # README.md for players: the repository README up to its "For developers" section.
     $readme = [IO.File]::ReadAllText((Join-Path $root 'README.md')) -replace "`r`n", "`n"
@@ -185,7 +189,7 @@ try {
     $required = @('AcrExtraStages.exe', 'config\stages.toml', 'config\launcher.toml',
         'tools\acr-ref\acr-ref.exe', 'tools\acr-additive\acr-additive.exe', 'tools\dr2-extract\dr2-extract.exe',
         'tools\acr-mappings\acr-mappings.exe', 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE',
-        'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md', 'VERSION')
+        'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md', 'VERSION', 'OFL-Barlow.txt')
     if ($retocSrc) { $required += 'tools\retoc\retoc.exe' }
     elseif (-not $SkipHeavy) { throw 'retoc.exe missing' }
     foreach ($r in $required) {

@@ -1,5 +1,5 @@
 "use strict";
-// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Menu, 7 Build, 8 Install (STEP); the stage tree stays, the
+// --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Build, 7 Menu, 8 Install (STEP); the stage tree stays, the
 // toolbar and the main view change ---
 function setStep(n) {
   if (n !== STEP.route) {
@@ -23,6 +23,7 @@ function setStep(n) {
   for (const b of document.querySelectorAll("#steps .step")) b.classList.toggle("on", +b.dataset.step === n);
   for (const el of document.querySelectorAll("#topbar .step-tools")) el.hidden = !el.dataset.step.split(" ").map(Number).includes(n);
   drawFetch(); // Route only
+  variants.follow(); // Route, Props and Pacenotes (Route's buttons in Route only)
   placeSearch.show(n === STEP.route); // finding where a route goes: Route only (#279)
   markFetch();
   for (const el of document.querySelectorAll("#step-pane .step-card")) el.hidden = +el.dataset.step !== n;
@@ -32,7 +33,14 @@ function setStep(n) {
   if (n === STEP.build) build.enter();
   if (n === STEP.notes) notes.enter();
   if (n === STEP.replay) replay.enter();
-  if (n === STEP.install) inst.enter();
+  if (n === STEP.menu) {
+    logo.enter();
+    menuView.enter(); // menu.js
+  }
+  if (n === STEP.install) {
+    inst.enter();
+    askOldNamed();
+  }
   if (across) terrain.switchPart();
   else if (onTerrainStep(n)) terrain.enter();
   terrain.applyScenery(); // the trees and buildings stay on the map from Terrain to Cameras and in Build
@@ -62,7 +70,7 @@ function hideRoute() {
   }
   $("route-views").hidden = true;
   state.routeStale = true;
-  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer];
+  const drawn = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight, lineLayer];
   routeHidden = drawn.filter((g) => map.hasLayer(g));
   routeHidden.forEach((g) => map.removeLayer(g));
   for (const id of ["stage-box", "location-edit", "toml-panel", "legend"]) $(id).hidden = true;
@@ -106,15 +114,91 @@ function closeOnBackdrop(d) {
 }
 
 // --- projects: New project, Import, Settings (the projects folder) ---
-// another project replaces the one open: its unsaved edits would be lost, asked first (Terrain's and Pacenotes' are
-// kept in their drafts and show again when it opens)
-function leaveOk() {
+// what is not saved yet, as list items (the leave and restore dialogs): drafts {pacenotes, terrain: stage ids, menu}
+function unsavedItems(drafts, route = []) {
+  const ids = (list) => list.join(", ");
+  return [
+    ...route,
+    ...((drafts.pacenotes || []).length ? [t("map.leave.pacenotes", { stages: ids(drafts.pacenotes) })] : []),
+    ...((drafts.terrain || []).length ? [t("map.leave.terrain", { stages: ids(drafts.terrain) })] : []),
+    ...(drafts.menu ? [t("map.leave.menu")] : []),
+  ].map((s) => el("li", { textContent: s }));
+}
+
+// 1 · Route's changes not saved, as list items' text: stages' edits, the location, a route file not in the project
+function routeUnsaved() {
+  const f = state.file;
+  const edited = state.outlines.filter((x) => x.edited).map(shown);
+  return [
+    ...(edited.length ? [t("map.leave.route", { stages: edited.join(", ") })] : []),
+    ...(f && f.location_edited ? [t("map.leave.location")] : []),
+    ...(f && !f.saved ? [t("map.leave.routeFile")] : []),
+  ];
+}
+
+// Save, Don't save or Cancel (#542): "save" once saved (Save asked what it asks: a rename, a file there), "discard"
+// once dropped (Pacenotes', Terrain's and 7 · Menu's temporary files too, Route's edits read again from the file),
+// else "cancel" (nothing changed). refresh: the page shows the project as dropped (another project may not open
+// after all: a name taken, a file that does not open)
+async function askSave(heading, drafts, note = "", refresh = false) {
+  const d = $("leave-dialog");
+  if (d.open) return "cancel"; // asked already
+  $("lv-heading").textContent = heading;
+  $("lv-note").textContent = note;
+  $("lv-note").hidden = !note;
+  $("lv-what").replaceChildren(...unsavedItems(drafts, routeUnsaved()));
+  d.returnValue = "cancel";
+  const choice = await new Promise((done) => {
+    d.addEventListener("close", () => done(d.returnValue), { once: true });
+    d.showModal();
+  });
+  if (choice === "save") {
+    await saveFile();
+    return anyEdits() ? "cancel" : "save"; // not saved (cancelled or failed): stays
+  }
+  if (choice !== "discard") return "cancel";
+  try {
+    const r = await api("discard_unsaved");
+    if (refresh && r.file) await openFile(r.file, true);
+    return "discard";
+  } catch (e) {
+    reportError(e.message);
+    return "cancel";
+  }
+}
+
+// another project replaces the one open (Open, New project, Import): its changes not saved are saved or dropped
+// first, asked
+async function leaveOk() {
   const f = state.file;
   if (!f || !anyEdits()) return true;
-  const kept = (f.terrain_unsaved || []).length || (f.pacenotes_unsaved || []).length;
-  const lost = state.outlines.some((x) => x.edited) || f.location_edited || !f.saved;
-  if (!lost) return true; // only drafts: they wait for it
-  return confirm(t(kept ? "map.leave.confirmKept" : "map.leave.confirm", { name: f.location.name || f.location.id }));
+  const drafts = { pacenotes: f.pacenotes_unsaved, terrain: f.terrain_unsaved, menu: f.menu_unsaved };
+  return (await askSave(t("map.leave.heading", { name: f.location.name || f.location.id }), drafts, "", true)) !== "cancel";
+}
+
+// the window's close button, asked by app.confirm_close (the window closes once answered, Api.close_app): need is
+// {running, installing, edited, drafts}. True: asked (the page shows its dialog)
+function askClose(need) {
+  (async () => {
+    const note = [need.installing ? t("map.close.install") : "", need.running ? t("map.close.build") : ""].filter(Boolean).join(" ");
+    const d = need.drafts;
+    const unsaved = anyEdits() || need.edited.length || d.pacenotes.length || d.terrain.length || d.menu;
+    if (unsaved) {
+      if ((await askSave(t("map.close.heading"), d, note)) === "cancel") return;
+    } else {
+      const c = $("close-dialog");
+      if (c.open) return; // asked already
+      $("cl-note").textContent = note;
+      c.returnValue = "cancel";
+      const choice = await new Promise((done) => {
+        c.addEventListener("close", () => done(c.returnValue), { once: true });
+        c.showModal();
+      });
+      if (choice !== "close") return;
+    }
+    await api("close_app");
+  })().catch((e) => reportError(e.message));
+  return true;
 }
 function wireProjects() {
   const np = $("new-project-dialog");
@@ -204,9 +288,7 @@ function wireProjects() {
     if (!np.open) np.showModal();
     $("np-name").focus();
   };
-  $("new-project").onclick = async () => {
-    if (leaveOk()) await showDialog(null);
-  };
+  $("new-project").onclick = () => showDialog(null); // the project open is asked about as the new one is made
   $("np-file").onclick = async () => {
     try {
       const imp = await api("choose_import");
@@ -225,6 +307,7 @@ function wireProjects() {
       cq.setCustomValidity("");
       return;
     }
+    if (!(await leaveOk())) return; // the project open: its changes not saved, saved or dropped first (#542)
     try {
       const name = $("np-name").value;
       const r = importing ? await api("import_route", importing.path, name, $("np-country").value) : await api("new_project", name, $("np-country").value);
@@ -278,7 +361,7 @@ function wireProjects() {
     const freed = fmtBytes(lidarOf.bytes);
     if (!confirm(`Delete this project's LiDAR download (${freed}), shared by all its stages?
 
-What was found in it stays, so its stages still build. It is downloaded again only when a stage's trees, buildings or road surface must be found again.`)) return;
+What was found in it stays, so its stages still build. It is downloaded again only when a stage's trees, buildings or road surface must be found again. For a project in Spain, you would have to download it by hand again.`)) return;
     try {
       await api("delete_scenery_data", lidarOf.label);
       setStatus(`The project's LiDAR download deleted (${freed} freed)`);
@@ -320,15 +403,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
   // the log, whole, to the clipboard (to paste in an issue); the old way when the page may not use the clipboard API
   $("log-copy").onclick = async () => {
     const text = $("log").textContent;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const t = el("textarea", { value: text });
-      document.body.append(t);
-      t.select();
-      document.execCommand("copy");
-      t.remove();
-    }
+    await copyText(text);
     setStatus(t("map.log.copied", { count: text.split("\n").filter(Boolean).length }));
   };
   // the projects in the old folder go with it: move or copy, asked

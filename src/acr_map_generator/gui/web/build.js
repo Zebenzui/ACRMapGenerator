@@ -40,7 +40,7 @@ build.enter = function () {
   $("route-views").hidden = true;
   layersControl.getContainer().classList.add("step2");
   state.routeStale = true;
-  const step1 = [layers.route, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer, measure.layer];
+  const step1 = [layers.route, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight, lineLayer, measure.layer];
   build.saved = step1.filter((g) => map.hasLayer(g));
   build.saved.forEach((g) => map.removeLayer(g));
   build.layer.addTo(map);
@@ -108,6 +108,39 @@ build.select = async function (o, keepView = false) {
   await loadBuilt(o, !keepView);
 };
 
+// the variant picked in the list under the stage (#530): its Stage IR, its road on the map, in the profile and in 3D;
+// one build still makes the full stage and every variant
+variants.onChange(({ picked }) => {
+  if (state.stepNo !== STEP.build || !state.stage) return;
+  if (picked) {
+    build.ir = null; // the other drive's: never shown as this one's
+    boxes.load(state.stage); // its own rally items, the rest faded
+    loadBuilt(state.stage, false);
+    if (build.show === "3d") set3d(true);
+  } else if (build.view && build.view.stage_id === state.stage.stage_id) {
+    // the list read again (another stage selected reads it before its own view is asked: that one's is drawn then)
+    boxes.draw();
+    renderResult(build.view);
+    renderStart(build.view);
+    if (build.show !== "3d") drawBuilt(build.view);
+  }
+});
+// the variant picked in Build, or null: the full stage
+function buildDrive() {
+  return variants.chosen();
+}
+// i of the line's point nearest m along it (the line's m rise)
+function lineIndex(L_, m) {
+  let lo = 0,
+    hi = L_.m.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (L_.m[mid] < m) lo = mid;
+    else hi = mid;
+  }
+  return Math.abs(L_.m[hi] - m) < Math.abs(L_.m[lo] - m) ? hi : lo;
+}
+
 // what the build puts beside the road (Terrain, step 2, and Props, step 3): the kinds turned on, placed there or by the rules, the road's
 // material; a link to change them
 async function renderRoadside(o) {
@@ -155,9 +188,11 @@ function drawRoadside() {
 }
 
 async function loadBuilt(o, fit) {
+  const run = (build.asked = (build.asked || 0) + 1);
+  const drive = variants.name() || null; // a variant picked: its Stage IR (#530)
   try {
-    const [v, ir] = await Promise.all([api("built_view", o.label, state.opts), api("ir_view", o.label)]);
-    if (state.stage !== o || state.stepNo !== STEP.build) return;
+    const [v, ir] = await Promise.all([api("built_view", o.label, state.opts), api("ir_view", o.label, null, drive)]);
+    if (run !== build.asked || state.stage !== o || state.stepNo !== STEP.build) return; // asked again since
     build.view = v;
     build.ir = ir;
     renderIr(ir);
@@ -233,7 +268,7 @@ function renderResult(v) {
   }
   const s = v.stats;
   const w = s.width_m || {};
-  const rows = [
+  const rows = [...variantRows(v), 
     row(t("build.result.length"), t("build.result.length.value", { km: (s.length_m / 1000).toFixed(2) })),
     row(t("build.result.width"), t("build.result.width.value", { median: w.median, p5: w.p5, p95: w.p95 })),
     row(
@@ -255,6 +290,30 @@ function renderResult(v) {
   $("build-result").replaceChildren(...rows);
 }
 
+// a variant picked: its timed length (its Stage IR) and its heights (its part of the line), then the road it is
+// built on, the full stage's; not built yet: Build first (#530)
+function variantRows(v) {
+  const d = buildDrive();
+  if (!d) return [];
+  const head = row(t("build.variant.title"), `${d.reverse ? "←" : "→"} ${d.title}`);
+  const ir = build.ir;
+  const mine = ir && ir.drive === d.name;
+  if (mine && ir.drive_built === false) return [head, el("div", { className: "notice", textContent: t("build.variant.notBuilt", { name: d.title }) }), el("div", { className: "muted", textContent: t("build.variant.road") })];
+  const out = [head];
+  if (mine && ir.exists) out.push(row(t("build.result.length"), t("build.variant.length.value", { km: (ir.summary.length_m / 1000).toFixed(2) })));
+  const part = variants.profilePart(v.line);
+  if (part) {
+    const L_ = v.line;
+    const zs = [];
+    for (let i = 0; i < L_.m.length; i++) if (L_.m[i] >= part.a && L_.m[i] <= part.b) zs.push(L_.z[i]);
+    const z = (m) => L_.z[lineIndex(L_, m)];
+    const [first, last] = part.back ? [part.b, part.a] : [part.a, part.b];
+    if (zs.length) out.push(row(t("build.result.height"), t("build.result.height.value", { low: Math.min(...zs).toFixed(0), high: Math.max(...zs).toFixed(0), start: z(first).toFixed(0), end: z(last).toFixed(0) })));
+  }
+  out.push(el("div", { className: "muted", textContent: t("build.variant.road") }));
+  return out;
+}
+
 function checkText(c, rules) {
   return [
     [c.straight, t("build.check.straight", { sag: c.sag_m.toFixed(2), max: rules.max_sag_m })],
@@ -272,6 +331,7 @@ function renderStart(v) {
     box.replaceChildren();
     return;
   }
+  if (buildDrive()) return box.replaceChildren(...variantStart(s.rules));
   const r = s.rules;
   const ok = s.check.straight && s.check.level && s.check.wide;
   const kids = [
@@ -307,6 +367,21 @@ function renderStart(v) {
     kids.push(startHere(alt, t("build.start.putThere")));
   }
   box.replaceChildren(...kids);
+}
+
+// a variant's start: moved in 1 · Route (its own points); its start line as the last build measured it (#530)
+function variantStart(r) {
+  const kids = [el("div", { className: "muted", textContent: t("build.variant.start.where") })];
+  const ir = build.ir;
+  const c = ir && ir.drive_built && ir.summary && ir.summary.start_line;
+  if (!c || !r) return kids;
+  const level = c.grade <= r.max_grade,
+    wide = c.width_m >= r.min_width_m;
+  const li = (ok, text) => el("li", { className: ok ? "ok" : "bad" }, el("span", { className: "sicon", textContent: ok ? "✓" : "✗" }), el("span", { textContent: text }));
+  kids.push(el("div", { className: "muted", textContent: t("build.variant.start.measured") }));
+  kids.push(el("ul", { className: "checks" }, li(level, t("build.check.level", { grade: (c.grade * 100).toFixed(1), max: r.max_grade * 100 })), li(wide, t("build.check.wide", { width: c.width_m.toFixed(2), min: r.min_width_m }))));
+  if (!wide) kids.push(el("div", { className: "error", textContent: t("build.start.narrow", { width: c.width_m.toFixed(2), min: r.min_width_m }) }));
+  return kids;
 }
 
 // a button that moves the stage's start placemark to p (a start that is also a surface change leaves the surface
@@ -403,7 +478,13 @@ function set3d(on) {
   if (on) {
     $("legend").hidden = true;
     $("profile").hidden = true;
-    if (window.viewer3d) window.viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label));
+    // a variant picked: its road on the full stage's level (#530); no calls here, and the drive not blocked as
+    // Pacenotes blocks it for a reversed variant (it drives the variant's own line here)
+    if (window.viewer3d) {
+      window.viewer3d.setNotes(null);
+      window.viewer3d.blockDrive("");
+    }
+    if (window.viewer3d) window.viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label), state.stage ? variants.name() : null);
     refreshStates(); // is it as the stage is now (note3d)
   } else if (window.viewer3d) window.viewer3d.hide();
   if (!on) map.invalidateSize();
@@ -459,7 +540,7 @@ function drawBuilt(v) {
     if (v.built) drawProfile(v);
     return;
   }
-  if (build.show === "ir" && build.ir && build.ir.exists) {
+  if (build.show === "ir" && build.ir && build.ir.exists && build.ir.drive_built !== false) {
     build.layer.clearLayers();
     build.cursor = null;
     drawIr(build.ir);
@@ -500,18 +581,47 @@ function drawCentre(v) {
     }
   }
   drawRoad(v, clg); // hidden while the line is refined (the pink curve is the line then)
+  // a variant picked (#530): its road, the rest faded, as Props and Pacenotes show it
+  const span = buildDrive() ? variants.span(L_) : null;
+  const part = span ? variants.profilePart(L_) : null;
+  if (span) {
+    const i0 = lineIndex(L_, span.a),
+      i1 = lineIndex(L_, span.b);
+    variants.wash(clg, pts, i0, i1);
+    const seg = pts.slice(i0, i1 + 1);
+    L.polyline(seg, { color: "#fff", weight: 7, opacity: 0.8, interactive: false }).addTo(clg);
+    L.polyline(seg, { color: VARIANT_COLOR, weight: 4, opacity: 0.8, interactive: false }).addTo(clg);
+  }
   drawSuggestion(v, build.layer);
   drawJunctions(v, build.layer);
   const hover = L.polyline(pts, { weight: 20, opacity: 0 }).addTo(build.layer);
   hover.bindTooltip("", { sticky: true });
   hover.on("mousemove", (e) => {
     const i = nearest(pts, e.latlng);
-    hover.setTooltipContent(pointText(L_, i));
+    // a variant's metres along the way it is driven
+    hover.setTooltipContent(part ? pointText(L_, i, part.back ? part.b - L_.m[i] : L_.m[i] - part.a) : pointText(L_, i));
     profileCursor(i);
   });
   hover.on("mouseout", () => profileCursor(null));
 
   drawRouteMarks(o, true, { pts, L: L_ });
+  if (part) {
+    // its start, splits and finish as it has them (1 · Route moves them), on the line
+    const driven = (m) => (part.back ? part.b - m : m - part.a);
+    const on = (m) => {
+      const i = lineIndex(L_, m);
+      return { lat: L_.lat[i], lon: L_.lon[i] };
+    };
+    for (const [m, cls, label] of part.marks) {
+      const kind = cls === "split" ? "split" : cls;
+      const name = kind === "split" ? timingName("split", Number(label)) : timingName(kind);
+      mapBadge({ timing: kind, ...on(m) }, kind === "split" ? Number(label) : null, { title: `${name} · ${km(driven(m) / 1000)}<br><span class="muted">${t("build.variant.start.where")}</span>` }).addTo(build.layer);
+    }
+    if (part.stop != null) mapBadge({ timing: "stop", ...on(part.stop) }, null, { title: `${timingName("stop")} · ${km(driven(part.stop) / 1000)}` }).addTo(build.layer);
+    drawBuildLegend();
+    drawProfile(v);
+    return;
+  }
   // timing on the centre line
   const tm = v.timing || {};
   const at = (what, p) => `${what} · ${km(p.m / 1000)}`;
@@ -572,9 +682,10 @@ function nearest(pts, latlng) {
   }
   return best;
 }
-function pointText(line, i) {
+// at: m to show (a variant's, along the way it is driven), the line's own by default
+function pointText(line, i, at = line.m[i]) {
   return (
-    t("build.map.point", { at: km(line.m[i] / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
+    t("build.map.point", { at: km(at / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
     (lineNow(build.view) ? ` ${t("build.map.lastBuild")}` : "")
   );
 }
@@ -601,15 +712,26 @@ function drawProfile(v, layer = build.layer) {
   const pad = { l: 44, r: 12, t: 10, b: 20 };
   const L_ = v.line;
   const len = L_.m[L_.m.length - 1];
-  const zmin = Math.min(...L_.z),
-    zmax = Math.max(...L_.z);
+  // the variant picked (Route, Props): only its road, the way it is driven, with its timing (#529, #530)
+  const part = typeof variants !== "undefined" ? variants.profilePart(L_) : null;
+  const a = part ? part.a : 0,
+    b = part ? part.b : len,
+    span = Math.max(1, b - a);
+  const along = (m) => (part && part.back ? b - m : m - a); // m along the line -> m along the way driven
+  const at = (driven) => (part && part.back ? b - driven : a + driven);
+  const idx = [];
+  for (let i = 0; i < L_.m.length; i++) if (L_.m[i] >= a && L_.m[i] <= b) idx.push(i);
+  if (part && part.back) idx.reverse();
+  const zs = idx.map((i) => L_.z[i]);
+  const zmin = Math.min(...zs),
+    zmax = Math.max(...zs);
   const zr = Math.max(10, zmax - zmin);
-  const x = (m) => pad.l + ((W - pad.l - pad.r) * m) / len;
+  const x = (m) => pad.l + ((W - pad.l - pad.r) * along(m)) / span;
   const y = (z) => H - pad.b - ((H - pad.t - pad.b) * (z - zmin)) / zr;
-  const step = Math.max(1, Math.floor(L_.m.length / (W - pad.l - pad.r)));
+  const step = Math.max(1, Math.floor(idx.length / (W - pad.l - pad.r)));
   let d = "";
-  for (let i = 0; i < L_.m.length; i += step) d += `${d ? "L" : "M"}${x(L_.m[i]).toFixed(1)},${y(L_.z[i]).toFixed(1)}`;
-  const area = `${d}L${x(len).toFixed(1)},${H - pad.b}L${pad.l},${H - pad.b}Z`;
+  for (let k = 0; k < idx.length; k += step) d += `${d ? "L" : "M"}${x(L_.m[idx[k]]).toFixed(1)},${y(L_.z[idx[k]]).toFixed(1)}`;
+  const area = `${d}L${(W - pad.r).toFixed(1)},${H - pad.b}L${pad.l},${H - pad.b}Z`;
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", W);
@@ -624,22 +746,26 @@ function drawProfile(v, layer = build.layer) {
   add("path", { d: area, class: "p-area" });
   add("path", { d, class: "p-line" });
   for (const z of [zmin, zmax]) add("text", { x: pad.l - 6, y: y(z) + 4, class: "p-axis", "text-anchor": "end" }, `${z.toFixed(0)} m`);
-  for (let k = 0; k <= len / 1000; k++) add("text", { x: x(k * 1000), y: H - 5, class: "p-axis", "text-anchor": "middle" }, `${k} km`);
+  for (let k = 0; k <= span / 1000; k++) add("text", { x: x(at(k * 1000)), y: H - 5, class: "p-axis", "text-anchor": "middle" }, `${k} km`);
   const tm = v.timing || {},
     s = v.start || {};
   const mark = (m, cls, label) => {
     add("line", { x1: x(m), x2: x(m), y1: pad.t, y2: H - pad.b, class: `p-mark ${cls}` });
     add("text", { x: x(m) + 3, y: pad.t + 9, class: `p-label ${cls}` }, label);
   };
-  if (s.at) {
-    const c = s.moved_m > 0 ? s.at_check || s.check : s.check;
-    mark(s.at.m, c && c.straight && c.level && c.wide ? "start" : "start bad", "S");
+  if (part) part.marks.forEach(([m, cls, label]) => mark(m, cls, label));
+  else {
+    if (s.at) {
+      const c = s.moved_m > 0 ? s.at_check || s.check : s.check;
+      mark(s.at.m, c && c.straight && c.level && c.wide ? "start" : "start bad", "S");
+    }
+    (tm.splits || []).forEach((p, k) => mark(p.m, "split", String(k + 1)));
+    if (tm.finish) mark(tm.finish.m, "finish", "F");
   }
-  (tm.splits || []).forEach((p, k) => mark(p.m, "split", String(k + 1)));
-  if (tm.finish) mark(tm.finish.m, "finish", "F");
   const cur = add("line", { x1: 0, x2: 0, y1: pad.t, y2: H - pad.b, class: "p-cursor", visibility: "hidden" });
   const tip = add("text", { x: 0, y: pad.t + 22, class: "p-tip", visibility: "hidden" }, "");
   build.profileAt = (i) => {
+    if (i != null && part && (L_.m[i] < a || L_.m[i] > b)) i = null; // off the variant's road: not on its profile
     if (i == null) {
       cur.setAttribute("visibility", "hidden");
       tip.setAttribute("visibility", "hidden");
@@ -649,21 +775,23 @@ function drawProfile(v, layer = build.layer) {
     cur.setAttribute("x1", px);
     cur.setAttribute("x2", px);
     cur.setAttribute("visibility", "visible");
-    tip.textContent = pointText(L_, i);
+    tip.textContent = part ? pointText(L_, i, along(L_.m[i])) : pointText(L_, i);
     tip.setAttribute("x", Math.min(px + 6, W - 330));
     tip.setAttribute("visibility", "visible");
   };
-  svg.onmousemove = (e) => {
+  const driven = (e) => {
     const r = svg.getBoundingClientRect();
-    const m = ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * len;
+    return Math.min(span, Math.max(0, ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * span));
+  };
+  svg.onmousemove = (e) => {
+    const m = at(driven(e));
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i < 0) i = L_.m.length - 1;
     profileCursor(i);
   };
   svg.onmouseleave = () => profileCursor(null);
   svg.onclick = (e) => {
-    const r = svg.getBoundingClientRect();
-    const m = ((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * len;
+    const m = at(driven(e));
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i >= 0) map.panTo([L_.lat[i], L_.lon[i]]);
   };
@@ -925,16 +1053,23 @@ function renderIr(ir) {
     box.replaceChildren(el("div", { className: "muted", textContent: t("build.ir.none") }));
     return;
   }
+  const d = ir.drive ? variants.list.find((x) => x.name === ir.drive) : null;
+  if (ir.drive_built === false) {
+    box.replaceChildren(el("div", { className: "notice", textContent: t("build.variant.notBuilt", { name: d ? d.title : ir.drive }) }));
+    return;
+  }
   const s = ir.summary;
   const mix = Object.entries(s.surface_mix || {}).map(([k, v]) => `${k} ${v} %`).join(" / ");
   const tiles = s.ground_tiles ? (s.ground_tiles.high || 0) + (s.ground_tiles.low || 0) : 0;
   const others = ir.variants.filter((x) => x !== ir.variant);
+  const terrain = t("build.ir.terrain.value", { triangles: ((s.collision_triangles || 0) / 1e6).toFixed(2), tiles });
   const rows = [
     row(t("build.ir.id"), ir.variant + (ir.variants.length > 1 ? ` ${t("build.ir.also", { list: others.join(", ") })}` : "")),
+    ...(ir.drive ? [row(t("build.variant.title"), `${ir.drive_reverse ? "←" : "→"} ${d ? d.title : ir.drive} (variants/${ir.drive})`)] : []),
     row(t("build.ir.timed"), t("build.ir.timed.value", { timed: (s.length_m / 1000).toFixed(2), road: (s.total_distance_m / 1000).toFixed(2) })),
     row(t("build.ir.surfaces"), mix || "–"),
     row(t("build.ir.gates"), t("build.ir.gates.value", { gates: s.gates, every: s.gate_spacing_m })),
-    row(t("build.ir.terrain"), t("build.ir.terrain.value", { triangles: (s.collision_triangles / 1e6).toFixed(2), tiles })),
+    row(t("build.ir.terrain"), ir.drive ? `${terrain} ${t("build.variant.shared")}` : terrain),
     row(t("build.ir.calls"), t("build.ir.calls.value", { count: s.calls })),
     row(t("build.ir.made"), new Date(ir.built_at * 1000).toLocaleString()),
     irCredits(ir),
@@ -961,7 +1096,8 @@ function renderIr(ir) {
   box.replaceChildren(...rows);
 }
 
-// the Stage IR's CREDITS.md (who made it, the tool, the design's licence, the open data): opened, or its folder shown
+// the Stage IR's CREDITS.md (who made it, the tool, the design's licence, the open data): opened, or its folder shown;
+// or copied as plain text for a video's description
 function irCredits(ir) {
   if (!ir.credits) return row(t("build.ir.credits"), t("build.ir.credits.none"));
   const open = (folder) => async () => {
@@ -972,7 +1108,8 @@ function irCredits(ir) {
   file.onclick = open(false);
   const folder = el("button", { textContent: "📁", title: t("build.ir.credits.folder.title") });
   folder.onclick = open(true);
-  return el("div", { className: "meta-row wide ir-credits" }, el("span", { className: "k", textContent: t("build.ir.credits") }), el("span", {}, file, folder));
+  const copy = videoCreditsButton(ir.stage_id, shown(state.outlines.find((o) => o.stage_id === ir.stage_id)) || ir.variant);
+  return el("div", { className: "meta-row wide ir-credits" }, el("span", { className: "k", textContent: t("build.ir.credits") }), el("span", {}, file, folder, copy));
 }
 
 function drawIr(ir, g = build.layer) {
@@ -1561,9 +1698,10 @@ async function drawCanopy(v) {
       if (on && a < 0) a = i;
       if (!on && a >= 0) {
         if (i - a > 1) {
+          const [from, to] = variants.drivenPart(v.line, v.line.m[a], v.line.m[i - 1]);
           L.polyline(pts.slice(a, i), { color: "#0b3d17", weight: 9, opacity: 0.85, interactive: false }).addTo(ln);
           L.polyline(pts.slice(a, i), { color: "#9be15d", weight: 3, dashArray: "2 6", opacity: 1 })
-            .bindTooltip(t("build.canopy.under", { from: km(v.line.m[a] / 1000), to: km(v.line.m[i - 1] / 1000) }), { sticky: true })
+            .bindTooltip(t("build.canopy.under", { from: km(from / 1000), to: km(to / 1000) }), { sticky: true })
             .addTo(ln);
           underKm += (v.line.m[i - 1] - v.line.m[a]) / 1000;
         }
@@ -1661,7 +1799,7 @@ function drawJunctions(v, g) {
     const name = r.name ? ` "${r.name}"` : "";
     const stop = t(`build.junction.stop.${r.stop}`, { len: r.length_m, defaultValue: `${r.length_m} m` });
     const tip =
-      t("build.junction.tip", { at: km(r.m / 1000), side: t(`build.junction.side.${r.side}`, { defaultValue: r.side }), what: `${r.highway}${name}${r.acr_surface ? ` · ${r.acr_surface}` : ""}`, stop }) +
+      t("build.junction.tip", { at: km((v.line ? variants.driven(v.line, r.m) : r.m) / 1000), side: t(`build.junction.side.${r.side}`, { defaultValue: r.side }), what: `${r.highway}${name}${r.acr_surface ? ` · ${r.acr_surface}` : ""}`, stop }) +
       (r.enabled ? "" : ` · ${t("build.junction.off")}`);
     L.polyline(pts, { color: "#1d2228", weight: r.enabled ? 6 : 4, opacity: 0.6, interactive: false }).addTo(jg);
     L.polyline(pts, { color: r.enabled ? JUNCTION_COLOR : "#c8c8c8", weight: r.enabled ? 3.5 : 2, dashArray: r.enabled ? null : "3 4", opacity: 1 })

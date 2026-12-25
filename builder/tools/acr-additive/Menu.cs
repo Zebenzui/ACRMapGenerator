@@ -56,14 +56,22 @@ internal static class Menu
         new("Lobby", "/Game/Data/UITextures/Tracks/LobbyImages/SingleStage/Wales/T_Afon_Lobby", 170, 100, "PF_B8G8R8A8", true),             // variant LobbyVariantImage
     ];
 
-    public static IEnumerable<Image> For(StageSpec s) => Images.Where(i => !i.Art || s.Menu?.Art is not null);
+    public static IEnumerable<Image> For(StageSpec s) => Images.Where(i => !i.Art || s.Menu?.HasArt == true);
+    /// fork extension: the images a variant of the IR has of its own (the track's map and the art are the stage's).
+    static readonly string[] OwnKinds = ["MapSmall", "Elevation"];
+
+    /// fork extension: every texture of the stage with its kind in the names: the stage's, then each variant's own.
+    public static IEnumerable<(Image img, string kind)> Textures(StageSpec s) => For(s).Select(i => (i, i.Kind))
+        .Concat(s.Variants.Where(v => v.Ir is not null).SelectMany(v => Images.Where(i => OwnKinds.Contains(i.Kind)).Select(i => (i, v.Kind(i.Kind)))));
+
     public static string Package(string root, string id, string kind) => $"{root}/Stages/{id}/Menu/T_{id}_{kind}";
     public static string ObjectPath(string root, string id, string kind) => $"{Package(root, id, kind)}.T_{id}_{kind}";
     public static string TextureRow(string id, string kind) => $"{id}_{kind}";
 
     /// `menu-assets --ir <work/ir/stage> --id <AcrXsXX> --legacy <root with the templates> --out <mod root> [--art <DR2 loading .tpk>]
-    /// [--preview <dir>] [--root /Game/AcrXs]`: the track map, variant map and elevation profile (and with --art the track backdrop,
-    /// variant banner and lobby thumbnail cropped from DR2's loading art) as UI textures under <root>/Stages/<id>/Menu/ (stage container).
+    /// [--art-png <own image> [--art-zoom z] [--art-x x] [--art-y y]] [--preview <dir>] [--root /Game/AcrXs]`: the track map, variant map
+    /// and elevation profile (and with --art the track backdrop, variant banner and lobby thumbnail cropped from DR2's loading art, with
+    /// --art-png from the stage's own art as placed, MenuArt.Placed) as UI textures under <root>/Stages/<id>/Menu/ (stage container).
     public static int Assets(Opts o)
     {
         var id = o.Named["id"];
@@ -81,6 +89,16 @@ internal static class Menu
             var (src, sw, sh, _) = Tpk(artTpk);
             foreach (var img in Images.Where(i => i.Art)) px[img.Kind] = MenuArt.ArtCrop(src, sw, sh, img.W, img.H);
         }
+        var artPng = o.Named.GetValueOrDefault("art-png");
+        if (artPng is not null)
+        {
+            // fork extension: the stage's own art, every crop around one centre and zoom (#457)
+            var (src, sw, sh) = MenuLocations.ReadPng(artPng);
+            double D(string k, double d) => o.Named.TryGetValue(k, out var v) ? double.Parse(v, System.Globalization.CultureInfo.InvariantCulture) : d;
+            foreach (var img in Images.Where(i => i.Art))
+                px[img.Kind] = MenuArt.Placed(src, sw, sh, img.W, img.H, D("art-zoom", 1), D("art-x", 0.5), D("art-y", 0.5));
+            artTpk = artPng;
+        }
         var preview = o.Named.GetValueOrDefault("preview");
         if (preview is not null) Directory.CreateDirectory(preview);
         foreach (var img in Images.Where(i => px.ContainsKey(i.Kind)))
@@ -93,6 +111,18 @@ internal static class Menu
             if (preview is null) continue;
             Dds.WritePng(Path.Combine(preview, $"{id}.{img.Kind}.png"), img.W, img.H, img.Format == "PF_BC7" ? Bc7(payload, img.W, img.H) : rgba);
             if (!img.Art) Dds.WritePng(Path.Combine(preview, $"{id}.{img.Kind}.ondark.png"), img.W, img.H, OnBackground(rgba, 0x28303C));
+        }
+        // fork extension: the IR's variants, each its own map and elevation profile
+        foreach (var name in (IrJson.Load(Path.Combine(o.Named["ir"], "stage.json"))["variants"] as JArray ?? []).Select(x => (string)x["name"]!))
+        {
+            var vr = new StageRoute(Path.Combine(o.Named["ir"], "variants", name, "stage.json"));
+            foreach (var img in Images.Where(i => OwnKinds.Contains(i.Kind)))
+            {
+                var rgba = (img.Kind == "MapSmall" ? MenuArt.VariantMap(vr, r) : MenuArt.Elevation(vr)).Rgba8();
+                var path = UiTexture.Write(o.Named["legacy"], img.Template, Package(root, id, $"{name}_{img.Kind}"), img.W, img.H, img.Format, Swap((byte[])rgba.Clone()), o.Named["out"]);
+                Console.WriteLine($"menu {name} {img.Kind}: {path}");
+                if (preview is not null) Dds.WritePng(Path.Combine(preview, $"{id}.{name}.{img.Kind}.ondark.png"), img.W, img.H, OnBackground(rgba, 0x28303C));
+            }
         }
         if (preview is not null)
         {

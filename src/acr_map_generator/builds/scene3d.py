@@ -9,7 +9,7 @@ import numpy as np
 
 from ..core import manifest
 from ..core.planting import planted
-from ..core.stage import load_stage
+from ..core.stage import load_stage, terrain_text
 from . import view_cache
 
 GROUND_PX = 8192  # the 3D view's ground texture, longer side
@@ -71,17 +71,20 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     return {"trees": out_t, "buildings": out_b}
 
 
-def ir_roadside(ir: dict) -> dict | None:
+def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
     """What stands beside the road in a Stage IR (guardrails, walls, rockfaces, fences, the rally day's), for the 3D
     view: the preview meshes' file (render/objects.glb, a node per template) and per template its pieces as
-    [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none."""
+    [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none. With variants, the own rally day
+    items of the drive shown are there too (`drive_objects`, #512): the full stage's, from the main stage.json, or
+    those of the variant whose stage.json is `drive`."""
     from ..export import roadside as rs
     from ..export.rally_objects import PREFIX as RALLY
 
     kinds = (RALLY, rs.GUARD_TEMPLATE, rs.WALL_TEMPLATE, rs.PARAPET_TEMPLATE, rs.ROCK_TEMPLATE, rs.LINE_TEMPLATE)
     obj = ir.get("objects") or {}
+    own = ((ir if drive is None else drive).get("drive_objects") or {}).get("instances", [])
     pieces: dict[str, list] = {}
-    for i in obj.get("instances", []):
+    for i in [*obj.get("instances", []), *own]:
         if not i["template"].startswith(kinds):
             continue
         tr = i["transform"]
@@ -93,16 +96,29 @@ def ir_roadside(ir: dict) -> dict | None:
     return {"file": file, "pieces": pieces} if pieces and file else None
 
 
-def ir_scene(stage_id: str, variant: str | None = None) -> dict:
+def ir_scene(stage_id: str, variant: str | None = None, drive: str | None = None) -> dict:
     """What the 3D view loads for a Stage IR: its folder and files (collision.glb, render/vista.glb), one aerial
     texture for the ground (made from the imagery tiles and kept in <stage>/build/viewer/), and the centre line,
-    gates, timing and steep stretches in IR coordinates (x east, y up, z south, metres from the origin)."""
+    gates, timing and steep stretches in IR coordinates (x east, y up, z south, metres from the origin).
+
+    drive: one of the stage's [[variants]] (by name): the full stage's level (its terrain, scenery, what stands
+    beside the road) with that variant's road, gates, timing and own rally items (its stage.json, export/variants.py);
+    "exists": False with "drive" before Build made it."""
+    from .map_views import drive_file, drive_steep
+
     st = load_stage(stage_id)
     paths = [p for p in view_cache.ir_paths(st) if p.exists()]
     if not paths:
         return {"stage_id": stage_id, "exists": False}
     path = next((p for p in paths if p.parent.name == variant), paths[0])
     j = json.loads(path.read_text(encoding="utf-8"))
+    dj = None
+    if drive:
+        dp = drive_file(path, j, drive)
+        if dp is None:
+            return {"stage_id": stage_id, "exists": False, "drive": drive}
+        dj = json.loads(dp.read_text(encoding="utf-8"))
+    road = dj or j  # the road driven: the variant's, or the full stage's
     ir_dir = path.parent
     b = j["collision"]["bounds"]
     o = j["coordinates"]["origin"]
@@ -126,18 +142,43 @@ def ir_scene(stage_id: str, variant: str | None = None) -> dict:
         "ground": {"path": str(ground), "bounds_xz": [b["min"][0], b["min"][2], b["max"][0], b["max"][2]]}
         if ground
         else None,
-        "centreline": j["centreline"],
-        "gates": [[g["left"], g["right"], g["distance"]] for g in j["gates"]],
+        "centreline": road["centreline"],
+        "gates": [[g["left"], g["right"], g["distance"]] for g in road["gates"]],
         "timing": [
             {"type": t["type"], "split_id": t.get("split_id"), "left": t["left"], "right": t["right"]}
-            for t in j["timing"]
+            for t in road["timing"]
         ],
-        "steep": [x["distance"] for x in j.get("validation", {}).get("steep_gate_steps", [])],
-        "length_m": j.get("length_m"),
-        "name": j.get("name"),
+        "steep": [
+            x["distance"]
+            for x in (drive_steep(road["gates"])[0] if dj else j.get("validation", {}).get("steep_gate_steps", []))
+        ],
+        "length_m": road.get("length_m"),
+        "name": road.get("name"),
+        "drive": drive if dj else None,
+        # the level's own gates: its Ground look's worn edges are on their scale, whichever road is driven
+        "level_gates": [[g["left"], g["right"], g["distance"]] for g in j["gates"]] if dj else None,
         "scenery": ir_scenery(j, st.area.data_dir / "scenery", planted(st)),
-        "roadside": ir_roadside(j),
+        "roadside": ir_roadside(j, dj),
+        "native_ground": _native_ground(stage_id, st, j, ir_dir),
     }
+
+
+def _native_ground(stage_id: str, st, ir: dict, ir_dir: Path) -> dict | None:
+    """The stage's Ground look for the 3D view (builds/ground_look.py), `enabled` when the stage has it on (the view
+    starts in it then, else in the aerial imagery, and switches between the two). Read from
+    the stage file with its Terrain draft (as the Terrain step shows it): Install takes it from the stage file, and the
+    Stage IR needs no new build for it. `cover`: the land cover map's picture (path, bounds_xz), with land_cover and a
+    map in the Stage IR, else None."""
+    from ..native_terrain_texturing import read
+    from . import ground_look
+
+    cfg = read(terrain_text(stage_id))
+    from ..install.stage_spec import road_style
+
+    out = {"enabled": cfg["enabled"]} | ground_look.look(cfg) | ground_look.worn_edges(ir, road_style(ir_dir))
+    colours = out.pop("cover")
+    out["cover"] = ground_look.cover_image(ir_dir, colours, st.area.data_dir / "viewer") if cfg["land_cover"] else None
+    return out
 
 
 def _ground_texture(st, area: list[float], out: Path, ir_json: Path) -> Path | None:

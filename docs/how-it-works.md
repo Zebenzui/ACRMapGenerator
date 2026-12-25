@@ -46,7 +46,7 @@ terrain's edges only with `[route] edges_from_imagery = false`.
 **Shadows in the imagery.** Where the imagery shows a clear edge the road takes it. A tree's shadow across the road shows
 as a sharper edge than the road's own: on Perafort SS1-SS4, with a shadow on the road side the image's edge was over
 0.75 m inside the terrain's on 41-79 % of the sections (10-28 % in the sun). Catalonia has no canopy model, so nothing
-told the road was under trees. A shadow keeps the colour of what it falls on and darkens it, grass and trees change it:
+told the road was under trees then (the canopy is now made from the point cloud, below). A shadow keeps the colour of what it falls on and darkens it, grass and trees change it:
 an edge with pixels of the road's colour (r, g, b / sum within 0.03) at under 0.6 times its brightness on 30 % of the
 metres around it is a shadow's, and the terrain's edge is kept there (8 % of the edges on SS4). Without the colour test
 70 % of the edges looked like shadows (dark green verges).
@@ -66,6 +66,14 @@ the road. Where the canopy height model (IGN LiDAR HD MNH) shows trees over 3 m 
 the OSM line, the search stays within 4 m of it with a stronger pull towards it. On the three La Fauge stages the
 mean offset from OSM under trees went from 2.0–3.4 m to 0.5–0.8 m, and no covered sample is more than 4 m off.
 The centreline file marks these samples (`under_trees`).
+
+Where a country has no canopy height model but a classified point cloud (Catalonia, the rest of Spain), the canopy is
+made from it: in each 1 m cell the highest vegetation point above the ground. On four La Fauge stages it is close to the
+IGN's own model (correlation 0.99, median difference 0 to 0.17 m) and takes a little more of the road as under trees.
+The rule looks 3 m either side of the line, so a narrow road with trees leaning over its edges counts too, though the
+photo shows it. On Perafort SS1 (2.8 km) 0.78 km is under trees, and north of Valencia 0.21 of 1.02 km. The road's line
+and its heights stay the same there; where the measured edges change it is by about 0.1 m (0.9 m at most), as fewer of
+them are taken from the imagery (54 % -> 42 % on Perafort SS1).
 
 **Road seen in the point cloud.** In the open the terrain can be ambiguous too: a mown field beside the road is as
 flat as the road. The classified point cloud (IGN LiDAR HD, COPC) has each point's laser **intensity**, and asphalt
@@ -133,11 +141,15 @@ beyond, interpolated. Each file is gone through once (`build/terrain/shafts.json
 
 ## Land cover
 
-Where a country's maps are read (France, Estonia), every 1 m cell within 280 m of the route gets a class: field,
+Where a country's maps are read (France, Estonia, Spain), every 1 m cell within 280 m of the route gets a class: field,
 meadow, forest, scrub, yard, wetland, or none (water, the road, other open land). The outlines are the map's
 (`process/landuse.py`), drawn onto the grid by `process/ground_classes.py`; hedges and rows of trees
 are left out: too narrow for the ground's triangles in the game, they would show here and there only. In France
 several maps lie over each other, woods over the farm parcels ([data-sources.md](data-sources.md#france)).
+
+**Woods the map misses come from the point cloud** (`process/tree_cover.py`; Spain now): where the map says scrub, bare
+ground or a watercourse and trees over 3 m cover half of the 22 m around, the ground is forest. Nothing is downloaded for
+it.
 
 **A field's state is read from the aerial photo**, as the map only knows that it is a field: the median of its pixels, 5 m
 in from the outline, so one field has one class and a shadow on it does not count. Green, or ripe and harvested; never

@@ -7,7 +7,8 @@ all use Unreal's pak patching, and that decides how they can coexist.
 
 - The stage menu is built from a handful of **menu tables**, each one file: `DT_Levels`, `DT_Tracks`,
   `DT_TracksVariants`, `DT_TracksLocations` (the stage list) and `DT_TracksTextures`, `DT_TracksLocationsLogos`,
-  `DT_TracksLocationsBackgrounds` (the images those rows point at, by row name).
+  `DT_TracksLocationsBackgrounds` (the images those rows point at, by row name), and `DT_DataLayers` (the data layers a
+  variant loads; our stages add their own layers' rows, fork extension).
 - A pak cannot add a row to a table; it can only ship a **whole replacement file**.
 - When several paks ship the same file, the game uses the one with the **highest pak order** and ignores the others.
   For files under `Content\Paks` (including `~mods`): a name ending `_<n>_P` has order `(n+1)*100`, a plain `_P`
@@ -31,6 +32,21 @@ during conversion). The game tolerates it, but our build repairs such imports fr
 (`registry --repair-from`), so our tables import exactly what vanilla's do.
 
 The game then reads our tables, which hold everyone's stages. Other mods' files are only read, never changed.
+
+## Row names
+
+A row's name is the table's key, so it is unique in a table, across every mod that stacks on it:
+
+- a stage (`DT_Tracks`, `DT_Levels`) or variant row whose name is already there stops our install ("row ... already
+  exists in vanilla DT", the stacked tables counting as vanilla there); ACR Stage Manager skips such a row, so one of the
+  two stages is not listed;
+- a location row that is already there is not added again: the stage joins that location (the game's own, or another
+  mod's).
+
+The player's personal records are kept by the variant's row name (and the car), so a stage that took another's name
+would also show that stage's times. ACRMG starts every stage id and location row with `AcrMg` (`AcrMgCorsicaSS8`,
+`AcrMgCorsicaSS8FullForward`, `AcrMgCorsica`); give your own a start of your tool's own too. Discussed with other
+stage tools in [acr-stage-manager#1](https://github.com/ElCortoMaltess/acr-stage-manager/issues/1).
 
 ## The one rule: whoever installs last must include everyone
 

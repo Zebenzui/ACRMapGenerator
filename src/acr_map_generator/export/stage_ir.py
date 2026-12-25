@@ -31,10 +31,11 @@ from ..core.curve import arc_length
 from ..core.files import read_feature
 from ..core.placement import TimingPlan, place_timing
 from ..core.raster import load_terrain
+from ..core.section import RUN_OUT, RUN_UP, default_finish, kept_road
 from ..core.stage import Stage, ir_dir
 from ..core.surfaces import SURFACES, code_materials, look_style, mesh_codes
 from ..process.scenery import rock_at as rock_at_of
-from . import menu_images
+from . import difficulty, menu_images
 from .banks import BankGround, bank_rows
 from .gltf import write_glb
 from .ground_bake import write_ground_bake
@@ -48,9 +49,6 @@ SCHEMA, VERSION = "acrxs/stage-ir", 2
 CORRIDOR = 250.0  # m, as in the DR2 exporter
 GATE_STEP = 10.0  # m between gates (DR2 gates are ~10-15 m apart)
 MAX_GRADE = 0.20  # audit threshold for the longitudinal grade between gates
-# Without a [timing] start: m of road kept before the start; with one, the road from the line start. After the stop,
-# or the finish without one: RUN_OUT m at most (a line may run on for km past the stop, all of it meshed for nothing).
-RUN_UP, RUN_OUT = 80.0, 150.0
 # Collision triangles (the builder draws the collision ground as the visible mesh too) above which the terrain is
 # built again with ZONES_LONG: a long stage (Perafort SS7) only, the others keep ZONES_LIGHT.
 TERRAIN_BUDGET = 3_000_000
@@ -90,11 +88,11 @@ def _to_ir(v: np.ndarray) -> np.ndarray:
     return v[..., [0, 2, 1]]
 
 
-def _pacenote_edits(stage: Stage, frame) -> list[dict]:
-    """The stage file's pacenote edits with their point in the plan frame (stage X, -Y)."""
+def _pacenote_edits(stage: Stage, frame, edits: list | None = None) -> list[dict]:
+    """The stage file's pacenote edits (or the given ones) with their point in the plan frame (stage X, -Y)."""
     from pyproj import Transformer
 
-    edits = stage.config.pacenotes.edits
+    edits = stage.config.pacenotes.edits if edits is None else edits
     if not edits:
         return []
     t = Transformer.from_crs("EPSG:4326", stage.area.crs, always_xy=True)
@@ -198,7 +196,7 @@ def _section(stage: Stage, road: _Road, from_m: float | None, to_m: float | None
     if plan.finish is not None:
         finish = plan.finish
     elif full:
-        finish = float(s[-1]) - RUN_OUT if s[-1] - RUN_OUT > requested + RUN_OUT else float(s[-1])
+        finish = default_finish(float(s[-1]), requested)
     else:
         finish = float(s[-1]) if to_m is None else float(to_m)
     if not 0 <= requested < finish <= s[-1]:
@@ -520,14 +518,26 @@ def _vista(area, out: Path, frame: Frame, st: np.ndarray, tree: cKDTree, c3: np.
 
 
 def _objects(
-    stage: Stage, out: Path, road: _Road, sec: _Section, dtm, ground, rs_plan, origin, mesh, runs, menu_surface: str
-) -> dict | None:
+    stage: Stage,
+    out: Path,
+    road: _Road,
+    sec: _Section,
+    dtm,
+    ground,
+    rs_plan,
+    origin,
+    mesh,
+    runs,
+    menu_surface: str,
+    drives=(),
+) -> tuple[dict | None, dict[str, list[dict]]]:
     """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces) and the scenery's (trees, buildings,
     ground cover found in the point cloud), the loose stones of its gravel (runs: the road's stretches; menu_surface:
     the stage's kind), the rally day's, which stands on the collision mesh (mesh: its positions and primitives); their
-    prototypes written once to render/objects.glb."""
+    prototypes written once to render/objects.glb. And with variants (drives), each drive's own rally day items as
+    placed (3 · Props), out of the objects: {drive: instances} (rally_objects.drive_objects), {} without."""
     cl, hw = road.cl, (road.hl, road.hr)
-    objects, proto, glb = None, None, None
+    objects, proto, glb, own = None, None, None, {}
     if rs_plan is not None:
         from .mesh_ground import MeshGround
         from .roadside import build_objects, write_preview
@@ -591,28 +601,45 @@ def _objects(
         if est:  # with the rest of what lies on the ground (the app's size estimate)
             for k in ("ground_cover", "total"):
                 est[k] += pe["mod_bytes"]
-    along = any(r.kind == "tape_line" for r in stage.config.roadside.runs or ())  # tape along the road
+    # tape, barbed wire or safety netting along the road
+    along = any(r.kind in ("tape_line", "barbed_wire", "safety_net") for r in stage.config.roadside.runs or ())
     if stage.config.rally.enabled or along:  # the rally day: signs, tape, spectators
         from .mesh_ground import MeshGround
-        from .rally_objects import stage_objects, write_tape
+        from .rally_objects import stage_objects, write_barbed, write_net, write_tape
         from .scenery import merge
 
-        ra_obj, ra_mesh, notes = stage_objects(stage, road, sec, ground, origin, MeshGround(*mesh, origin))
+        ra_obj, ra_mesh, notes, own = stage_objects(stage, road, sec, ground, origin, MeshGround(*mesh, origin), drives)
         for n in notes:
             print(f"  WARNING: rally day: {n}")
         if ra_obj is not None:
-            print(f"  rally day: {', '.join(f'{v} {k}' for k, v in ra_obj['rally'].items())}")
+            said = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in ra_obj["rally"].items())
+            print(f"  rally day: {said}")
+            if own:
+                print(f"  each drive's own items: {', '.join(f'{k} {len(v)}' for k, v in own.items())}")
             objects = merge(objects, ra_obj)
             glb = {**(glb or {}), **ra_mesh}
             if "tape" in ra_obj["rally"]:
                 (out / "render").mkdir(exist_ok=True)
                 write_tape(out)
+            if "barbed_wire" in ra_obj["rally"]:
+                (out / "render").mkdir(exist_ok=True)
+                write_barbed(out)
+            if "safety_net" in ra_obj["rally"]:
+                (out / "render").mkdir(exist_ok=True)
+                write_net(out)
     if glb is not None:
         from .gltf import write_glb_meshes
 
         (out / "render").mkdir(exist_ok=True)
         write_glb_meshes(out / "render" / "objects.glb", glb)
-    return objects
+    return objects, own
+
+
+def drive_block(own: dict[str, list[dict]]) -> dict:
+    """The main stage.json's `drive_objects` from each drive's own rally day items (_objects): the full stage's, as
+    each variant's file has its own; none without variants, or with none placed for any drive (no key, the file as it
+    was)."""
+    return {"drive_objects": {"instances": own.get("full", [])}} if own else {}
 
 
 def road_line(s: np.ndarray, st: np.ndarray, width: np.ndarray, s0: float, s1: float) -> list[list[float]]:
@@ -649,6 +676,35 @@ def _pebbles(stage: Stage, road: _Road, rs_plan, origin, mesh, runs, menu_surfac
     )  # fmt: skip
 
 
+def surface_segments(runs: list[dict], s0: float, start: float, finish: float, codes: dict[str, str]) -> list[dict]:
+    """The road's surface per stretch, distances on the gates[].distance scale (s0: gate 0's), codes as in
+    collision.meshes; runs: Stage.surface_runs."""
+    return [
+        {
+            "from": round(r["from_m"] - s0, 1),
+            "to": round(r["to_m"] - s0, 1),
+            "surface": r["surface"],  # ACR physical material name (PM_Surface<surface>)
+            # how the stretch looks: its look (core/surfaces.py ROAD_LOOKS) and the builder's style for it
+            # ([textured.<style>] in its visuals.toml); None: its kind's own
+            "look": r.get("look"),
+            "style": look_style(r["surface"], r.get("look")),
+            "code": codes[SURFACES[r["surface"]].mesh_material],
+            "from_start_m": round(max(r["from_m"], start) - start, 1),
+            "to_start_m": round(min(r["to_m"], finish) - start, 1),
+        }
+        for r in runs
+    ]
+
+
+def cut_runs(runs: list[dict], start: float, finish: float) -> list[dict]:
+    """The runs from start to finish (m, as theirs), the first and last cut there."""
+    return [
+        {**r, "from_m": max(r["from_m"], start), "to_m": min(r["to_m"], finish)}
+        for r in runs
+        if r["to_m"] > start and r["from_m"] < finish
+    ]
+
+
 def export_stage_ir(
     stage: Stage, from_m: float | None = None, to_m: float | None = None, ir_id: str | None = None
 ) -> Path:
@@ -674,6 +730,14 @@ def export_stage_ir(
     st = np.column_stack([X, Y, cl[:, 2]])  # stage frame, all vertices
 
     g = _gates(road, sec, st)
+    # the stage's other ways to drive it ([[variants]]), on the road built for this one: placed before the long work, so
+    # a point that does not fit is said at once; a section (from_m / to_m) has none
+    drives = []
+    if full and stage.config.variants:
+        from .variants import place_variants
+
+        drives = place_variants(stage, road, sec)
+    route_runs = stage.surface_runs(0.0, float(s[-1]), cl[:, :2], s)  # along the whole line
     # Pacenotes from the full-resolution centreline (plan = east, north)
     pacenotes = make_pacenotes(
         np.column_stack([st[:, 0], -st[:, 1]]),
@@ -683,7 +747,7 @@ def export_stage_ir(
         s0,
         edits=_pacenote_edits(stage, frame),
         z=st[:, 2] if stage.config.pacenotes.crests else None,
-        grip=road_grip(stage.surface_runs(0.0, float(s[-1]), cl[:, :2], s), s),
+        grip=road_grip(route_runs, s),
         gentle=stage.config.pacenotes.crests,
     )
     print(f"  pacenotes: {pacenote_summary(pacenotes)}")
@@ -699,12 +763,7 @@ def export_stage_ir(
     surface = stage.surface_at(s, cl[:, :2], s)  # per centreline vertex (mixed stages)
     rs_plan, ground = _roadside_and_ground(stage, road, dtm, rock_at, surface, start)
     runs = stage.surface_runs(s0, s1, cl[:, :2], s)
-    timed = [
-        {**r, "from_m": max(r["from_m"], start), "to_m": min(r["to_m"], finish)}
-        for r in runs
-        if r["to_m"] > start and r["from_m"] < finish
-    ]
-    menu_surface = stage.menu_surface(timed)  # ACR menu category and mix over the timed length
+    menu_surface = stage.menu_surface(cut_runs(runs, start, finish))  # ACR menu category and mix over the timed length
     # the road's look per vertex: a gravel ditch beside dirt is drawn in its soil
     drawn = _drawn_at(s, runs, menu_surface["category"])
     tree = cKDTree(g.c3[:, :2])
@@ -725,8 +784,8 @@ def export_stage_ir(
     out.mkdir(parents=True)
     write_glb(out / "collision.glb", pos, None, None, prims, mesh_name="collision")
     render = _vista(area, out, frame, st, tree, g.c3)
-    objects = _objects(
-        stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"]
+    objects, own = _objects(
+        stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"], drives
     )
     # Ground colour from aerial imagery (optional: needs the imagery layer)
     ge, gn = frame.to_proj(g.c3[:, 0], g.c3[:, 1])
@@ -813,6 +872,7 @@ def export_stage_ir(
             for m in meshes
         ],
         "objects": objects,  # roadside ([roadside]: guardrails, walls) and scenery ([scenery]: trees, buildings), or None
+        **drive_block(own),  # extension, with variants only: the full stage's own rally day items (#512)
         "render": render,
         "ground_bake": ground_bake,  # render/ground_bake/manifest.json summary (aerial imagery), or None
         # extension: render/land_cover/manifest.json summary; no key without a map (the rest of the file as it was)
@@ -823,21 +883,7 @@ def export_stage_ir(
         "structures": structures,  # extension: bridged spans on the road (stage metres), no deck/rail objects yet
         # extension: road surface per stretch, distances on the gates[].distance scale, codes as in collision.meshes
         "surface_mix": menu_surface["mix_pct"],  # extension: % of the timed length per ACR category
-        "surface_segments": [
-            {
-                "from": round(r["from_m"] - s0, 1),
-                "to": round(r["to_m"] - s0, 1),
-                "surface": r["surface"],  # ACR physical material name (PM_Surface<surface>)
-                # how the stretch looks: its look (core/surfaces.py ROAD_LOOKS) and the builder's style for it
-                # ([textured.<style>] in its visuals.toml); None: its kind's own
-                "look": r.get("look"),
-                "style": look_style(r["surface"], r.get("look")),
-                "code": surfaces[SURFACES[r["surface"]].mesh_material],
-                "from_start_m": round(max(r["from_m"], start) - start, 1),
-                "to_start_m": round(min(r["to_m"], finish) - start, 1),
-            }
-            for r in runs
-        ],
+        "surface_segments": surface_segments(runs, s0, start, finish, surfaces),
         "validation": {
             "ground_height_at_gates": {
                 "checked": len(g.d),
@@ -861,6 +907,12 @@ def export_stage_ir(
             "requested_start_m": sec.requested,
         },
     }
+    # extension: the menu's difficulty, estimated from the pacenotes, with its inputs (export/difficulty.py, #415)
+    ir["difficulty"] = difficulty.of(ir)
+    if drives:
+        from .variants import write_variants
+
+        ir["variants"] = write_variants(stage, out, ir, sec, route_runs, drives, frame, surfaces, own)
     (out / "stage.json").write_text(json.dumps(ir, ensure_ascii=False), encoding="utf-8")
     credits.write(stage, out / credits.FILE)  # who made it, the tool, the design's licence, the open data
 
@@ -923,13 +975,6 @@ def fit_terrain(make, budget: int = TERRAIN_BUDGET):
     m = sum(len(v) for v in prims.values())
     print(f"  terrain: {n:,} triangles is over {budget:,}: built again 8 m apart from 60 to 200 m off the road ({m:,})")
     return pos, prims
-
-
-def kept_road(line_m: float, start: float, finish: float, start_given: bool, stop: float | None) -> tuple[float, float]:
-    """The road built, (from, to) in m along the line: from the line start with a given start, else RUN_UP before it;
-    RUN_OUT past the stop, or past the finish without one (never past the line end)."""
-    s0 = 0.0 if start_given else max(0.0, start - RUN_UP)
-    return s0, min(line_m, (finish if stop is None else stop) + RUN_OUT)
 
 
 def place_start(s: np.ndarray, cl: np.ndarray, hw: np.ndarray, requested: float, given: bool) -> tuple[float, str]:

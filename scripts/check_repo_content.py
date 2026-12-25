@@ -26,11 +26,13 @@ IMAGE_DIRS = (  # images allowed only here
     "locations/",
     "examples/",
     "builder/docs/media/",
+    "builder/assets/rally-plate/",
     "src/acr_map_generator/gui/web/vendor/",
     "src/acr_map_generator/core/markers/",
 )
 # (no game art; builder/docs/media holds the upstream builder's three menu screenshots; gui/web/vendor holds the
-# icons of the bundled Leaflet)
+# icons of the bundled Leaflet; builder/assets/rally-plate holds our own art for the generated location logo and the
+# car's rally plates, drawn by the builder's scripts)
 FORBIDDEN_DIRS = ("data/", "out/", "private/", "local/")
 TEXT_EXT = {".md", ".py", ".toml", ".yml", ".yaml", ".txt", ".json", ".ps1", ".cfg", ".ini", ".kml", ".gpx", ".geojson"}
 ALLOWED_CONTROL = {9, 10, 13}  # tab, newline, carriage return

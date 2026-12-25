@@ -10,6 +10,7 @@
                       (asphalt / tarmac / concrete / cobblestones -> Tarmac, snow / ice -> Snow, else Gravel)
   - length          : `length_m`
   - start location  : `coordinates.start_geo` (the menu's StartLocation, fork extension)
+  - difficulty      : `difficulty.level` (1-10, the menu's DifficultyLevel, fork extension; its location's is the mean of its stages')
   - menu images     : route map, track map and elevation profile drawn from the IR (elevations are absolute, ElevationOffset 0)
 
   The new location copies a vanilla location of the same surface (Tarmac: Alsace, Gravel: Wales, Snow: Livigno) and keeps
@@ -26,14 +27,38 @@ param(
     [string]$ContentRoot = $(if ($env:ACRXS_CONTENT_ROOT) { $env:ACRXS_CONTENT_ROOT } else { 'AcrXs' }),
     [string]$LocationRow,                       # DT_TracksLocations row (default: the location name in PascalCase)
     [string]$LocationName,                      # menu text (default: location.name up to the first comma)
-    [string]$Description,                       # location info box (default: "<location.name>. Built from <attribution>.")
+    [string]$Description,                       # location info box (default: "<location.name>. Built from <attribution>."; ACRMG passes its own)
     [string]$Country,                           # DT_Countries row (default: from location.country)
     [ValidateSet('Gravel', 'Tarmac', 'Snow')][string]$Surface,
     [string]$Template,                          # vanilla DT_TracksLocations row to copy (default: by surface)
-    [string]$Tile,                              # vanilla DT_TracksLocationsBackgrounds row (default: the template's)
+    [string]$Tile,                              # vanilla DT_TracksLocationsBackgrounds row (default: -TilePng, else the template's)
+    [string]$TilePng,                           # fork extension: the location's own tile, any size (default: <IR>/menu/tile.png when it exists; none: the template's), cropped to 406x737 (MenuArt.Placed)
+    [double]$TileZoom = 1,                      # with a tile image: the crop made smaller by this (1 to 8; 1 = the largest crop)
+    [double]$TileX = 0.5,                       # with a tile image: the crop's centre, a share of the image's width
+    [double]$TileY = 0.5,                       # with a tile image: likewise, of its height
+    [string]$ArtPng,                            # fork extension: the stage's own art, any size (default: <IR>/menu/art.png when it exists; none: the template's pictures): its backdrop, banner and lobby picture
+    [double]$ArtZoom = 1,                       # with art: every crop made smaller by this (1 to 8)
+    [double]$ArtX = 0.5,                        # with art: the crops' centre, a share of the image's width
+    [double]$ArtY = 0.5,                        # with art: likewise, of its height
     [string]$Logo,                              # vanilla DT_TracksLocationsLogos row (default: a generated plate)
     [string]$LogoPng,                           # own logo image, any size (default: <IR>/menu/logo.png when it exists); fitted by scripts/location-logo-png.ps1
-    [string]$LogoColors = '#1F3A93,#FFFFFF',    # generated plate: "<plate>,<stripe>,..."
+    [switch]$NoOwnLogo,                         # the generated plate even when the IR has an own logo (<IR>/menu/logo.png): a style picked over it
+    [string]$LogoColors = '#1F3A93,#FFFFFF',    # no longer used (the generated plate's look is -LogoStyle); kept so old calls still work
+    [string]$LogoStyle,                         # the generated plate's style: assets/rally-plate/banner-round-<style>.png (default: charcoal-gold); also the frame's of -LogoFrame
+    [switch]$LogoFrame,                         # an own logo (-LogoPng) is put in the plate of -LogoStyle (scripts/location-logo-frame.ps1), not fitted as it is
+    [switch]$LogoNoTag,                         # with -LogoFrame: without the plate's ACRMG band
+    [double]$LogoZoom = 1,                      # with -LogoFrame: the image's size, 1 covering the plate (0.1 to 8; smaller shows the background)
+    [double]$LogoOffsetX = 0,                   # with -LogoFrame: the image's centre moved by a share of the plate's inside (right)
+    [double]$LogoOffsetY = 0,                   # with -LogoFrame: likewise (down)
+    [double]$LogoRotate = 0,                    # with -LogoFrame: the image turned clockwise, in degrees
+    [switch]$LogoText,                          # with -LogoFrame: "RALLY" and the location name written over the image
+    [ValidateSet('white', 'black')][string]$LogoTextColour = 'white',  # with -LogoText: the text's colour
+    [double]$LogoTextOffsetY = 0,               # with -LogoText: the text moved down by pixels of the 800x352 plate (up when negative)
+    [string]$LogoBackground,                    # with -LogoFrame: #rrggbb behind the image's transparent parts (default: the style's plate colour)
+    [switch]$NoPlates,                          # no rally plate banners on the cars (by default the location's round sticker and the door's wide banner, scripts/rally-plates.ps1)
+    [switch]$PlateNoBorder,                     # the door's wide banner without its border in the style's rim colour
+    [string]$PlatePng,                          # an own image on the door's wide banner (default: <IR>/menu/plate.png when it exists)
+    [string]$PlateOptions,                      # how: "tag=true;style=<style>;zoom=1;x=0;y=0;rotate=0;background=#rrggbb;text=false;text_colour=white;text_y=0" (spec Location.Plate)
     [string]$SkySection,                        # config/sky.toml section (default: the sun of the IR's start, coordinates.start_geo)
     [Nullable[double]]$SkyTimeZone,             # that sun's UTC offset in force there on its date (default: the longitude's hour)
     [string]$VisualStyle,                       # config/visuals.toml [textured.<style>]: tarmac_montecarlo, tarmac_alsace, tarmac_alsace_dark, tarmac_greece, gravel_hard (Hafren), gravel_fine (Loutraki), gravel_elatia, gravel_dirt, gravel_dirt_stony, gravel_dirt_dark, gravel_dirt_red (dirt roads), snow_vargasen (default: gravel_fine for a mostly GravelFine gravel stage, else by surface)
@@ -169,12 +194,89 @@ if (-not $Description) {
 $km = [math]::Round([double]$irJson.length_m / 1000, 3)
 $loc = [ordered]@{ Row = $LocationRow; Template = $Template; Name = $LocationName; Description = $Description }
 if ($Tile) { $loc.Tile = $Tile }
-if (-not $LogoPng -and (Test-Path (Join-Path $irDir 'menu\logo.png'))) { $LogoPng = Join-Path $irDir 'menu\logo.png' }
+else {
+    # fork extension (#457): the location's own tile, placed as the app shows it
+    if (-not $TilePng -and (Test-Path (Join-Path $irDir 'menu\tile.png'))) { $TilePng = Join-Path $irDir 'menu\tile.png' }
+    if ($TilePng -and $TilePng -ne 'none') {
+        $loc.TilePng = (Resolve-Path $TilePng).Path
+        if ($TileZoom -ne 1) { $loc.TileZoom = $TileZoom }
+        if ($TileX -ne 0.5) { $loc.TileX = $TileX }
+        if ($TileY -ne 0.5) { $loc.TileY = $TileY }
+    }
+}
+if (-not $LogoPng -and -not $NoOwnLogo -and (Test-Path (Join-Path $irDir 'menu\logo.png'))) { $LogoPng = Join-Path $irDir 'menu\logo.png' }
 if ($Logo) { $loc.Logo = $Logo }
-elseif ($LogoPng) { $loc.LogoPng = (Resolve-Path $LogoPng).Path }
-else { $loc.GenLogo = $true; $loc.LogoColors = $LogoColors }
+else {
+    if ($LogoStyle -and -not (Test-Path (Join-Path $PSScriptRoot "..\assets\rally-plate\banner-round-$LogoStyle.png"))) { throw "-LogoStyle ${LogoStyle}: no assets/rally-plate/banner-round-$LogoStyle.png" }
+    if ($LogoPng) {
+        $loc.LogoPng = (Resolve-Path $LogoPng).Path
+        if ($LogoFrame) {
+            $loc.LogoFrame = $true; $loc.LogoTag = -not $LogoNoTag
+            if ($LogoZoom -ne 1) { $loc.LogoZoom = $LogoZoom }
+            if ($LogoOffsetX -ne 0) { $loc.LogoOffsetX = $LogoOffsetX }
+            if ($LogoOffsetY -ne 0) { $loc.LogoOffsetY = $LogoOffsetY }
+            if ($LogoRotate -ne 0) { $loc.LogoRotate = $LogoRotate }
+            if ($LogoText) {
+                $loc.LogoText = $true; $loc.LogoTextColour = $LogoTextColour
+                if ($LogoTextOffsetY -ne 0) { $loc.LogoTextOffsetY = $LogoTextOffsetY }
+            }
+            if ($LogoBackground) {
+                if ($LogoBackground -notmatch '^#[0-9a-fA-F]{6}$') { throw "-LogoBackground ${LogoBackground}: #rrggbb" }
+                $loc.LogoBackground = $LogoBackground
+            }
+            if ($LogoStyle) { $loc.LogoStyle = $LogoStyle }
+        }
+    }
+    else {
+        $loc.GenLogo = $true; $loc.LogoColors = $LogoColors
+        if ($LogoStyle) { $loc.LogoStyle = $LogoStyle }
+    }
+}
+# an own image's options, "key=value;..." -> the spec's object (scripts/rally-plates.ps1)
+function PlateImage([string]$png, [string]$options, [string]$what) {
+    $o = [ordered]@{ Png = (Resolve-Path $png).Path }
+    $names = @{ tag = 'Tag'; style = 'Style'; zoom = 'Zoom'; x = 'OffsetX'; y = 'OffsetY'; rotate = 'Rotate'
+        background = 'Background'; text = 'Text'; text_colour = 'TextColour'; text_y = 'TextOffsetY' }
+    foreach ($kv in @($options -split ';' | ? { $_.Trim() })) {
+        $k, $v = $kv -split '=', 2
+        $k = $k.Trim(); $v = "$v".Trim()
+        if (-not $names.ContainsKey($k)) { throw "-${what}Options: unknown key '$k' (one of $($names.Keys -join ', '))" }
+        $o[$names[$k]] = switch ($k) {
+            { $_ -in 'tag', 'text' } { $v -eq 'true' }
+            { $_ -in 'zoom', 'x', 'y', 'rotate', 'text_y' } { [double]::Parse($v, [Globalization.CultureInfo]::InvariantCulture) }
+            'style' { if (-not (Test-Path (Join-Path $PSScriptRoot "..\assets\rally-plate\banner-round-$v.png"))) { throw "-${what}Options style ${v}: no such style" }; $v }
+            'background' { if ($v -notmatch '^#[0-9a-fA-F]{6}$') { throw "-${what}Options background ${v}: #rrggbb" }; $v }
+            'text_colour' { if ($v -notin 'white', 'black') { throw "-${what}Options text_colour ${v}: white or black" }; $v }
+        }
+    }
+    $o
+}
+if (-not $NoPlates) {
+    $loc.Plates = $true
+    if ($PlateNoBorder) { $loc.PlateBorder = $false }
+    if (-not $PlatePng -and (Test-Path (Join-Path $irDir 'menu\plate.png'))) { $PlatePng = Join-Path $irDir 'menu\plate.png' }
+    if ($PlatePng) { $loc.Plate = PlateImage $PlatePng $PlateOptions 'Plate' }
+    if (-not $Logo -and $LogoStyle -and -not $loc.LogoStyle) { $loc.LogoStyle = $LogoStyle }   # the plates follow the style
+}
 if ($Country) { $loc.Country = $Country }
 $loc.Surface = $Surface
+
+# fork extension: the IR's variants (a shorter one, the other direction), rows of their own under the same track, each with
+# its own data layers (below; tools/acr-ref/Variants.cs)
+$variants = @([ordered]@{ Row = "${Id}FullForward"; Template = 'WelesS4HafrenSouthFullForward'; Length = $km })
+$irOf = @{ '' = $irJson }   # each row's Stage IR, by its variant's name ('' the full stage)
+if (@($irJson.variants | ? { $_ }).Count) {
+    foreach ($v in $irJson.variants) {
+        $row = [ordered]@{
+            Row = "${Id}_$($v.name)"; Template = "WelesS4HafrenSouthFull$(if ($v.reverse) { 'Reverse' } else { 'Forward' })"
+            Length = [math]::Round([double]$v.length_m / 1000, 3); Ir = $v.name
+        }
+        $irOf[$v.name] = Get-Content (Join-Path $irDir $v.file) -Raw -Encoding utf8 | ConvertFrom-Json
+        $geo = $irOf[$v.name].coordinates.start_geo   # its own start
+        if ($geo) { $row.Start = [ordered]@{ Latitude = [double]$geo.lat; Longitude = [double]$geo.lon } }
+        $variants += $row
+    }
+}
 
 $spec = [ordered]@{
     Id       = $Id
@@ -183,7 +285,7 @@ $spec = [ordered]@{
     Location = $loc
     # Track.Name / Variants[].Name / StageName: left empty, acr-additive reads them from the IR's `name`
     Track    = [ordered]@{ Template = 'WalesS4HafrenSouth' }
-    Variants = @([ordered]@{ Row = "${Id}FullForward"; Template = 'WelesS4HafrenSouthFullForward'; Length = $km })
+    Variants = $variants
     Clone    = [ordered]@{
         Packages = [ordered]@{
             '/Game/Levels/WalesS4HafrenSouth' = "/Game/$ContentRoot/Stages/$Id/$Id"
@@ -197,9 +299,41 @@ $spec = [ordered]@{
         }
     }
 }
+# fork extension: the own data layers of the stage and of each variant, two each as the game's variants have (acr-ref
+# DataLayers.cs, docs/ir-stages.md): copies of Hafren's forward gameplay layer asset below the stage's level, new instances
+# in its WorldDataLayers. stage-build puts that one's gameplay cell and its marshals' cells in the GameplayActors one (its
+# Drive: "full" or the variant's name); RallyProps is empty for now. Each row loads its own through new DT_DataLayers rows
+$layerDir = "/Game/$ContentRoot/Stages/$Id/$Id"
+$spec.OwnLayers = @()
+$spec.DataLayers = @()
+foreach ($row in $variants) {
+    $sfx = if ($row.Ir) { "_$($row.Ir)" } else { '' }
+    $spec.OwnLayers += [ordered]@{ Asset = "DL_${Id}${sfx}GameplayActors"; Drive = $(if ($row.Ir) { $row.Ir } else { 'full' }) }
+    $spec.OwnLayers += [ordered]@{ Asset = "DL_${Id}${sfx}RallyProps"; Cells = @() }
+    $spec.DataLayers += @(foreach ($kind in 'RallyProps', 'GameplayActors') {
+        [ordered]@{ Row = "${Id}${sfx}$kind"; Asset = "$layerDir/DL_${Id}${sfx}$kind.DL_${Id}${sfx}$kind" }
+    })
+    $row.DataLayers = @("${Id}${sfx}RallyProps", "${Id}${sfx}GameplayActors")   # the game's order: RallyProps, GameplayActors
+}
 # the menu's start location (fork extension, MenuInfo.cs): the IR's start_geo, at the timing start
 if ($irJson.coordinates.start_geo) {
     $spec.Variants[0].Start = [ordered]@{ Latitude = [double]$irJson.coordinates.start_geo.lat; Longitude = [double]$irJson.coordinates.start_geo.lon }
+}
+foreach ($row in $spec.Variants) {
+    $d = $irOf[$(if ($row.Ir) { $row.Ir } else { '' })].difficulty   # each row's own (a variant's from its file)
+    # the menu's difficulty (fork extension, MenuDifficulty.cs): the IR's estimate from its pacenotes; without one, Hafren's 7
+    if ($d -and $null -ne $d.level) {
+        $level = [int]$d.level
+        if ($level -lt 1 -or $level -gt 10) { throw "difficulty.level must be 1-10: $level" }
+        $row.DifficultyLevel = $level
+    }
+    # the menu's road width (fork extension, MenuRoadWidth.cs): the IR's median width of the timed gates, to 0.1 m as the game
+    # shows it; without one, Hafren's 4.5
+    if ($d -and $null -ne $d.width_m) {
+        $width = [math]::Round([double]$d.width_m, 1)
+        if ($width -le 0 -or $width -gt 50) { throw "difficulty.width_m must be 0-50 m: $width" }
+        $row.RoadWidth = $width
+    }
 }
 if ($SkySection) { $spec.SkySection = $SkySection }
 elseif ($irJson.coordinates.start_geo) {
@@ -223,7 +357,17 @@ if ($ReplayCameras) { $spec.ReplayCameras = $true }   # fork extension
 if ($GroundOffset -ne 0) { $spec.GroundOffset = $GroundOffset }
 if ($ServicePark -ne 'none') { $spec.ServicePark = $ServicePark }
 # IR elevations are absolute (metres above sea level), so the menu's min / max / start elevation need no offset
-if (-not $NoMenuImages) { $spec.Menu = [ordered]@{ Images = $true; ElevationOffset = 0 } }
+if (-not $NoMenuImages) {
+    $spec.Menu = [ordered]@{ Images = $true; ElevationOffset = 0 }
+    # fork extension (#457): the stage's own art for its backdrop, banner and lobby picture, placed as the app shows it
+    if (-not $ArtPng -and (Test-Path (Join-Path $irDir 'menu\art.png'))) { $ArtPng = Join-Path $irDir 'menu\art.png' }
+    if ($ArtPng -and $ArtPng -ne 'none') {
+        $spec.Menu.ArtPng = (Resolve-Path $ArtPng).Path
+        if ($ArtZoom -ne 1) { $spec.Menu.ArtZoom = $ArtZoom }
+        if ($ArtX -ne 0.5) { $spec.Menu.ArtX = $ArtX }
+        if ($ArtY -ne 0.5) { $spec.Menu.ArtY = $ArtY }
+    }
+}
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $out = Join-Path $OutDir "$($Id.ToLowerInvariant()).json"

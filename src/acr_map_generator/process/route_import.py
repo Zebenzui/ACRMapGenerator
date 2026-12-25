@@ -60,6 +60,7 @@ from ..core.trace import (
     stage_labels,
     surface_hint,
 )
+from ..native_terrain_texturing import start_text
 from .route import SNAP_WARN_M, Node, RoadGraph, _dijkstra, _key
 
 MATCH_SIGMA_M = 20.0  # edge cost grows with (distance to trace / sigma)^2
@@ -1013,8 +1014,11 @@ def stage_text(
     title: str | None = None,  # the stage's name if renamed (GUI), else the line / folder name
     place: str | None = None,  # the stage's place if edited (GUI), else the folder description / name after the code
     author: dict | None = None,  # the route file's author: {name, email, url}
+    check: bool = True,
 ) -> str:
-    """The stage file with [route], [timing] and [source] replaced (and, for a new file, names filled in)."""
+    """The stage file with [route], [timing] and [source] replaced (and, for a new file, names filled in). check: the
+    whole file checked too (the stage file before and after), as it is written; without, only the tables written (to
+    compare it with the file, Session.route_changed)."""
     comment = [
         f"From `import-route` ({a.desc}): the line is {a.route_km:.2f} km, from the line start to the line end;",
         "it is in the stage's route file and the build uses it as the road's centre line.",
@@ -1056,11 +1060,14 @@ def stage_text(
         new_text = set_keys(new_text, "export.package", {"id": package_id(a.stage_id)})
     if created:  # the stage's working CRS (its country's, core.crs), whatever the template says
         new_text = set_keys(new_text, "terrain", {"crs": a.crs})
+        new_text = start_text(new_text, (read_location(project_of(path)) or location or {}).get("country"))
 
     # checks: the result parses and the written tables are valid
     new_raw = tomllib.loads(new_text)
     RouteConfig.model_validate(new_raw["route"])
     Timing.model_validate(new_raw.get("timing", {}))
+    if not check:
+        return new_text
     loc = read_location(project_of(path)) or location  # the project file's [location], or the one it will get
     try:
         parse_stage(text, str(path), loc)

@@ -27,6 +27,10 @@ const v3 = {
   scene3d: null,
   line: null, // { pts: Vector3[], s: number[] } the centre line with distances
   drive: { on: false, playing: false, s: 0, speed: "auto", v: 0 }, // speed: km/h, or "auto" (the bends'); v: m/s now
+  many: false, // several stages shown together (the location): no drive
+  ir: null, // the shown stage's {start, finish} (distances on the line), stage id and drive: runOn starts from them
+  endS: null, // where the drive stops, when not at the end of the line (a variant's stop, runOn)
+  noDrive: "", // why the drive is not offered now (its button's tip), from the one showing it; "": it is
   profile: null, // auto: the speed the road allows at each centre-line point (m/s)
   notes: { view: null, group: null, calls: [], groups: [], key: "", voice: localStorage.getItem("acrmg.voice.on") === "1" }, // the calls (Pacenotes)
   last: 0,
@@ -89,13 +93,15 @@ function status(key, opts) {
 }
 
 // --- loading stages: one (orbit or drive) or several together (the location) ---
-async function show(keys) {
+// drive: one stage's [[variants]] one (by name), its road on the full stage's level (6 · Build, #530)
+async function show(keys, drive = null) {
   keys = [].concat(keys);
+  if (keys.length !== 1) drive = null;
   if (!v3.renderer) init();
   v3.visible = true;
   v3.box.hidden = false;
   resize();
-  const id = keys.join("\n");
+  const id = keys.join("\n") + (drive ? `\n@${drive}` : "");
   if (v3.key === id && v3.root) return showPlayer(); // another step may show it now
   v3.key = id;
   clear();
@@ -104,9 +110,13 @@ async function show(keys) {
   const scs = [];
   for (const k of keys) {
     try {
-      const sc = await window.pywebview.api.scene3d(k);
+      const sc = drive ? await window.pywebview.api.scene3d(k, null, drive) : await window.pywebview.api.scene3d(k);
       if (sc && sc.error) throw new Error(sc.error);
       if (sc.exists) scs.push(sc);
+      else if (sc.drive) {
+        status("map.v3.driveNotBuilt");
+        return;
+      }
     } catch (e) {
       if (keys.length === 1) {
         status("map.v3.cannotShow", { error: e.message });
@@ -124,6 +134,9 @@ async function show(keys) {
   v3.root = new THREE.Group();
   v3.scene.add(v3.root);
   document.getElementById("v3-rally").hidden = true; // until a stage has rally items
+  document.getElementById("v3-ground").hidden = !scs.some((sc) => sc.native_ground); // the game's Ground look to switch to
+  v3.groundChoice = null; // each stage as its own Ground look setting, until a button says otherwise
+  v3.groundOwn = scs.some((sc) => sc.native_ground && sc.native_ground.enabled);
   const groups = scs.map((sc) => {
     const g = new THREE.Group();
     g.position.set(sc.origin.easting - o0.easting, 0, -(sc.origin.northing - o0.northing));
@@ -134,7 +147,8 @@ async function show(keys) {
   });
   placeCamera(scs, groups);
   applyEdges();
-  document.getElementById("v3-mode-drive").disabled = scs.length !== 1;
+  v3.many = scs.length !== 1;
+  showDriveButton();
   if (v3.line) {
     v3.profile = speedProfile(v3.line);
     // the start line: the drive begins there (the countdown too)
@@ -142,13 +156,15 @@ async function show(keys) {
     v3.startS = st ? project([(st.left[0] + st.right[0]) / 2, (st.left[2] + st.right[2]) / 2]) : null;
     const fin = scs[0].timing.find((t) => t.type === "finish");
     v3.finishS = fin ? project([(fin.left[0] + fin.right[0]) / 2, (fin.left[2] + fin.right[2]) / 2], v3.line.s[v3.line.s.length - 1], 400) : null;
-    v3.drive.s = v3.startS ?? 0;
+    v3.endS = null;
+    v3.ir = { start: v3.startS, finish: v3.finishS, stage: scs.length === 1 ? scs[0].stage_id : null, drive };
     const route = ribbon(0, v3.line.s[v3.line.s.length - 1], "#ffffff", 3.5, 2, 2.5);
     route.material.opacity = 0.75;
     route.layers.set(1);
     route.renderOrder = 4;
     v3.root.add(route);
-    applyNotes();
+    applyNotes(); // a variant's calls (Pacenotes): its start, finish and stop on this line (runOn)
+    v3.drive.s = v3.startS ?? 0;
     showPlayer();
     placeCar(false); // the car at the start, the view as placed
   }
@@ -166,6 +182,8 @@ async function show(keys) {
         tex.anisotropy = v3.renderer.capabilities.getMaxAnisotropy();
       }
     }
+    const ng = sc.native_ground;
+    const cover = ng && ng.cover ? await loadCover(ng.cover) : null;
     if (run !== v3.loading) return;
     status("map.v3.loadingTerrain", what);
     try {
@@ -174,20 +192,22 @@ async function show(keys) {
       gl.scene.traverse((o) => {
         if (!o.isMesh) return;
         const g = o.geometry;
+        const code = o.material && o.material.name; // the collision mesh's material: the surface code
         g.computeVertexNormals();
         markCovered(g, groups[i].position, covered);
         if (tex) drapeUV(g, sc.ground.bounds_xz);
         // the stencil marks where the corridor's terrain is drawn: the coarse distant terrain stays out of there
-        o.material = new THREE.MeshLambertMaterial({
-          map: tex,
-          color: tex ? 0xffffff : 0x8a9a70,
-          stencilWrite: true,
-          stencilRef: 1,
-          stencilZPass: THREE.ReplaceStencilOp,
-        });
+        const stencil = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
+        const aerial = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8a9a70, ...stencil });
+        o.material = aerial;
+        if (ng) {
+          groundColours(g, code, ng, cover, sc.level_gates || sc.gates); // a variant's: on the level's gates (#530)
+          o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...stencil }), own: ng.enabled };
+        }
         o.renderOrder = 0;
       });
       groups[i].add(gl.scene);
+      applyGround();
     } catch (e) {
       status("map.v3.terrainError", { error: e.message });
       if (scs.length === 1) return;
@@ -231,13 +251,16 @@ function clear() {
     v3.scene.remove(v3.root);
     v3.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (o.material.map) o.material.map.dispose();
-        o.material.dispose();
+      // a mesh can have several (the car's mirrors: an array, whose .map is the array's own)
+      for (const m of [].concat(o.material || [])) {
+        if (m.map) m.map.dispose();
+        m.dispose();
       }
     });
   }
   v3.root = null;
+  v3.ir = null; // its timing (runOn)
+  v3.endS = null;
   v3.car = null; // with the scene
   v3.line = null;
   v3.profile = null;
@@ -250,6 +273,8 @@ function clear() {
 
 function hide() {
   v3.visible = false;
+  v3.noDrive = ""; // asked by the one showing it: the next one asks again
+  showDriveButton();
   if (v3.box && v3.box.contains(document.activeElement)) document.activeElement.blur(); // the map's keys work again
   if (v3.box) v3.box.hidden = true;
   if (v3.drive.playing) setPlaying(false);
@@ -309,6 +334,100 @@ function dropCovered(g, covered) {
     if (!inside) keep.push(a, b, c);
   }
   g.setIndex(keep);
+}
+
+// the Ground look's land cover map (builds/ground_look.py cover_image): its pixels, to look a point up in
+async function loadCover(cover) {
+  try {
+    const img = await new THREE.ImageLoader().loadAsync(cover.url);
+    const cv = document.createElement("canvas");
+    cv.width = img.width;
+    cv.height = img.height;
+    const g = cv.getContext("2d");
+    g.drawImage(img, 0, 0);
+    return { px: g.getImageData(0, 0, cv.width, cv.height).data, w: cv.width, h: cv.height, b: cover.bounds_xz };
+  } catch {
+    return null;
+  }
+}
+
+// the distance along the line (the gates' scale) of the gate nearest a point: gates [[left, right, distance]] in cells
+// of GATE_CELL m, looked up in the cell and the eight around it (gates are 10 m apart; a verge is a few metres off them)
+const GATE_CELL = 25;
+function nearestGate(gates) {
+  const cells = new Map();
+  const key = (x, z) => `${Math.floor(x / GATE_CELL)},${Math.floor(z / GATE_CELL)}`;
+  for (const [l, r, d] of gates) {
+    const x = (l[0] + r[0]) / 2,
+      z = (l[2] + r[2]) / 2,
+      k = key(x, z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push([x, z, d]);
+  }
+  return (x, z) => {
+    const cx = Math.floor(x / GATE_CELL),
+      cz = Math.floor(z / GATE_CELL);
+    let best = Infinity,
+      at = null;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (const [gx, gz, d] of cells.get(`${cx + i},${cz + j}`) || []) {
+          const e = (gx - x) ** 2 + (gz - z) ** 2;
+          if (e < best) (best = e), (at = d);
+        }
+    return at;
+  };
+}
+
+// the Ground look (builds/ground_look.py): each vertex in its class's colour, as the builder sorts the terrain
+// (NativeGround.cs): a code with a colour of its own (the road, the verge, the linings), else on the terrain by its slope
+// (rock, then dirt), else by the land cover map, else grass. Beside a road whose look has a worn edge (ng.worn), the
+// verge, the edge strip and the unlined ditches (ng.open) are the terrain there too, as the builder draws them. The
+// builder sorts whole triangles; the colours here run between the vertices.
+function groundColours(g, code, ng, cover, gates) {
+  const c = (hex) => new THREE.Color(hex);
+  const cls = { grass: c(ng.classes.grass), dirt: c(ng.classes.dirt), rock: c(ng.classes.rock) };
+  const p = g.attributes.position,
+    n = g.attributes.normal;
+  const out = new Float32Array(p.count * 3);
+  const own = code !== ng.terrain ? c(ng.codes[code] || ng.classes.grass) : null;
+  const opens = own && ng.worn.length && ng.open.includes(code); // drawn as the ground where the edge is worn
+  const gateAt = opens ? nearestGate(gates) : null;
+  const worn = (d) => d !== null && ng.worn.some(([a, b]) => d >= a && d <= b);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    let col = opens && worn(gateAt(p.getX(i), p.getZ(i))) ? null : own;
+    if (!col) {
+      const deg = (Math.acos(Math.min(1, Math.abs(n.getY(i)))) * 180) / Math.PI;
+      if (deg >= ng.rock_slope_deg) col = cls.rock;
+      else if (deg >= ng.dirt_slope_deg) col = cls.dirt;
+      else if (cover) {
+        const [x0, z0, x1, z1] = cover.b;
+        const u = Math.floor(((p.getX(i) - x0) / (x1 - x0)) * cover.w),
+          v = Math.floor(((p.getZ(i) - z0) / (z1 - z0)) * cover.h);
+        const k = (v * cover.w + u) * 4;
+        if (u >= 0 && v >= 0 && u < cover.w && v < cover.h && cover.px[k + 3] > 0) {
+          col = tmp.setRGB(cover.px[k] / 255, cover.px[k + 1] / 255, cover.px[k + 2] / 255, THREE.SRGBColorSpace);
+        }
+      }
+      if (!col) col = cls.grass;
+    }
+    out[3 * i] = col.r;
+    out[3 * i + 1] = col.g;
+    out[3 * i + 2] = col.b;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(out, 3));
+}
+
+// the ground: the game's Ground look as plain colours, or the aerial imagery. Each stage starts as its own setting
+// (2 · Terrain); a button shows every stage the other way, until the view loads again
+function applyGround() {
+  const native = v3.groundChoice ?? v3.groundOwn;
+  document.querySelectorAll("#v3-ground button").forEach((b) => b.classList.toggle("on", (b.dataset.look === "native") === native));
+  if (v3.root) v3.root.traverse((o) => {
+    const l = o.userData.looks;
+    if (l) o.material = (v3.groundChoice ?? l.own) ? l.native : l.aerial;
+  });
 }
 
 // planar UVs: the aerial texture is north up over bounds (x0, z0, x1, z1)
@@ -394,7 +513,10 @@ const ROADSIDE_COLOURS = {
   rally_white: 0xf2f2f2,
   rally_blue: 0x1e66ff,
   rally_wood: 0x8d6e3f,
+  rally_wire: 0x8f969c, // the barbed wire's
+  rally_net: 0xe85c10, // the safety netting's
   rally_hay: 0xd4a94a,
+  rally_wrapped: 0x4a4d50, // the wrapped bale's
   rally_cone: 0xff6d2e,
   rally_person: 0x4f6fb5,
   // the parked vehicles' (rally_kinds.js RALLY_PAINT)
@@ -749,39 +871,202 @@ function showPlayer() {
   showCards();
   drawCar();
 }
-// a small car, see-through: a hot hatch's proportions (4.08 x 1.80 x 1.44 m, wheelbase 2.58 m), not any maker's
-// design: its side drawn (length along x, height y) and drawn out to its width; the nose along +z
+// the car: a low-poly rally hatchback, opaque and flat-shaded, a hatchback's proportions and not any maker's design.
+// Drawn from side profiles (along the car, up) drawn out to a width, the nose along +z, the ground at y = 0; sizes in
+// metres. The profiles' positions along the car are on a 4.08 m drawing (-2.04 the rear bumper), scaled to its length.
+const CAR = {
+  length: 3.57, wheelbase: 2.23, width: 1.68,
+  belt: 1.02, beltRise: 0.04, roof: 1.49, roofDrop: 0.05, glassTaper: 0.02, roofBack: -1.6, screen: 1.07,
+  nose: 0.65, wheel: 0.345, wheelSides: 20, flare: 0.095,
+  archBand: 0.11, archGap: 0.105, archSides: 24, archFoot: -0.12, archFlat: 0.98, archCorner: 0.24,
+  spoilerLen: 0.23, spoilerAngle: 6,
+  diffLen: 0.21, diffAngle: 6, diffWidth: 1.34, diffFins: 4, diffFinH: 0.04,
+  lipOut: 0.115, lipH: 0.045, lipWidth: 1.81,
+  wingText: "ACRMG", wingTextSize: 0.94, wingTextX: 0.01, wingHeight: 0.18, wingSpan: 1.65, wingZ: -0.2, wingChord: 0.35, wingAngle: -10,
+  mirrorW: 0.205, mirrorH: 0.075, mirrorZ: 0.39, mirrorY: 0.13, mirrorAngle: 1, mirrorDepth: 0.1, mirrorNose: 11, mirrorNoseV: -2,
+  headW: 0.33, headH: 0.02, tailW: 0.05, tailH: 0.3, tailY: 0.86, tailIn: 0.09, podLamps: 4, podSize: 0.035,
+  scoopZ: 0, scoopLen: 0.45, scoopH: 0.07, scoopW: 0.45,
+  paint: 0x6382b4, glass: 0x16222c, trim: 0x0c0c0c, rim: 0x9aa0a6,
+};
 function makeCar() {
+  const P = CAR;
   const g = new THREE.Group();
-  const paint = new THREE.MeshLambertMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.6, depthWrite: false });
-  const glass = new THREE.MeshLambertMaterial({ color: 0x1b2a38, transparent: true, opacity: 0.65, depthWrite: false });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.8, depthWrite: false });
-  const side = (pts, width, mat, bevel = 0.06) => {
-    const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 });
-    geo.translate(0, 0, -(width - 2 * bevel) / 2);
-    const m = new THREE.Mesh(geo, mat);
-    m.rotation.y = -Math.PI / 2; // its length (x) along +z
-    g.add(m);
-  };
-  // the body to the belt line: the rear bumper, the belt rising a little, the bonnet sloping to the nose
-  side([[-2.0, 0.24], [-2.02, 0.62], [-1.98, 0.96], [0.95, 1.0], [1.75, 0.86], [2.0, 0.7], [2.0, 0.34], [1.85, 0.24]], 1.8, paint);
-  // the glasshouse, narrower: the steep hatch, the roof, the raked windscreen
-  side([[-1.95, 0.98], [-1.66, 1.38], [-1.5, 1.44], [0.12, 1.44], [0.95, 1.0]], 1.5, glass, 0.08);
-  // a roof spoiler over the hatch
-  const sp = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.06, 0.34), paint);
-  sp.position.set(0, 1.46, -1.72);
-  sp.rotation.x = -0.12;
-  g.add(sp);
-  for (const x of [-0.8, 0.8])
-    for (const z of [-1.29, 1.29]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 20), dark);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(x, 0.32, z);
-      g.add(w);
+  const k = P.length / 4.08, hw = P.width / 2, r = P.wheel, wz = P.wheelbase / 2, rad = Math.PI / 180;
+  const mat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+  const paint = mat(P.paint), glass = mat(P.glass), dark = mat(P.trim), rim = mat(P.rim), mirrorGlass = mat(0x050505);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff4d0 }); // lit, as at dusk
+  const tail = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+  // a profile drawn out to a width, centred; narrow, if given, scales the width by the position along the car
+  const side = (pts, width, m, x = 0, s = k, narrow = null) => {
+    const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, y]) => new THREE.Vector2(a * s, y))), { depth: width, bevelEnabled: false });
+    geo.translate(0, 0, -width / 2);
+    if (narrow) {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) * narrow(pos.getX(i)));
+      geo.computeVertexNormals();
     }
-  g.renderOrder = 10;
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.rotation.y = -Math.PI / 2; // its length along +z
+    mesh.position.x = x;
+    g.add(mesh);
+  };
+  const box = (w, h, d, m, x, y, z, rx = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z * k);
+    mesh.rotation.x = rx;
+    g.add(mesh);
+    return mesh;
+  };
+  // the window line: the belt rising to the back, the roof dropping; the glasshouse narrowing to the back
+  const bf = P.belt - P.beltRise / 2, br = P.belt + P.beltRise / 2, rf = P.roof, rr = P.roof - P.roofDrop;
+  const roofAt = (a) => rr + ((rf - rr) * (a - P.roofBack)) / (0.02 - P.roofBack);
+  const gFront = P.screen * k, gBack = -1.98 * k;
+  const taper = (x) => 1 - P.glassTaper * Math.min(1, Math.max(0, (gFront - x) / (gFront - gBack)));
+  // the rear underside: flat to zh, then rising along the diffuser to the bumper's end
+  const zh = Math.min(-1.0, -2.08 + P.diffLen / k), rise = Math.min(0.36, P.diffLen * Math.tan(P.diffAngle * rad));
+  const yAt = (a) => (a >= zh ? 0.2 : 0.2 + (rise * (zh - a)) / (zh + 2.08));
+  // the body to the belt line, the bonnet sloping to a blunt nose
+  side([[zh, 0.2], [-2.06, yAt(-2.06)], [-2.06, 0.58], [-2.0, br], [P.screen, bf], [1.8, (bf + P.nose) / 2], [2.04, P.nose], [2.06, 0.34], [1.92, 0.2]], P.width, paint);
+  // a dark sill between the wheels, the bumpers' lower edge, the floor
+  const sill = Math.max(0.05, (wz - r - 0.1) / k);
+  side([[-sill, 0.2], [-sill, 0.36], [sill, 0.36], [sill, 0.2]], P.width + 0.02, dark);
+  const rear = [[-2.08, yAt(-2.08)], [-2.08, 0.4], [-1.86, 0.4], [-1.86, yAt(-1.86)]];
+  if (zh > -2.08 && zh < -1.86) rear.push([zh, 0.2]);
+  if (yAt(-2.08) < 0.39) side(rear, P.width + 0.02, dark);
+  side([[1.86, 0.2], [1.86, 0.4], [2.08, 0.4], [2.07, 0.2]], P.width + 0.02, dark);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(P.width, 0.02, (2.04 - zh) * k), dark);
+  floor.position.set(0, 0.19, ((2.04 + zh) / 2) * k);
+  g.add(floor);
+  // the glasshouse and the roof over it, in the body's colour
+  side([[-1.98, br - 0.01], [P.roofBack - 0.14, rr - 0.06], [P.roofBack, rr], [0.02, rf], [P.screen, bf + 0.01]], P.width - 0.32, glass, 0, k, taper);
+  side([[P.roofBack - 0.02, rr - 0.01], [P.roofBack + 0.03, rr + 0.03], [-0.02, rf + 0.03], [0.04, rf - 0.01]], P.width - 0.42, paint, 0, k, taper);
+  // a roof scoop, open forward
+  {
+    const f = P.scoopZ, back = f - P.scoopLen / k, top = roofAt(f) + 0.03;
+    side([[back, roofAt(back) + 0.03], [f - 0.02, top + P.scoopH], [f, top]], P.scoopW, paint);
+    box(P.scoopW * 0.8, P.scoopH * 0.6, 0.01, dark, 0, top + P.scoopH * 0.5, f - 0.005);
+  }
+  // the arches: round over the front half, a box over the back with its corner rounded; the opening round
+  const arch = (z) => {
+    const n = P.archSides, ri = r + P.archGap, ro = ri + P.archBand, fy = r + P.archFoot, h = P.archFlat;
+    const at = (radius, i, m) => { const a = (i / m) * Math.PI; return [z + radius * Math.cos(a), r + radius * Math.sin(a) * h]; };
+    const half = Math.max(1, Math.round(n / 2)), top = r + ro * h, c = Math.min(P.archCorner, ro * 0.95, top - fy - 0.01);
+    const pts = [[z + ro, fy]];
+    for (let i = 0; i <= half; i++) pts.push(at(ro, i, half * 2));
+    for (let i = 0; i <= half; i++) {
+      const a = Math.PI / 2 + (i / half) * (Math.PI / 2);
+      pts.push([z - ro + c + c * Math.cos(a), top - c + c * Math.sin(a)]);
+    }
+    pts.push([z - ro, fy], [z - ri, fy]);
+    for (let i = n; i >= 0; i--) pts.push(at(ri, i, n));
+    pts.push([z + ri, fy]);
+    return pts;
+  };
+  const ax = hw - 0.01 + P.flare / 2;
+  for (const z of [-wz, wz]) for (const s of [-1, 1]) side(arch(z), P.flare, paint, s * ax, 1);
+  // a spoiler off the roof's back edge, its trailing edge up a little
+  const spoiler = new THREE.Mesh(new THREE.BoxGeometry((P.width - 0.4) * taper(P.roofBack * k), 0.04, P.spoilerLen).translate(0, 0, -P.spoilerLen / 2), dark);
+  spoiler.position.set(0, rr + 0.02, P.roofBack * k);
+  spoiler.rotation.x = P.spoilerAngle * rad;
+  g.add(spoiler);
+  // a diffuser under the rear bumper, its back raised, with fins under it
+  const diff = new THREE.Mesh(new THREE.BoxGeometry(P.diffWidth, 0.02, P.diffLen).translate(0, 0, -P.diffLen / 2), dark);
+  diff.position.set(0, 0.2, -2.08 * k + P.diffLen);
+  diff.rotation.x = P.diffAngle * rad;
+  for (let i = 0; i < P.diffFins; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, P.diffFinH, P.diffLen).translate(0, -P.diffFinH / 2, -P.diffLen / 2), dark);
+    fin.position.x = (i / (P.diffFins - 1) - 0.5) * (P.diffWidth - 0.1);
+    diff.add(fin);
+  }
+  g.add(diff);
+  // a lip under the front bumper
+  const lipD = 0.3 + P.lipOut;
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(P.lipWidth, P.lipH, lipD), dark);
+  lip.position.set(0, 0.2 - P.lipH / 2, 2.07 * k + P.lipOut - lipD / 2);
+  g.add(lip);
+  // the rear wing on two stands, with end plates, the project's name on it
+  {
+    const y = rr + P.wingHeight, z = P.roofBack - 0.06 + P.wingZ / k, tilt = -P.wingAngle * rad;
+    const wing = box(P.wingSpan, 0.05, P.wingChord, dark, 0, y, z, tilt);
+    for (const s of [-1, 1]) {
+      box(0.05, P.wingHeight, 0.1, dark, s * 0.4, rr + P.wingHeight / 2, z + 0.08);
+      box(0.03, 0.14, P.wingChord + 0.04, dark, (s * P.wingSpan) / 2, y, z, tilt);
+    }
+    wing.add(wingLabel(P));
+  }
+  // headlights along the nose's slope, a dark grille, a pod of small lamps on the bumper
+  for (const s of [-1, 1]) box(P.headW, P.headH, 0.12, lamp, s * (hw - 0.29), P.nose + 0.08, 1.94, 0.6);
+  box(1.0, 0.16, 0.04, dark, 0, 0.52, 2.06);
+  for (let i = 0; i < P.podLamps; i++) {
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(P.podSize, P.podSize, 0.05, 8), lamp);
+    l.rotation.x = Math.PI / 2;
+    l.position.set((i - (P.podLamps - 1) / 2) * 0.24, 0.52, 2.09 * k);
+    g.add(l);
+  }
+  for (const s of [-1, 1]) {
+    // tail lights
+    box(P.tailW, P.tailH, 0.04, tail, s * (hw - P.tailIn - P.tailW / 2), P.tailY, -2.03);
+    // mirrors: a painted housing, its front cut back toward the outer end and the bottom, the glass black
+    const mg = new THREE.BoxGeometry(P.mirrorW, P.mirrorH, P.mirrorDepth);
+    const pos = mg.attributes.position, sweep = Math.tan(P.mirrorNose * rad), tv = Math.tan(Math.abs(P.mirrorNoseV) * rad);
+    for (let i = 0; i < pos.count; i++)
+      if (pos.getZ(i) > 0) {
+        const out = s * pos.getX(i) + P.mirrorW / 2;
+        const up = P.mirrorNoseV >= 0 ? pos.getY(i) + P.mirrorH / 2 : P.mirrorH / 2 - pos.getY(i);
+        pos.setZ(i, Math.max(-P.mirrorDepth / 2 + 0.005, pos.getZ(i) - out * sweep - up * tv));
+      }
+    mg.computeVertexNormals();
+    const m = new THREE.Mesh(mg, [paint, paint, paint, paint, paint, mirrorGlass]); // box faces +x, -x, +y, -y, +z, -z
+    m.position.set(s * hw, bf + P.mirrorY, P.mirrorZ * k);
+    m.rotation.y = s * P.mirrorAngle * rad;
+    g.add(m);
+  }
+  // wheels, flush with the arches
+  const wx = ax + P.flare / 2 - 0.12;
+  for (const x of [-wx, wx])
+    for (const z of [-wz, wz])
+      for (const [radius, width, m] of [[r, 0.24, dark], [r * 0.6, 0.25, rim]]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, P.wheelSides), m);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(x, r, z);
+        g.add(w);
+      }
   return g;
+}
+// the name on the wing's top, read from the front, upright in the app's Barlow Bold (drawn again once the font has loaded)
+function wingLabel(P) {
+  const cv = document.createElement("canvas");
+  cv.width = 1024;
+  cv.height = Math.round((1024 * P.wingChord) / P.wingSpan);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const draw = () => {
+    const c = cv.getContext("2d");
+    c.clearRect(0, 0, cv.width, cv.height);
+    let size = cv.height * P.wingTextSize;
+    c.font = `bold ${size}px AcrmgBarlow, sans-serif`;
+    const w = c.measureText(P.wingText).width;
+    if (w > cv.width * 0.9) {
+      size *= (cv.width * 0.9) / w;
+      c.font = `bold ${size}px AcrmgBarlow, sans-serif`;
+    }
+    c.fillStyle = "#ffffff";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(P.wingText, cv.width * (0.5 + P.wingTextX), cv.height / 2 + size * 0.04);
+    tex.needsUpdate = true;
+  };
+  draw();
+  if (![...document.fonts].some((f) => f.family === "AcrmgBarlow")) {
+    const font = new FontFace("AcrmgBarlow", "url(vendor/barlow/Barlow-Bold.ttf)", { weight: "bold" });
+    document.fonts.add(font);
+    font.load().then(draw, () => {});
+  } else document.fonts.load("bold 10px AcrmgBarlow").then(draw, () => {});
+  const geo = new THREE.PlaneGeometry(P.wingSpan * 0.96, P.wingChord * 0.9).rotateX(-Math.PI / 2);
+  const label = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  label.position.y = 0.026;
+  return label;
 }
 // the car on the road while orbiting in Pacenotes, an arrow over it that keeps its size: the car itself is a dot from afar
 function drawCar() {
@@ -895,8 +1180,19 @@ function hud() {
     }
   showCards();
 }
+function showDriveButton() {
+  const b = document.getElementById("v3-mode-drive");
+  b.disabled = v3.many || !!v3.noDrive;
+  b.title = v3.noDrive || t("map.v3.drive.title");
+}
+// no drive, with why (the button's tip); "": the drive again. Driving, it goes back to orbiting
+function blockDrive(why) {
+  v3.noDrive = why || "";
+  showDriveButton();
+  if (v3.noDrive && v3.drive.on) setDrive(false);
+}
 function setDrive(on) {
-  v3.drive.on = on && !!v3.line;
+  v3.drive.on = on && !!v3.line && !v3.noDrive;
   if (v3.controls) v3.controls.enabled = !v3.drive.on;
   document.getElementById("v3-mode-orbit").classList.toggle("on", !v3.drive.on);
   document.getElementById("v3-mode-drive").classList.toggle("on", v3.drive.on);
@@ -923,6 +1219,8 @@ const COUNT_KEY = "acrmg.countdown";
 function togglePlay() {
   if (v3.count) return stopCountdown();
   if (v3.drive.playing) return setPlaying(false);
+  // at a variant's end (Pacenotes, its road on the full stage's line): from its start again
+  if (v3.endS != null && v3.drive.s >= v3.endS - 3) v3.drive.s = v3.startS ?? 0;
   // on the start line, or before it (the stage's start, the run-up): to the line, count down, go
   const atStart = v3.startS != null && v3.drive.s <= v3.startS + 5;
   if (atStart && localStorage.getItem(COUNT_KEY) !== "0") return startCountdown();
@@ -1069,8 +1367,19 @@ function project([x, z], hint = null, win = 60) {
 }
 
 function setNotes(view) {
+  const was = [v3.startS, v3.endS];
   v3.notes.view = view;
   applyNotes();
+  // another variant's calls on the same line (no reload): the car to its start when it is outside its road
+  if (!v3.line || !v3.root || (was[0] === v3.startS && was[1] === v3.endS)) return;
+  const end = v3.endS ?? v3.line.s[v3.line.s.length - 1];
+  if (v3.drive.s > end || (v3.startS != null && v3.drive.s < v3.startS - 100)) {
+    if (v3.count) stopCountdown();
+    setPlaying(false);
+    v3.drive.s = v3.startS ?? 0;
+    v3.drive.v = 0;
+    placeCar();
+  }
 }
 
 function applyNotes() {
@@ -1079,9 +1388,10 @@ function applyNotes() {
     N.group.parent && N.group.parent.remove(N.group);
     N.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (o.material.map) o.material.map.dispose();
-        o.material.dispose();
+      // a mesh can have several (the car's mirrors: an array, whose .map is the array's own)
+      for (const m of [].concat(o.material || [])) {
+        if (m.map) m.map.dispose();
+        m.dispose();
       }
     });
   }
@@ -1090,18 +1400,31 @@ function applyNotes() {
   N.groups = [];
   N.key = "";
   const view = N.view;
-  if (!view || !view.calls || !v3.line || !v3.root || !(view.line_xz || []).length) return showCards();
+  if (!view || !view.calls || !v3.line || !v3.root || !(view.line_xz || []).length) {
+    runOn(null);
+    return showCards();
+  }
   N.group = new THREE.Group();
   v3.root.add(N.group);
   // the calls' distances are along the line they come from (a point every 4 m in line_xz); the drive's line may start
   // elsewhere: the shift between the two, from points of the line (the median: hairpins and loops do not count)
   const lx = view.line_xz;
-  const shifts = [];
-  for (let k = 0; k < lx.length; k += 10) shifts.push(project(lx[k]) - 4 * k);
-  shifts.sort((a, b) => a - b);
-  const shift = shifts[Math.floor(shifts.length / 2)] || 0;
+  const ir = v3.ir || {};
+  const own = !!(view.variant && ir.drive && ir.drive === view.variant.name); // a variant built: its own road loaded
+  let shift;
+  if (own && ir.start != null) shift = ir.start - view.start_m; // its line runs the full stage's length: the start lines
+  else {
+    const shifts = [];
+    for (let k = 0; k < lx.length; k += 10) shifts.push(project(lx[k]) - 4 * k);
+    shifts.sort((a, b) => a - b);
+    shift = shifts[Math.floor(shifts.length / 2)] || 0;
+  }
   N.shift = shift; // the drive's distance = the calls' line distance + shift
-  const near = (xz, m) => project(xz, m != null ? m + shift : null);
+  runOn(view, shift);
+  // a reversed variant not built, on the full stage's line: its distances run the other way, no shift maps them; each
+  // call at its nearest point instead
+  const free = !!(view.variant && view.variant.reverse && !own);
+  const near = (xz, m) => project(xz, m != null && !free ? m + shift : null);
   for (const c of view.calls) {
     const x = { c, read: c.read_xz ? near(c.read_xz, c.gate_distance) : null };
     if ((c.kind === "corner" || c.kind === "note") && c.coords_xz && c.coords_xz.length) {
@@ -1133,8 +1456,29 @@ function applyNotes() {
     const at = corner ? corner.s0 : read ? read.read : 0;
     return { xs, at, read: read ? Math.min(read.read, at) : at, end: Math.max(...xs.map((x) => x.s1 ?? x.read ?? at)) };
   });
-  N.groups.sort((a, b) => a.at - b.at);
+  // the finish last: it is read 50 m before the line, which can come before the last corner starts; and passed only
+  // once the corners before it are (its card stays after theirs)
+  const isFin = (g) => (g.xs[0].c.kind === "finish" ? 1 : 0);
+  N.groups.sort((a, b) => isFin(a) - isFin(b) || a.at - b.at);
+  for (const g of N.groups) if (isFin(g)) g.end = Math.max(g.end, ...N.groups.map((o) => (isFin(o) ? -Infinity : o.end)));
   showCards();
+}
+
+// where the drive starts, finishes and stops: the IR's timing, or a forward variant's own (Pacenotes shows a variant's
+// calls on the full stage's line: its start, finish and stop there, the calls' line distance + shift)
+function runOn(view, shift = 0) {
+  const ir = v3.ir || {};
+  v3.startS = ir.start ?? null;
+  v3.finishS = ir.finish ?? null;
+  v3.endS = null;
+  const own = view && view.variant && !view.variant.reverse && !ir.drive && ir.stage && view.stage_id === ir.stage;
+  if (!own || !v3.line) return;
+  const L = v3.line.s[v3.line.s.length - 1];
+  const at = (m) => Math.max(0, Math.min(L, m + shift));
+  v3.startS = at(view.start_m);
+  v3.finishS = at(view.finish_m);
+  // the end of its road, as its build cuts it (its finish or stop, the run-out after it): it stops there
+  v3.endS = at(view.end_m ?? 4 * (view.line_xz.length - 1));
 }
 
 // a strip on the road over a corner, in its grade's colour
@@ -1309,7 +1653,7 @@ function makeCard(calls) {
   g.xs.forEach(({ c }) => {
     if (c.kind === "corner") {
       if (c.link && c === g.xs[0].c) {
-        // the card starts with it (one card per corner): → / + in a column of its own, the rest centred beside it
+        // the card starts with it (one card per corner): / or + in a column of its own, the rest centred beside it
         card.classList.add("linked");
         card.prepend(f ? el("div", { className: "v3-lead-link note", innerHTML: f.link(c) }) : el("div", { className: "v3-lead-link", textContent: c.link }));
       } else if (c.link) {
@@ -1603,7 +1947,7 @@ function tick(t) {
   v3.last = t;
   if (!v3.visible) return;
   if (v3.drive.playing && v3.line) {
-    const end = v3.line.s[v3.line.s.length - 1];
+    const end = v3.endS ?? v3.line.s[v3.line.s.length - 1];
     let want = v3.drive.speed === "auto" && v3.profile ? speedAt(v3.drive.s) : (+v3.drive.speed * 1000) / 3600;
     // past the finish line: slow down to a stop at the end of the road (the stop control)
     if (v3.finishS != null && v3.drive.s > v3.finishS) want = Math.min(want, Math.sqrt(2 * 3 * Math.max(0, end - 3 - v3.drive.s)));
@@ -1765,6 +2109,10 @@ function wireHud() {
   document.querySelector("#v3-rally input").onchange = (e) => setBox("rally", e.target.checked);
   document.querySelector("#v3-scenery input").onchange = (e) => setBox("scenery", e.target.checked);
   document.querySelector("#v3-edges input").onchange = (e) => setBox("edges", e.target.checked);
+  document.querySelectorAll("#v3-ground button").forEach((b) => (b.onclick = () => {
+    v3.groundChoice = b.dataset.look === "native";
+    applyGround();
+ }));
   window.applyBoxes3d();
   icon("v3-start", "start");
   icon("v3-countdown", "countdown");
@@ -1829,7 +2177,7 @@ function goToM(m) {
   if (!v3.line) return;
   if (v3.count) stopCountdown();
   setPlaying(false);
-  v3.drive.s = Math.max(0, Math.min(v3.line.s[v3.line.s.length - 1], m + (v3.notes.shift || 0)));
+  v3.drive.s = Math.max(0, Math.min(v3.endS ?? v3.line.s[v3.line.s.length - 1], m + (v3.notes.shift || 0)));
   v3.drive.v = 0;
   placeCar(); // orbiting, the view moves over there at the same distance
 }
@@ -1847,6 +2195,7 @@ window.viewer3d = {
   hide,
   tv,
   drive: (on) => setDrive(on),
+  blockDrive,
   play: (on) => setPlaying(on),
   setNotes,
   here,
