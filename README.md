@@ -63,10 +63,10 @@ folder, then open `la_fauge.acrmg` in it.
 
 ## Where it works
 
-![Map of where the app has detailed data: LiDAR terrain, trees and buildings in France, Catalonia, Estonia and Poland; the country's own terrain in Wales; its own aerial imagery in Spain, Czechia, Austria, Switzerland, the USA, Québec and Japan; everywhere else works too, with worldwide data](docs/media/coverage.svg)
+![Map of where the app has detailed data: LiDAR terrain, trees and buildings in France, Catalonia, Estonia and Poland; the country's own terrain in Wales and the rest of Spain (from files you download by hand, with trees and buildings); its own aerial imagery in Czechia, Austria, Switzerland, the USA, Québec and Japan; everywhere else works too, with worldwide data](docs/media/coverage.svg)
 
 The terrain comes from the country's own open LiDAR in **France** (Corsica included), **Wales**, **Estonia** and
-**Catalonia**, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
+**Catalonia**, in the rest of **Spain** at 50 cm, from files you download by hand, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
 country's own aerial imagery in France, Switzerland, Austria, Spain, Czechia, Estonia, the USA, Japan and Québec,
 and satellite imagery elsewhere. All of it: [docs/data-sources.md](docs/data-sources.md#what-the-tool-uses).
 

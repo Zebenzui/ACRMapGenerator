@@ -60,12 +60,13 @@ OUTSIDE = {
 }  # px: names that do not fit, beside their place
 
 
-def levels() -> dict[str, int]:
-    """{country or region: its place in LEVELS}, from what the providers there give."""
+def levels(by_hand: bool = False) -> dict[str, int]:
+    """{country or region: its place in LEVELS}, from what the providers there give; by_hand: with those too whose files
+    the user downloads (SourceInfo.by_hand)."""
     kinds: dict[str, set[str]] = {}
     for p in registry.providers():
         i = p.info
-        if not i.country:
+        if not i.country or (i.by_hand and not by_hand):
             continue
         key = PARTS.get(i.id) or i.region or i.country
         fine = i.kind != "terrain" or i.res <= FINE
@@ -109,7 +110,7 @@ def main() -> None:
             regions.setdefault(key, []).append(g)
         if p.get("geonunit") == "Wales":
             regions.setdefault("GB-WLS", []).append(g)
-    level = levels()
+    level, better = levels(), {k for k, v in levels(by_hand=True).items() if v < levels().get(k, 3)}
     shapes = {k: unary_union(v) for k, v in lands.items()}
     ours = {(p.info.region or p.info.country): p.info.envelope for p in registry.providers() if p.info.envelope}
     for key in level:
@@ -121,7 +122,10 @@ def main() -> None:
                 served = served.difference(unary_union([shape(g) for g in regions[part]]).buffer(0.01))
             shapes[key + " (rest)"], shapes[key] = shapes[key].difference(served), served
 
-    body = []
+    body = [
+        '<pattern id="hand" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+        f'<rect width="2.6" height="7" fill="{LEVELS[0][0]}"/></pattern>'
+    ]
     for n, (crs, world, (w, s, e, north), (px, py, pw, ph), named) in enumerate(PANELS):
         t = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
         x0, y0, x1, y1 = t.transform_bounds(w, s, e, north)
@@ -150,6 +154,8 @@ def main() -> None:
             )
             if d := _path(g):
                 body.append(f'<path fill="{LEVELS[level.get(key, 3)][0]}" d="{d}"/>')
+                if key in better:
+                    body.append(f'<path fill="url(#hand)" d="{d}"/>')
         body.append("</g>")
         for key, (name, lon, lat) in LABELS.items():
             x, y = place(lon, lat)
@@ -182,9 +188,20 @@ def main() -> None:
         )
         if NOTES[k]:
             legend.append(f'<text x="626" y="{y + 27}" font-size="12" fill="#52514e">{escape(NOTES[k])}</text>')
+    if better:
+        y = 474 + 4 * 62
+        legend.append(f'<rect x="592" y="{y}" width="22" height="22" rx="4" fill="{LEVELS[1][0]}"/>')
+        legend.append(f'<rect x="592" y="{y}" width="22" height="22" rx="4" fill="url(#hand)"/>')
+        legend.append(
+            f'<text x="626" y="{y + 11}" font-size="14" font-weight="600" fill="#0b0b0b">Files you download by hand</text>'
+        )
+        legend.append(
+            f'<text x="626" y="{y + 27}" font-size="12" fill="#52514e">'
+            "with them: LiDAR terrain, trees and buildings</text>"
+        )
     if any(p.info.hosts for p in registry.providers()):
         legend.append(
-            '<text x="592" y="740" font-size="12" fill="#52514e">* only where its servers answer (it seems, from the EU)</text>'
+            '<text x="592" y="808" font-size="12" fill="#52514e">* only where its servers answer (it seems, from the EU)</text>'
         )
     said = "; ".join(
         f"{text}: {', '.join(LABELS[k][0].rstrip('*') for k in LABELS if level.get(k) == n)}"

@@ -9,6 +9,7 @@ A project is one location, a folder named after its id (core/paths.py says where
       _cache/                 what the stages share and the app can make again (project_cache):
         lidar/                  the point cloud files the stages downloaded, and near/ (the points kept by the road)
         draw/                   OSM roads fetched for drawing lines (Route)
+        terrain/                terrain files the user downloaded (Spain, sources/cnig.py; its point cloud is in lidar/)
       ss2/                    a stage: stage id "<location>_<stage folder>", la_fauge_ss2
         ss2.toml              the stage file; files that belong to it start with its name (ss2.pacenotes.json)
         ss2.route.geojson     its route as drawn and refined in the app: line, marks, side roads (core/route_store.py)
@@ -372,6 +373,8 @@ class TerrainConfig(_Strict):
     resolution: float = Field(default=1.0, gt=0)  # base DTM cell size (m)
     margin: float = Field(default=1000.0, ge=0)  # m around the line for the fetch area
     sources: dict[str, str] = {}  # pin a provider per data kind, e.g. {terrain = "ign_lidarhd"}
+    # the 5 m model accepted on the road where there is no 50 cm sheet (Spain, sources/cnig.py): else Fetch stops there
+    coarse: bool = False
 
 
 class PackageConfig(_Strict):
@@ -1789,6 +1792,23 @@ def with_terrain(text: str, draft: str) -> str:
     new = _tables(draft, TERRAIN_TABLES)
     gone = {k: "" for k in _tables(text, TERRAIN_TABLES) if k not in new}
     return replace_blocks(text, new | gone) if new or gone else text
+
+
+def accept_coarse(text: str) -> str:
+    """Stage-file text with [terrain] coarse = true."""
+    from ..process.route_import import _blocks
+
+    line, out, done = "coarse = true             # 5 m terrain where the road has no 50 cm file\n", [], False
+    for name, lines in _blocks(text):
+        if name == "terrain":
+            lines = [ln for ln in lines if not re.match(r"\s*coarse\s*=", ln)]
+            at = next(i for i, ln in enumerate(lines) if ln.lstrip().startswith("[")) + 1
+            if not lines[at - 1].endswith("\n"):
+                lines[at - 1] += "\n"
+            lines[at:at] = [line]
+            done = True
+        out.append("".join(lines))
+    return "".join(out) if done else text.rstrip("\n") + "\n\n[terrain]\n" + line
 
 
 def terrain_text(stage_id: str) -> str:

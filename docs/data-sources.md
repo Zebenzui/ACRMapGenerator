@@ -16,6 +16,8 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain and vegetation height in Wales (1 m) | Welsh Government LiDAR 2020-2023 (DataMapWales) | Open Government Licence v3.0 |
 | Terrain, vegetation height and road surface in Estonia (1 m) | Maa- ja Ruumiamet elevation models (DTM, nDSM) and classified LiDAR point cloud (the board's geoportal) | the board's open data licence (commercial use allowed, with the source and date) |
 | Terrain in Catalonia (50 cm) | ICGC LiDAR terrain model 2021-2023 | CC BY 4.0 |
+| Terrain in the rest of Spain (5 m) | IGN / CNIG terrain model MDT05 (WCS) | CC BY 4.0 |
+| The same at 50 cm, and its point cloud (~5 points/m²): files the user downloads | CNIG MDT50cm and PNOA-LiDAR, 3rd coverage 2022-2025 ([below](#spain-files-downloaded-by-hand)) | CC BY 4.0 |
 | Terrain elsewhere (30 m, a surface model) | Copernicus DEM GLO-30 (AWS) | Copernicus WorldDEM-30 licence (see [licensing](licensing.md)) |
 | Road surface area, side roads (~34 points/m²) | IGN LiDAR HD classified point clouds | Etalab Licence Ouverte 2.0 |
 | Vegetation height (50 cm) | IGN LiDAR HD canopy height model (MNH) | Etalab Licence Ouverte 2.0 |
@@ -63,12 +65,32 @@ Korea is restricted: NGII LiDAR needs an application or security review, and onl
 Trees and buildings (`[scenery]`) need classified points (vegetation 3/4/5, building 6) at 4 pts/m² or more,
 checked 2026-12: **France** IGN LiDAR HD (classes 3-6, COPC, ~10-65 pts/m²; IRC ortho and BD Forêt for kinds),
 **Catalonia** ICGC (above), **Estonia** Maa- ja Ruumiamet (5 = all vegetation, 6 = the topographic map's building
-outlines, ~4 pts/m²): supported. **Rest of Spain** CNIG PNOA-LiDAR 3rd coverage (2022-2026: classes 3/4/5 at 1 and
-3 m, 6, ~5 pts/m², LAZ in 2 x 2 km sheets, or 1 x 1 km as reported in [#547](https://github.com/icq4ever/ACRMapGenerator/discussions/547); not yet a provider: reported to
-have no direct links and no index, so the files have to be downloaded by hand,
+outlines, ~4 pts/m²): supported. **Rest of Spain** ([by hand](#spain-files-downloaded-by-hand)) CNIG PNOA-LiDAR 3rd coverage (2022-2026: classes 3/4/5 at 1 and
+3 m, 6, ~5 pts/m², LAZ in 1 x 1 km tiles; no direct links, so the user downloads the files,
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
 Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
 from OSM; not done). Copernicus elsewhere: not enough.
+
+### Spain: files downloaded by hand
+
+The CNIG's [download centre](https://centrodedescargas.cnig.es/CentroDescargas/) gives its finest data to a person only.
+The app downloads nothing from it and reads no order file (`.jnlp`) of it: the user downloads the files on the site and
+puts them, names unchanged, in the project's `_cache/terrain/` and `_cache/lidar/`, for all its stages. For another project there, copy them.
+
+- **MDT50cm, 3rd coverage** (GeoTIFF per 1:5000 sheet, about 3.6 x 2.3 km): the terrain. A sheet is known by its cells and
+  its place, not by its name. Fetch needs them for the whole road and 60 m either side: a cell of the 5 m model is wider
+  than the road. That model fills only the ground further out, and the distance; there can be a step of some decimetres
+  where a sheet ends. The 3rd coverage is still being published: where the site has no sheet yet, **Fetch with 5 m there**
+  goes on after a warning (`coarse = true` in the stage file's `[terrain]` table), and the sheets are taken once they
+  are in the folder. A stage whose file names its own terrain (`sources = { terrain = "es_ign_mdt05" }` or
+  `"copernicus_dem30"` in its `[terrain]` table) is fetched without them.
+- **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Fetch works
+  without it, but where a tile is missing there are no trees or buildings, so a finished stage needs it.
+
+1 · Route says how many of a stage's files are there (for the terrain in the Canaries, whose sheets the app does not know,
+how much of the road has them); **Files to download…** there lists what is missing, the tiles with the most of the road first, and opens the site's search at it, by
+plain links. While it is open it looks at the folders every 2 seconds: a file put there is counted once it is copied whole,
+and **Fetch** appears when the road's terrain is complete. Catalonia is not concerned: the ICGC's data is downloaded by the app.
 
 Point density matters. About 0.5 pts/m² is enough for terrain shape but not road detail. At 10 pts/m² or more,
 road edges, ditches and berms are visible.

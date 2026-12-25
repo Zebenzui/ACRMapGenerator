@@ -17,7 +17,7 @@ Four things, from the stage you design to the stage you drive. Each step of the 
 - **To share a stage for others to change or build**, share its design (1): Settings, Export this project makes one
   zip of it, without the downloaded data or the builds. Whoever opens it fetches and builds it again.
 - **The downloaded data (2)** is never shared: anyone can download it again, and it can be deleted at the cost of
-  downloading it again.
+  downloading it again (for Spain, by hand).
 - **The Stage IR (3)** is the stage as built, ready for the builder: it makes the same stage on any PC with the game.
 - **The stage mod (4)** is what players drive. Whether and how it may be shared is governed by the game's terms as
   well, as it holds the game's assets.

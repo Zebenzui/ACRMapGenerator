@@ -1334,16 +1334,20 @@ class Api:
         return self._start_build(keys, opts, force=bool(force), targets=list(targets) if targets else None)
 
     @_safe
-    def fetch(self, keys: list, opts: dict | None = None) -> dict:
+    def fetch(self, keys: list, opts: dict | None = None, coarse: bool = False) -> dict:
         """Write each stage's file from the route, then fetch its data around its line (in the background, as a build;
-        see build_status): the build's download steps only (pipeline.FETCH_STEPS)."""
+        see build_status): the build's download steps only (pipeline.FETCH_STEPS). coarse: with the 5 m terrain where the
+        road has no 50 cm file (Spain), kept in the stage files."""
         from .. import pipeline
 
-        return self._start_build(keys, opts, targets=list(pipeline.FETCH_STEPS))
+        return self._start_build(keys, opts, targets=list(pipeline.FETCH_STEPS), coarse=bool(coarse))
 
-    def _start_build(self, keys: list, opts: dict | None, *, force: bool = False, targets: list | None = None) -> dict:
+    def _start_build(
+        self, keys: list, opts: dict | None, *, force: bool = False, targets: list | None = None, coarse: bool = False
+    ) -> dict:
         """A BuildJob for these stages, each stage's file written from the route first."""
         from ..builds import BuildJob
+        from ..core.stage import accept_coarse, stage_file_for
 
         busy = self._busy_with("build")
         if busy:
@@ -1354,6 +1358,9 @@ class Api:
 
         def prepare(stage_id: str) -> None:
             res = s.write(by_id[stage_id], **o)
+            if coarse:
+                f = stage_file_for(stage_id)
+                f.write_text(accept_coarse(f.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
             s.log.append(f"{stage_id}: stage file {'created' if res.created else 'updated'}")
 
         self._job = BuildJob(list(by_id), force=force, prepare=prepare, log=s.log.append, targets=targets).start()
@@ -1379,6 +1386,65 @@ class Api:
                 # written again by Fetch only, and the calls and the build read it
                 out[st.label] = {**out[st.label], "state": "update", "todo": ["route"], "route_changed": True}
         return {"stages": out, "job": self._job.snapshot() if self._job else None}
+
+    def _cnig_needs(self, key: str) -> dict | None:
+        """sources/cnig.needs for a stage's line as it is now, with the reach of its trees and buildings."""
+        from ..core.stage import SceneryConfig
+        from ..process import corridor, pointcloud
+        from ..sources import cnig
+
+        st = self._session.stage(key)
+        cfg = load_stage(st.stage_id).config.scenery if stage_exists(st.stage_id) else SceneryConfig()
+        line = [tuple(c[:2]) for c in self._session.outline(key)["trace"]]
+        return cnig.needs(line, corridor.BUFFER, pointcloud.scenery_band(cfg), self._cnig_folder(cnig.TERRAIN))
+
+    def _cnig_folder(self, series: str) -> Path:
+        from ..core.stage import project_dir
+        from ..sources import cnig
+
+        return cnig.folder(project_dir(self._session.location["id"]), series)
+
+    @_safe
+    def site_files(self, key: str) -> dict:
+        """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py): {} where
+        there are none, else {"must": whether Fetch waits for them, "coarse": whether the user took the 5 m terrain on
+        the rest, "terrain", "points"}, the last two {"folder" they go in, "share" of the road that has them,
+        "files": [there, needed] or None (not known), "links" to search the rest on the site, "missing": the points' tiles, {"name", "road": share of the road on it}}."""
+        from ..sources import cnig
+
+        need = self._cnig_needs(key)
+        if need is None:
+            return {}
+        st = self._session.stage(key)
+        t = load_stage(st.stage_id).config.terrain if stage_exists(st.stage_id) else None
+        lacks = need["terrain"]["share"] < 1 and not (t and t.sources.get("terrain"))
+        return {
+            "must": lacks and not (t and t.coarse),
+            "coarse": lacks and bool(t and t.coarse),
+            **{
+                k: {
+                    "folder": str(self._cnig_folder(series)),
+                    "share": v["share"],
+                    "files": v["files"],
+                    "links": cnig.links(series, v["places"]),
+                    "missing": v.get("missing", []),
+                }
+                for k, series in (("terrain", cnig.TERRAIN), ("points", cnig.POINTS))
+                for v in [need[k]]
+            },
+        }
+
+    @_safe
+    def open_site_files(self, kind: str) -> dict:
+        """The folder those files go in ("terrain", "points"), made when it is not there yet, shown."""
+        from ..core.stage import is_project, project_dir
+        from ..sources import cnig
+
+        if not is_project(project_dir(self._session.location["id"])):
+            raise RuntimeError("save the project first (Ctrl+S): the files are kept in its folder")
+        folder = self._cnig_folder({"terrain": cnig.TERRAIN, "points": cnig.POINTS}[kind])
+        folder.mkdir(parents=True, exist_ok=True)
+        return _open_path(folder)
 
     @_safe
     def search_place(self, text: str) -> dict:

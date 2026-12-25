@@ -110,6 +110,8 @@ class SourceInfo:
     # The servers it needs, where they do not answer from everywhere: select() then takes it only where they do
     # (core/reach.py). (): not asked, a server that does not answer fails the Fetch.
     hosts: tuple[str, ...] = ()
+    # Its files are given to a person only: it serves once the user has put them in their folder (sources/cnig.py).
+    by_hand: bool = False
 
     @property
     def border(self) -> str:
@@ -141,6 +143,9 @@ class Provider(Protocol):
     def covers(self, area: Area) -> bool:
         """Cheap check (no network) whether this provider can serve the area."""
         ...
+
+    # Optional, for a provider that reads files the user put in a folder: state(area) -> list[str], what it has there; a
+    # change makes the stage's steps that read it out of date (pipeline._files_there).
 
     def fetch(self, area: Area, out_dir: Path) -> Path:
         """Download into out_dir (<stage>/build/<kind>/) and return the written file."""
