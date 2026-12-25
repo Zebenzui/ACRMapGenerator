@@ -49,6 +49,8 @@ class Layer:
     # where outlines of two layers overlap, the one of the higher level lies on top (process/ground_classes.py)
     level: int = 0
     levels: Mapping[str, int] | None = None  # sorts of land on a level of their own
+    # sorts of land that can be a wood all the same: the point cloud decides (LandUseProvider.may_be_wood)
+    unsure: frozenset[str] = frozenset()
     service: Service | None = None  # where it is asked for; None: the provider's own
 
     @property
@@ -88,6 +90,10 @@ class LandUseMap:
     def level(self, feature: dict) -> int:
         layer = self._by_name(feature["layer"])
         return (layer.levels or {}).get(feature["type"], layer.level) if layer else 0
+
+    def may_be_wood(self, feature: dict) -> bool:
+        layer = self._by_name(feature["layer"])
+        return layer is not None and feature["type"] in layer.unsure
 
     def answers(self, bbox: Box, crs: str, timeout: float = 30.0) -> bool:
         """Every layer is asked, for one object: a layer renamed, or failing alone, fails the whole Fetch."""

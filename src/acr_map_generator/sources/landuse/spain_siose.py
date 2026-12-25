@@ -158,6 +158,9 @@ class SpainSiose(LandUseMap):
                 **dict.fromkeys((*WOODS, "330", "340", "260", "411", "412", "413"), 2),
                 **{k: 4 for k, name in COVER.items() if name == CLEAR and k != "352"},
             },
+            # scrub, mixed vegetation, crops gone wild, bare ground: pines stand on many of them. A watercourse (511) is the
+            # land register's whole parcel: a dry ravine, 50 m wide, with a wood in it
+            unsure=frozenset(("260", "330", "340", "354", "511")),
             # Web Mercator: one CRS for all of the country, which lies in four UTM zones
             service=GmlWfs("https://servicios.idee.es/wfs-inspire/ocupacion-suelo", "EPSG:3857", sort),
         ),

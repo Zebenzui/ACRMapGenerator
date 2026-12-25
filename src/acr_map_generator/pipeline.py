@@ -558,17 +558,20 @@ STEPS: list[Step] = [
     ),
     Step(
         "ground_classes",
-        ("reach", "landuse", "imagery"),
-        lambda st: {},
+        ("reach", "landuse", "imagery", "pointcloud"),  # pointcloud: for the files it downloads (process/tree_cover.py)
+        lambda st: _files_there(st, "pointcloud"),
         _ground_classes,
         _layer("ground_classes"),
         code=(
             "process/ground_classes.py",
+            "process/tree_cover.py",
+            "core/laz.py",
             "process/landuse.py",
             "process/imagery.py",
             "core/land_cover.py",
             "sources/landuse/outlines.py",
             "{landuse}",
+            "{pointcloud}",
         ),
         doc="what the ground beside the road is (field, meadow, forest, ...): the outlines, the fields by the photo",
         optional=lambda st: _provider(st, "landuse") is not None,

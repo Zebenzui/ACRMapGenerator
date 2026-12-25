@@ -53,6 +53,25 @@ def read(path: Path) -> Points:
     return _points(*_records(path))
 
 
+def bounds(path: Path) -> tuple[float, float, float, float]:
+    """(min x, min y, max x, max y) of the file's points, as its header has them."""
+    with path.open("rb") as f:
+        b = f.read(227)
+    if b[:4] != b"LASF" or len(b) < 227:
+        raise ValueError(f"not a LAS/LAZ file: {path}")
+    x1, x0, y1, y0 = struct.unpack_from("<4d", b, 179)
+    return x0, y0, x1, y1
+
+
+def near_whole(path: Path, pts: np.ndarray, band: float) -> Points:
+    """near(read(path), pts, band), without the coordinates of all the file's points in memory, and nothing kept
+    (near_kept): for a wide band read once."""
+    recs, scale, offset, fmt = _records(path)
+    if not len(recs):
+        return Points.concat([])
+    return _points(recs[_near_records(recs, scale, offset, pts[:, :2], band)], scale, offset, fmt)
+
+
 def _records(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """The file's point records (the fields read, packed: _REC), its scale, its offset and its point format."""
     b = path.read_bytes()
