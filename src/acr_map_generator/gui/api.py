@@ -1408,8 +1408,8 @@ class Api:
     def site_files(self, key: str) -> dict:
         """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py): {} where
         there are none, else {"must": whether Fetch waits for them, "coarse": whether the user took the 5 m terrain on
-        the rest, "terrain", "points"}, the last two {"folder" they go in, "share" of the road that has them, "links"
-        to search the rest on the site, "missing": tiles named}."""
+        the rest, "terrain", "points"}, the last two {"folder" they go in, "share" of the road that has them,
+        "files": [there, needed] or None (not known), "links" to search the rest on the site, "missing": tiles named}."""
         from ..sources import cnig
 
         need = self._cnig_needs(key)
@@ -1425,6 +1425,7 @@ class Api:
                 k: {
                     "folder": str(self._cnig_folder(series)),
                     "share": v["share"],
+                    "files": v["files"],
                     "links": cnig.links(series, v["places"]),
                     "missing": v.get("missing", []),
                 }

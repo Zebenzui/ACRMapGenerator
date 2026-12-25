@@ -26,6 +26,9 @@ POINTS, TERRAIN = "LIDA3", "MDT01"  # the site's codes of "LiDAR - 3ª Cobertura
 CACHE_DIR, BUILD_DIR = "_cache", "build"  # as core/stage.py names them
 FOLDERS = {TERRAIN: "terrain", POINTS: "lidar"}  # in a project's _cache/, by what the files are
 STEP = 25.0  # m between the points of the road looked at
+SHEET = (2.5 / 60, 1.25 / 60)  # degrees (ETRS89): a 1:5000 sheet, 8 x 8 to one of the 1:50 000 map
+CORNER = (-(3 + 51 / 60 + 15 / 3600), 40.0)  # one corner of them, as a real file has it (0592 8-4)
+REACH = 50.0  # m a sheet's file goes on past the sheet at least (57 m in that one)
 MOST = 8  # places to a link: Windows opens links of about 2000 characters at most
 
 
@@ -49,14 +52,25 @@ def files(path: Path | None) -> list[Path]:
     """The files in both folders of the project a path is in, by name: one put in the other's folder is found too."""
     project = project_of(path)
     dirs = [folder(project, k) for k in FOLDERS] if project else []
-    return sorted((f for d in dirs if d.is_dir() for f in d.iterdir() if f.is_file()), key=lambda f: f.name)
+    return sorted(
+        (f for d in dirs if d.is_dir() for f in d.iterdir() if f.is_file() and _whole(f)), key=lambda f: f.name
+    )
+
+
+def _whole(f: Path) -> bool:
+    """Not one still being copied there: Windows keeps it locked, at its full size, until it is done."""
+    try:
+        with f.open("rb"):
+            return True
+    except OSError:
+        return False
 
 
 def needs(line: list[tuple[float, float]], around: float, far: float, there: Path) -> dict | None:
     """What a stage's line (lon, lat) needs from the site: None where the app has the country's finest data by itself
     (outside Spain, Catalonia). Else {"terrain", "points"}, each {"share": of the road that has its files in the folder
-    (0-1), "places": [(lon, lat)] to search the missing ones at}, and for the points "missing": the tiles' names, as far
-    as they are known. around: m of terrain either side of the road; far: m of points; there: a path
+    (0-1), "files": (there, needed), None where the sheets are not known (the Canaries), "places": [(lon, lat)] to search
+    the missing ones at}, and for the points "missing": the tiles' names. around: m of terrain either side of the road; far: m of points; there: a path
     in the project (project_of)."""
     from .pointcloud import spain_pnoa
     from .terrain import spain_mdt, spain_mdt50
@@ -86,20 +100,38 @@ def needs(line: list[tuple[float, float]], around: float, far: float, there: Pat
     on = np.zeros(square.shape[:2], bool)
     for b in boxes:
         on |= (square >= b[:2]).all(axis=2) & (square <= b[2:]).all(axis=2)
-    asked = {
-        (int(x // 2000), int(y // 2000)): (x, y) for x, y in square[~on]
-    }  # one to 2 x 2 km: a sheet is about 3.6 x 2.3
-    out = {"terrain": {"share": float(on.all(axis=1).mean()), "places": _lonlat(asked.values(), back)}}
+    out = {"terrain": {"share": float(on.all(axis=1).mean()), **_sheets(square, on, back)}}
 
-    zone = next(z for z, c in spain_pnoa.CRS.items() if c == crs)
+    zone = int(crs[-2:])  # stage_crs: EPSG:258xx, the Canaries' too
     want, have = spain_pnoa.squares(pts, far, zone), spain_pnoa.have(there)
     missing = sorted(want - have.keys())
     out["points"] = {
         "share": (len(want) - len(missing)) / len(want),  # 1 of 5 is 0.2: 1 - 4/5 is a hair less, shown as 19%
+        "files": (len(want) - len(missing), len(want)),
         "places": _lonlat([((e + 0.5) * 1000, (n - 0.5) * 1000) for _, e, n in missing], back),
         "missing": [f"{e}-{n}-H{z}" for z, e, n in missing],
     }
     return out
+
+
+def _sheets(square: np.ndarray, on: np.ndarray, back: Transformer) -> dict:
+    """The terrain's "files" and "places" (needs). square: points of the road x (itself, the corners around it) x 2,
+    on: which of them are on a file there."""
+    if back.transform(*square[0, 0])[1] < 30:  # the Canaries: another grid. One place to 2 x 2 km
+        asked = {(int(x // 2000), int(y // 2000)): (x, y) for x, y in square[~on]}
+        return {"files": None, "places": _lonlat(asked.values(), back)}
+    lon, lat = back.transform(square[..., 0], square[..., 1])
+    at = (np.stack([lon, lat], axis=-1) - CORNER) / SHEET  # in sheets
+    own = np.floor(at)
+    reach = REACH / (111_320 * np.array([np.cos(np.radians(lat.mean())), 1])) / SHEET
+    road = own[:, :1]  # the sheet the road is on has the ground beside it too, as far as its file goes on
+    near = ((at >= road - reach) & (at <= road + 1 + reach)).all(axis=2, keepdims=True)
+    sheet = np.where(near, road, own)
+    want = {tuple(s) for s in sheet.reshape(-1, 2)}
+    missing = sorted({tuple(s) for s in sheet[~on]})
+    # searched at their middles: near an edge the site lists the neighbour too
+    places = [(CORNER[0] + (i + 0.5) * SHEET[0], CORNER[1] + (j + 0.5) * SHEET[1]) for i, j in missing]
+    return {"files": (len(want) - len(missing), len(want)), "places": places}
 
 
 def lacks(line: list[tuple[float, float]], around: float, sources: dict[str, str], there: Path) -> float | None:

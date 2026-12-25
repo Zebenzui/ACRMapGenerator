@@ -208,10 +208,13 @@ function landuseNote(label) {
 }
 // the files a stage needs that the country's site gives to a person only (Spain): what is missing, where they go
 const siteFiles = { o: null, v: null };
+// asks what is there; true when that is not what was shown
 async function loadSiteFiles() {
   const o = state.stage;
-  if (siteFiles.o !== o) Object.assign(siteFiles, { o, v: null });
-  drawSiteFiles();
+  if (siteFiles.o !== o) {
+    Object.assign(siteFiles, { o, v: null });
+    drawSiteFiles();
+  }
   if (!o) return;
   let v;
   try {
@@ -220,22 +223,38 @@ async function loadSiteFiles() {
     return reportError(e.message);
   }
   if (state.stage !== o) return;
-  siteFiles.v = v.terrain ? v : null;
+  v = v.terrain ? v : null;
+  if (JSON.stringify(v) === JSON.stringify(siteFiles.v)) return false; // not drawn again under the mouse
+  siteFiles.v = v;
   drawSiteFiles();
+  return true;
+}
+// while the window is open the folders are looked at again and again: a file put there is counted by itself
+async function showSiteFiles() {
+  const d = $("site-files-dialog");
+  if (d.open) return;
+  d.showModal();
+  while (d.open) {
+    if (await loadSiteFiles()) refreshFetch(); // a file put there makes the stage's data out of date
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 function drawSiteFiles() {
   const v = siteFiles.v;
-  const pct = (x) => `${Math.floor(x.share * 100)}%`;
+  // "3/20", or the share of the road where the number of files is not known
+  const there = (x) => (x.files ? x.files.join("/") : `${Math.floor(x.share * 100)}%`);
   if (!v) return $("site-files").replaceChildren();
   const all = v.terrain.share === 1 && v.points.share === 1;
-  const note = el("div", { className: v.must ? "error" : v.coarse ? "notice" : all ? "muted" : "notice", textContent: t(all ? "route.site.all" : v.must ? "route.site.must" : v.coarse ? "route.site.coarse" : "route.site.note", { terrain: pct(v.terrain), points: pct(v.points) }) });
+  const note = el("div", { className: v.must ? "error" : v.coarse ? "notice" : all ? "muted" : "notice", textContent: t(all ? "route.site.all" : v.must ? "route.site.must" : v.coarse ? "route.site.coarse" : "route.site.note", { terrain: there(v.terrain), points: there(v.points) }) });
   const more = el("button", { type: "button", textContent: t("route.site.show") });
-  more.onclick = () => $("site-files-dialog").showModal();
+  more.onclick = showSiteFiles;
   $("site-files").replaceChildren(note, more);
   $("sf-none").hidden = !v.must;
+  $("sf-fetch").hidden = v.must;
+  $("sf-close").classList.toggle("primary", v.must);
   $("sf-what").replaceChildren(
     ...["terrain", "points"].map((k) => {
-      const kids = [el("p", { textContent: t(`route.site.${k}`, { share: pct(v[k]) }) })];
+      const kids = [el("p", {}, `${t(`route.site.${k}`)} `, el("b", { textContent: `${there(v[k])}${v[k].share === 1 ? " ✓" : ""}` }))];
       if (v[k].missing.length) kids.push(el("p", { className: "muted small", textContent: t("route.site.missing", { names: v[k].missing.join(", ") }) }));
       for (let i = 0; i < v[k].links.length; i++) {
         const b = el("button", { type: "button", textContent: v[k].links.length > 1 ? t("route.site.searchPart", { n: i + 1, total: v[k].links.length }) : t("route.site.search") });
@@ -256,9 +275,9 @@ $("sf-coarse").onclick = () => {
   $("site-files-dialog").close();
   startFetch([o.label], true);
 };
-$("sf-again").onclick = async () => {
-  await loadSiteFiles();
-  refreshFetch(); // a file put there makes the stage's data out of date
+$("sf-fetch").onclick = () => {
+  $("site-files-dialog").close();
+  if (siteFiles.o) startFetch([siteFiles.o.label]);
 };
 // another language (Settings): the Fetch buttons, the stage's data steps and checks, the tree's marks and the map's
 // stretches with no data, in it (from what was read last: nothing is asked again)
@@ -342,7 +361,7 @@ async function startFetch(labels, coarse = false) {
     labels = labels.filter((k) => !wait.includes(k));
     if (state.stage && wait.includes(state.stage.label)) {
       await loadSiteFiles();
-      $("site-files-dialog").showModal();
+      showSiteFiles();
     }
     setStatus(t("route.site.wait", { stages: wait.map((k) => codeOf(state.outlines.find((o) => o.label === k)) || k).join(", ") }));
     if (!labels.length) return;

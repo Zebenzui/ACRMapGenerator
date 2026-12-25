@@ -96,7 +96,34 @@ def test_what_a_stage_needs(folder):
     assert need["points"]["share"] == 0.5 and need["points"]["missing"] == ["289-4076-H30"]
     raster(folder / "b.tif", E + 1000, N, 1000, 1000, 1.0)
     need = cnig.needs(line(), 60, 95, folder)
-    assert need["terrain"] == {"share": 1.0, "places": []}
+    assert need["terrain"] == {"share": 1.0, "files": (1, 1), "places": []}
+
+
+def test_the_sheets_are_counted(folder, monkeypatch):
+    # the stage and the file (0592 8-4) they were found with: beside the edge of the next sheet, which is not needed
+    road = [(-0.1896, 40.2649), (-0.1881, 40.2573)]
+    need = cnig.needs(road, 60, 95, folder)["terrain"]
+    assert need["files"] == (0, 1)
+    assert need["places"] == [pytest.approx((-0.2083, 40.2604), abs=1e-3)]  # its middle
+    box = (735540.0, 4459130.0, 739270.0, 4461670.0)
+    monkeypatch.setattr(es, "boxes", lambda *a: [(folder / "a.tif", box)])
+    assert cnig.needs(road, 60, 95, folder)["terrain"] == {"share": 1.0, "files": (1, 1), "places": []}
+    need = cnig.needs([road[0], (-0.16, 40.26)], 60, 95, folder)["terrain"]  # on into the next
+    assert need["files"] == (1, 2) and 0 < need["share"] < 1 and len(need["places"]) == 1
+    need = cnig.needs([(-16.60, 28.20), (-16.58, 28.20)], 60, 95, folder)["terrain"]  # the Canaries
+    assert need["files"] is None and need["places"]
+
+
+def test_a_file_still_being_copied_is_not_there(folder, monkeypatch):
+    f = folder / "PNOA_2024_AND_288-4076_H30_NPC02.laz"
+    f.write_bytes(b"")
+    assert cnig.files(folder) == [f]
+
+    def locked(self, *a, **k):
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr(type(f), "open", locked)
+    assert cnig.files(folder) == []
 
 
 def test_nothing_is_needed_where_the_app_has_it(folder):

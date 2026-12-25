@@ -87,8 +87,10 @@ puts them, names unchanged, in the project's `_cache/terrain/` and `_cache/lidar
 - **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Recommended, not
   needed.
 
-1 · Route says how much of a stage's road has them; **Files to download…** there lists what is missing and opens the site's
-search at it, by plain links. Catalonia is not concerned: the ICGC's data is downloaded by the app.
+1 · Route says how many of a stage's files are there (for the terrain in the Canaries, whose sheets the app does not know,
+how much of the road has them); **Files to download…** there lists what is missing and opens the site's search at it, by
+plain links. While it is open it looks at the folders every 2 seconds: a file put there is counted once it is copied whole,
+and **Fetch** appears when the road's terrain is complete. Catalonia is not concerned: the ICGC's data is downloaded by the app.
 
 Point density matters. About 0.5 pts/m² is enough for terrain shape but not road detail. At 10 pts/m² or more,
 road edges, ditches and berms are visible.
