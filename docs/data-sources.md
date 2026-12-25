@@ -21,6 +21,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain elsewhere (30 m, a surface model) | Copernicus DEM GLO-30 (AWS) | Copernicus WorldDEM-30 licence (see [licensing](licensing.md)) |
 | Road surface area, side roads (~34 points/m²) | IGN LiDAR HD classified point clouds | Etalab Licence Ouverte 2.0 |
 | Vegetation height (50 cm) | IGN LiDAR HD canopy height model (MNH) | Etalab Licence Ouverte 2.0 |
+| Vegetation height in Catalonia and the rest of Spain (1 m) | made by the app from the classified point cloud above | as the point cloud's |
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |

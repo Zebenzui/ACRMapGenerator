@@ -1,5 +1,6 @@
-"""Canopy height made from the point cloud, used where the server of the canopy height model fails (process/canopy.py): the highest vegetation point of each cell above the ground of the cell (the ground points' mean
-height); a cell with ground and no vegetation is 0. Only the vegetation classes: a bridge deck, a roof or a wire over
+"""Canopy height made from the point cloud, where no canopy height model covers the stage (Catalonia, the rest of Spain) or
+its server fails (process/canopy.py): the highest vegetation point of each cell above the ground of the cell (the ground
+points' mean height); a cell with ground and no vegetation is 0. Only the vegetation classes: a bridge deck, a roof or a wire over
 the road is not a tree (on Viladrau the C-25 viaduct over a hairpin read as 10 m of canopy, so the road's edges there
 were taken from the terrain under the bridge instead of the imagery).
 
@@ -8,7 +9,7 @@ provider's own files and cache (<project>/_cache/lidar/: the point cloud step re
 near the line, core/laz.near_kept). Cells without ground points (under dense trees) take the nearest cell's ground,
 up to GROUND_FILL_M away; cells without any point stay empty (NaN).
 
-Not registered: core/registry.select never chooses it, so a stage without a canopy height model is as before. Its
+Registered last: a country's canopy height model, where there is one, is chosen first (core/registry.select). Its
 licence and attribution are the point cloud's (for_area).
 """
 
@@ -22,7 +23,7 @@ import numpy as np
 from ...core import registry
 from ...core.area import Area
 from ...core.laz import GROUND_CLASSES
-from ...core.registry import SourceInfo
+from ...core.registry import SourceInfo, register
 
 VEGETATION = (3, 4, 5)  # ASPRS low, medium and high vegetation: the only points taken as the canopy
 MIN_DENSITY = 4.0  # points/m²: a 1 m cell needs a few points to tell a crown from a gap
@@ -54,6 +55,11 @@ class PointcloudCanopy:
 
     def covers(self, area: Area) -> bool:
         return _pointcloud(area) is not None
+
+    def state(self, area: Area) -> list[str] | None:
+        """The user's own files the point cloud is read from (Spain), or None: one added makes the step out of date."""
+        state = getattr(_pointcloud(area), "state", None)
+        return state(area) if state else None
 
     def for_area(self, area: Area):
         """This provider with the point cloud's licence, attribution and page (for the manifest and the credits)."""
@@ -130,3 +136,6 @@ class PointcloudCanopy:
                 dst.write(h, 1)
             out.append(f)
         return out
+
+
+register(PointcloudCanopy())

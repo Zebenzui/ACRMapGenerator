@@ -169,6 +169,7 @@ def _canopy_params(st: Stage) -> dict:
         "buffer": c.BUFFER,
         "provider": _provider(st, "canopy"),
         "side_buffer": SIDE_BUFFER,
+        **_files_there(st, "canopy"),
     }
 
 
@@ -210,7 +211,8 @@ def _files_there(st: Stage, kind: str) -> dict:
     their steps' params stay as they were."""
     pid = _provider(st, kind)
     state = getattr(registry.get(kind, pid), "state", None) if pid else None
-    return {"files": state(st.area)} if state else {}
+    files = state(st.area) if state else None
+    return {} if files is None else {"files": files}
 
 
 def _pointcloud_params(st: Stage) -> dict:

@@ -2,7 +2,7 @@
 BUFFER m of the route guide (the stage's line). The centre line search uses it to tell road under trees (where the terrain model
 is interpolated from few ground points) from open road.
 
-Where the server of the canopy height model fails, the canopy is made from the point cloud, if one covers the stage
+Where there is no such model, or its server fails, the canopy is made from the point cloud, if one covers the stage
 (sources/canopy/from_pointcloud.py)."""
 
 from __future__ import annotations
@@ -82,20 +82,27 @@ def fetch_canopy(stage: Stage) -> Path:
     out_dir = area.kind_dir("canopy")
     manifest.drop_other_source(area, "canopy", provider.info.id, list(out_dir.glob("*tile_*.tif")))
     print(f"  canopy: {len(keys)} tiles of {TILE:.0f} m at {RES} m")
+
+    def from_cloud(cloud):
+        near = [resample(li, 2.0)[1] for li in (line, *sides) if len(li) > 1]
+        band = max(BUFFER, SIDE_BUFFER) + OVERLAP
+        cloud.fetch_tiles(area, keys, np.vstack(near), band, RES, TILE, OVERLAP, out_dir)
+        return cloud.for_area(area)
+
     made, extra = provider, {}
     try:
-        _fetch_model(provider, area, keys, out_dir)
+        if hasattr(provider, "fetch_tiles"):
+            made = from_cloud(provider)
+        else:
+            _fetch_model(provider, area, keys, out_dir)
     except (RuntimeError, requests.RequestException) as e:  # its server's; the point cloud's may answer
         from ..sources.canopy.from_pointcloud import PointcloudCanopy
 
         cloud = PointcloudCanopy()
-        if not cloud.covers(area):
+        if provider.info.id == cloud.info.id or not cloud.covers(area):
             raise
         print(f"  canopy: WARNING: {provider.info.id} failed ({e}); made from the point cloud instead", flush=True)
-        near = [resample(li, 2.0)[1] for li in (line, *sides) if len(li) > 1]
-        band = max(BUFFER, SIDE_BUFFER) + OVERLAP
-        cloud.fetch_tiles(area, keys, np.vstack(near), band, RES, TILE, OVERLAP, out_dir)
-        made, extra = cloud.for_area(area), {"fallback_from": provider.info.id}
+        made, extra = from_cloud(cloud), {"fallback_from": provider.info.id}
     tiles = [{"file": f"tile_{ix}_{iy}.tif", "ix": ix, "iy": iy} for ix, iy in keys]
     index = out_dir / "index.json"
     index.write_text(
