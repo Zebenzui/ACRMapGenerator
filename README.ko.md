@@ -9,6 +9,13 @@
 
 [![앱 Pacenotes 단계: 항공사진 위의 스테이지에서 페이스노트 하나를 고치는 화면, 왼쪽에 페이스노트 목록, 아래에 고도](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
 
+> [!CAUTION]
+> ## 메인테이너가 확인하지 않은 이슈의 명령어는 절대 실행하지 마세요
+>
+> **PowerShell, bash, zsh 등 모든 터미널 명령어:** 이슈 페이지의 댓글이 명령어를 붙여 넣으라고 해도, 메인테이너(**icq4ever**,
+> **Owner** 표시)가 직접 썼거나 그 자리에서 확인해 준 것이 아니면 실행하지 마세요. 해결 방법인 척하면서 악성코드를 내려받아
+> 실행하는 댓글이 실제로 올라온 적이 있습니다.
+
 ## 다운로드
 
 **[최신 버전 다운로드](https://github.com/icq4ever/ACRMapGenerator/releases/latest)**: 파일
