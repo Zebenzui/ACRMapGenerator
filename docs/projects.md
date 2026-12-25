@@ -52,7 +52,6 @@ when it opens, whether to move them into its `Projects`.
 
 ```
 ACR Map Generator/              the work folder
-  Downloaded data/              files you downloaded by hand, for every project (Spain: see data-sources.md)
   Projects/                     the projects folder
     la_fauge/                     a project (folder name = location id)
       la_fauge.acrmg                the project file: [location] id, menu name, country; [author]; [install]; app_version
@@ -61,6 +60,7 @@ ACR Map Generator/              the work folder
       _cache/                       what the stages share and the app can make again (a cache)
         lidar/                        the LiDAR point cloud files its stages downloaded, and near/ (the points kept by the road)
         draw/                         roads for drawing on the map
+        terrain/                      terrain files you downloaded by hand (Spain, data-sources.md; its LiDAR goes in lidar/)
       ss1/                          a stage: stage id la_fauge_ss1
         ss1.route.geojson             its route: the line, its marks, its side roads, the road's edges drawn (see below)
         ss1.toml                      the stage file: timing, surfaces, side roads, settings (docs/stage-format.md)
@@ -110,7 +110,7 @@ What is yours and what the app makes again:
 |---|---|---|
 | `<location>.acrmg`, `<stage>/<stage>.route.geojson`, `<stage>/<stage>.toml`, `<stage>.pacenotes*.json`, images | what you make | small: keep it, share it |
 | `<stage>/stage_ir/` | the results | about 60 MB a stage; the build makes it again |
-| `<stage>/build/`, `_cache/`, `.manifest.json` | the cache | hundreds of MB a stage; can be deleted, at the cost of downloading again |
+| `<stage>/build/`, `_cache/`, `.manifest.json` | the cache | hundreds of MB a stage; can be deleted, at the cost of downloading again (by hand for [Spain](data-sources.md#spain-files-downloaded-by-hand)) |
 | `zz_acrmg_*` in the builder work folder and the game's `Paks\~mods` | the stage mod | made from the Stage IR by Install, with the game's own assets |
 
 The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
@@ -200,7 +200,8 @@ the rest (timing, surfaces, side roads) in its stage file.
 ## Moving a project to another computer
 
 Zip its folder and unzip it into the other computer's projects folder. To keep the zip small, leave out the stages'
-`build/` and `stage_ir/` and the project's `_cache/`: Fetch and Build make them again.
+`build/` and `stage_ir/` and the project's `_cache/`: Fetch and Build make them again. For a project in Spain keep
+`_cache/terrain/` and `_cache/lidar/`: you downloaded those files yourself.
 
 ## From 0.2.0
 

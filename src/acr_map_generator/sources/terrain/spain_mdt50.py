@@ -19,7 +19,7 @@ from rasterio.warp import transform_bounds
 from ...core import warp
 from ...core.area import Area
 from ...core.registry import SourceInfo, register
-from ..cnig import folder
+from ..cnig import files
 from .spain_mdt import SpainMdt
 
 CELL = 0.75  # m: a file of coarser cells is another model (2, 5, 25 m)
@@ -36,10 +36,12 @@ def _extent(path: str, size: int, changed: int) -> tuple[str, tuple[float, float
         return None  # not whole, or something else
 
 
-def boxes(bbox: tuple[float, float, float, float], crs: str) -> list[tuple[Path, tuple[float, float, float, float]]]:
-    """The sheets in the folder that touch a bbox in `crs`, each with its own bbox there."""
+def boxes(
+    bbox: tuple[float, float, float, float], crs: str, there: Path | None
+) -> list[tuple[Path, tuple[float, float, float, float]]]:
+    """The sheets of a project (there: a path in it) that touch a bbox in `crs`, each with its own bbox there."""
     out = []
-    for f in sorted(folder().iterdir()) if folder().is_dir() else []:
+    for f in files(there):
         if f.suffix.lower() not in (".tif", ".tiff"):
             continue
         st = f.stat()
@@ -51,8 +53,8 @@ def boxes(bbox: tuple[float, float, float, float], crs: str) -> list[tuple[Path,
     return out
 
 
-def sheets(bbox: tuple[float, float, float, float], crs: str) -> list[Path]:
-    return [f for f, _ in boxes(bbox, crs)]
+def sheets(bbox: tuple[float, float, float, float], crs: str, there: Path | None) -> list[Path]:
+    return [f for f, _ in boxes(bbox, crs, there)]
 
 
 class SpainMdt50:
@@ -61,7 +63,7 @@ class SpainMdt50:
         kind="terrain",
         title="CNIG MDT50cm (Spain, 50 cm, 2022-2025)",
         res=0.5,
-        coverage="Spain, where its sheets are in the folder of downloaded data",
+        coverage="Spain, where its sheets are in the project's _cache/terrain/",
         licence="CC BY 4.0",
         attribution="Obra derivada de MDT50cm-cob3 2022-2025 y MDT05 CC-BY 4.0 scne.es",
         url="https://pnoa.ign.es/pnoa-lidar/productos-a-descarga",
@@ -76,7 +78,7 @@ class SpainMdt50:
 
     def state(self, area: Area) -> list[str]:
         """The sheets a stage there is built from: one added makes its steps out of date (pipeline)."""
-        return [f.name for f in sheets(area.projected_bbox(), area.crs)]
+        return [f.name for f in sheets(area.projected_bbox(), area.crs, area.root)]
 
     def fetch(self, area: Area, out_dir: Path) -> Path:
         out = out_dir / f"{self.info.id}.tif"
@@ -85,7 +87,7 @@ class SpainMdt50:
     def fetch_bbox(
         self, bbox: tuple[float, float, float, float], res: float, out: Path, crs: str, quiet: bool = True
     ) -> Path:
-        found = [] if res >= COARSE else sheets(bbox, crs)
+        found = [] if res >= COARSE else sheets(bbox, crs, out)
         if not quiet:
             print(f"CNIG MDT50cm at {res} m in {crs}: {len(found)} sheets")
         if found:

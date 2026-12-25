@@ -115,14 +115,14 @@ def _by_hand(st: Stage) -> None:
     from .process.corridor import BUFFER
     from .sources import cnig
 
-    if lacks := cnig.lacks([p[:2] for p in st.line], BUFFER, st.area.sources):
+    if lacks := cnig.lacks([p[:2] for p in st.line], BUFFER, st.area.sources, st.area.root):
         share = f"{max(1, round(lacks * 100))}% of the road"
         if st.config.terrain.coarse:
             print(f"  WARNING: {share} has no 50 cm terrain: the 5 m model there, too rough for the shape of a road")
             return
         raise StageError(
             f"{st.name}: {share} has no 50 cm terrain yet. Spain's is downloaded by hand: "
-            f"1 · Route, Files to download… says what is missing. The files go in {cnig.folder()}"
+            f"1 · Route, Files to download… says what is missing. The files go in {cnig.folder(cnig.project_of(st.area.root), cnig.TERRAIN)}"
         )
 
 

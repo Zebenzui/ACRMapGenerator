@@ -98,7 +98,7 @@
   "route.landuse.back": "{{server}}이(가) 다시 응답함: 스테이지를 Fetch하면 토지 피복을 받습니다",
   "route.landuse.backFor": "{{server}}이(가) 다시 응답함: {{stage}}을(를) Fetch하면 토지 피복을 받습니다",
   "route.site.heading": "스페인: 직접 받아야 하는 파일",
-  "route.site.why": "스페인의 가장 정밀한 데이터는 CNIG 사이트에서 사람이 직접 받아야 합니다. 5 m 지형은 한 칸이 도로보다 넓어서, 도로 전체의 50 cm 지형이 있어야 Fetch할 수 있습니다. 받은 파일을 이 폴더에 넣으세요. 모든 프로젝트가 함께 씁니다.",
+  "route.site.why": "스페인의 가장 정밀한 데이터는 CNIG 사이트에서 사람이 직접 받아야 합니다. 5 m 지형은 한 칸이 도로보다 넓어서, 도로 전체의 50 cm 지형이 있어야 Fetch할 수 있습니다. 받은 파일을 아래 폴더(프로젝트의 _cache 안)에 넣으세요.",
   "route.site.openFolder": "폴더 열기",
   "route.site.help": "버튼을 누르면 파일이 없는 곳 몇 군데를 찾는 사이트 검색 화면이 브라우저에 열립니다. 파일 이름은 바꾸지 마세요. 다 넣은 뒤 Fetch를 누르면 폴더에 있는 파일을 씁니다.",
   "route.site.again": "다시 확인",

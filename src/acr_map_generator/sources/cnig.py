@@ -17,25 +17,47 @@ from urllib.parse import quote, urlencode
 import numpy as np
 from pyproj import Transformer
 
-from ..core import downloaded, registry
+from ..core import registry
 from ..core.area import Area
 from ..core.crs import stage_crs
 
 SITE = "https://centrodedescargas.cnig.es/CentroDescargas/"
 POINTS, TERRAIN = "LIDA3", "MDT01"  # the site's codes of "LiDAR - 3ª Cobertura" and "MDT50 cm - 3ª cobertura"
+CACHE_DIR, BUILD_DIR = "_cache", "build"  # as core/stage.py names them
+FOLDERS = {TERRAIN: "terrain", POINTS: "lidar"}  # in a project's _cache/, by what the files are
 STEP = 25.0  # m between the points of the road looked at
 MOST = 8  # places to a link: Windows opens links of about 2000 characters at most
 
 
-def folder() -> Path:
-    return downloaded.folder("Spain (CNIG)")
+def folder(project: Path, kind: str) -> Path:
+    """Where a project's files of a kind go, TERRAIN or POINTS: with what the app downloads itself elsewhere."""
+    return project / CACHE_DIR / FOLDERS[kind]
 
 
-def needs(line: list[tuple[float, float]], around: float, far: float) -> dict | None:
+def project_of(path: Path | None) -> Path | None:
+    """The project a path is in: a stage's build folder or a file in it, or one in the project's _cache/. None:
+    elsewhere (a view, the app cache)."""
+    for p in (path, *path.parents) if path else ():
+        if p.name == CACHE_DIR:
+            return p.parent
+        if p.name == BUILD_DIR:
+            return p.parent.parent
+    return None
+
+
+def files(path: Path | None) -> list[Path]:
+    """The files in both folders of the project a path is in, by name: one put in the other's folder is found too."""
+    project = project_of(path)
+    dirs = [folder(project, k) for k in FOLDERS] if project else []
+    return sorted((f for d in dirs if d.is_dir() for f in d.iterdir() if f.is_file()), key=lambda f: f.name)
+
+
+def needs(line: list[tuple[float, float]], around: float, far: float, there: Path) -> dict | None:
     """What a stage's line (lon, lat) needs from the site: None where the app has the country's finest data by itself
     (outside Spain, Catalonia). Else {"terrain", "points"}, each {"share": of the road that has its files in the folder
     (0-1), "places": [(lon, lat)] to search the missing ones at}, and for the points "missing": the tiles' names, as far
-    as they are known. around: m of terrain either side of the road; far: m of points."""
+    as they are known. around: m of terrain either side of the road; far: m of points; there: a path
+    in the project (project_of)."""
     from .pointcloud import spain_pnoa
     from .terrain import spain_mdt, spain_mdt50
 
@@ -58,7 +80,7 @@ def needs(line: list[tuple[float, float]], around: float, far: float) -> dict | 
     pts = np.column_stack([np.interp(at, s, xy[:, k]) for k in (0, 1)])
 
     # terrain: each point of the road and the corners of the square around it on a sheet
-    boxes = [b for _, b in spain_mdt50.boxes((*(pts.min(axis=0) - around), *(pts.max(axis=0) + around)), crs)]
+    boxes = [b for _, b in spain_mdt50.boxes((*(pts.min(axis=0) - around), *(pts.max(axis=0) + around)), crs, there)]
     corners = np.array([(0, 0), *itertools.product((-around, around), repeat=2)])
     square = pts[:, None] + corners  # points x 5 x 2
     on = np.zeros(square.shape[:2], bool)
@@ -70,7 +92,7 @@ def needs(line: list[tuple[float, float]], around: float, far: float) -> dict | 
     out = {"terrain": {"share": float(on.all(axis=1).mean()), "places": _lonlat(asked.values(), back)}}
 
     zone = next(z for z, c in spain_pnoa.CRS.items() if c == crs)
-    want, have = spain_pnoa.squares(pts, far, zone), spain_pnoa.have()
+    want, have = spain_pnoa.squares(pts, far, zone), spain_pnoa.have(there)
     missing = sorted(want - have.keys())
     out["points"] = {
         "share": (len(want) - len(missing)) / len(want),  # 1 of 5 is 0.2: 1 - 4/5 is a hair less, shown as 19%
@@ -80,10 +102,10 @@ def needs(line: list[tuple[float, float]], around: float, far: float) -> dict | 
     return out
 
 
-def lacks(line: list[tuple[float, float]], around: float, sources: dict[str, str]) -> float | None:
+def lacks(line: list[tuple[float, float]], around: float, sources: dict[str, str], there: Path) -> float | None:
     """The share (0-1) of a stage's road without the 50 cm terrain it must have, or None: all of it is there, the app has
     the country's finest by itself, or the stage file names its own terrain ([terrain] sources)."""
-    if sources.get("terrain") or (need := needs(line, around, around)) is None:
+    if sources.get("terrain") or (need := needs(line, around, around, there)) is None:
         return None
     share = need["terrain"]["share"]
     return 1 - share if share < 1 else None

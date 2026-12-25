@@ -24,7 +24,7 @@ from ...core import borders, laz
 from ...core.area import Area
 from ...core.copc import Points
 from ...core.registry import SourceInfo, register
-from ..cnig import folder
+from ..cnig import files
 
 TILE = 1000.0  # m
 CRS = {
@@ -85,15 +85,14 @@ def _near(box: tuple[float, float, float, float], pts: np.ndarray, band: float) 
     return bool((np.hypot(dx, dy) <= band).any())
 
 
-def have() -> dict[tuple[int, int, int], Path]:
-    """The tiles in the folder by square: of several of one, the best gone over, then the newest."""
+def have(there: Path | None) -> dict[tuple[int, int, int], Path]:
+    """A project's tiles (there: a path in it) by square: of several of one, the best gone over, then the newest."""
     best: dict[tuple[int, int, int], tuple[tuple[int, int], Path]] = {}
-    if folder().is_dir():
-        for f in folder().iterdir():
-            if t := parse(f.name):
-                rank = (t.npc, t.year)
-                if t.square not in best or rank > best[t.square][0]:
-                    best[t.square] = (rank, f)
+    for f in files(there):
+        if t := parse(f.name):
+            rank = (t.npc, t.year)
+            if t.square not in best or rank > best[t.square][0]:
+                best[t.square] = (rank, f)
     return {k: f for k, (_, f) in best.items()}
 
 
@@ -109,7 +108,7 @@ class SpainPnoa:
             id=f"es_pnoa_laz_h{zone}",
             kind="pointcloud",
             title=f"PNOA-LiDAR 3rd coverage (Spain, IGN/CNIG, LAZ per 1 km tile, UTM {zone})",
-            coverage="Spain, where its tiles are in the folder of downloaded data",
+            coverage="Spain, where its tiles are in the project's _cache/lidar/",
             licence="CC BY 4.0",
             attribution="Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es",
             url="https://pnoa.ign.es/web/portal/pnoa-lidar/tercera-cobertura",
@@ -123,15 +122,15 @@ class SpainPnoa:
         )
 
     def covers(self, area: Area) -> bool:
-        return self.info.covers(area) and bool(self._over(area.projected_bbox()))
+        return self.info.covers(area) and bool(self._over(area.projected_bbox(), area.root))
 
     def state(self, area: Area) -> list[str]:
         """The files a stage there is built from: one added makes its steps out of date (pipeline)."""
-        return [f.name for f in self._over(area.projected_bbox())]
+        return [f.name for f in self._over(area.projected_bbox(), area.root)]
 
-    def _over(self, bbox: tuple[float, float, float, float]) -> list[Path]:
+    def _over(self, bbox: tuple[float, float, float, float], there: Path | None) -> list[Path]:
         out = []
-        for (zone, e, n), f in sorted(have().items()):
+        for (zone, e, n), f in sorted(have(there).items()):
             x0, y0 = e * TILE, (n - 1) * TILE
             if zone == self.zone and x0 < bbox[2] and bbox[0] < x0 + TILE and y0 < bbox[3] and bbox[1] < y0 + TILE:
                 out.append(f)
@@ -141,8 +140,8 @@ class SpainPnoa:
         raise NotImplementedError("the point cloud is read along the road only: process/pointcloud.py")
 
     def tiles(self, bbox: tuple[float, float, float, float], cache: Path) -> list[dict]:
-        """The files in the folder over a bbox."""
-        return [{"name": f.name, "url": str(f)} for f in self._over(bbox)]
+        """The project's files over a bbox (cache: its _cache/lidar/)."""
+        return [{"name": f.name, "url": str(f)} for f in self._over(bbox, cache)]
 
     def read_near(self, tile_url: str, pts: np.ndarray, band: float, cache: Path) -> tuple[Points, dict]:
         f = Path(tile_url)

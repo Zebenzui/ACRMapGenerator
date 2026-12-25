@@ -232,7 +232,6 @@ function drawSiteFiles() {
   const more = el("button", { type: "button", textContent: t("route.site.show") });
   more.onclick = () => $("site-files-dialog").showModal();
   $("site-files").replaceChildren(note, more);
-  $("sf-folder").textContent = v.folder;
   $("sf-none").hidden = !v.must;
   $("sf-what").replaceChildren(
     ...["terrain", "points"].map((k) => {
@@ -241,13 +240,15 @@ function drawSiteFiles() {
       for (let i = 0; i < v[k].links.length; i++) {
         const b = el("button", { type: "button", textContent: v[k].links.length > 1 ? t("route.site.searchPart", { n: i + 1, total: v[k].links.length }) : t("route.site.search") });
         b.onclick = () => window.pywebview.api.open_url(v[k].links[i]);
-        kids.push(b);
+        kids.push(b, " ");
       }
+      const open = el("button", { type: "button", textContent: t("route.site.openFolder") });
+      open.onclick = () => api("open_site_files", k).catch((e) => reportError(e.message));
+      kids.push(open, el("p", { className: "small" }, el("code", { textContent: v[k].folder })));
       return el("div", {}, ...kids);
     })
   );
 }
-$("sf-open").onclick = () => api("open_site_files").catch((e) => reportError(e.message));
 // the site has no 50 cm terrain there yet: the 5 m one on the rest of the road, after a warning
 $("sf-coarse").onclick = () => {
   const o = siteFiles.o;

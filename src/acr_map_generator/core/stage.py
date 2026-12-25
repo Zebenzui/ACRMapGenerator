@@ -9,6 +9,7 @@ A project is one location, a folder named after its id (core/paths.py says where
       _cache/                 what the stages share and the app can make again (project_cache):
         lidar/                  the point cloud files the stages downloaded, and near/ (the points kept by the road)
         draw/                   OSM roads fetched for drawing lines (Route)
+        terrain/                terrain files the user downloaded (Spain, sources/cnig.py; its point cloud is in lidar/)
       ss2/                    a stage: stage id "<location>_<stage folder>", la_fauge_ss2
         ss2.toml              the stage file; files that belong to it start with its name (ss2.pacenotes.json)
         ss2.route.geojson     its route as drawn and refined in the app: line, marks, side roads (core/route_store.py)

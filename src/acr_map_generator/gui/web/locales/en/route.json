@@ -98,7 +98,7 @@
   "route.landuse.back": "{{server}} answers again: Fetch the stage for its land cover",
   "route.landuse.backFor": "{{server}} answers again: Fetch {{stage}} for its land cover",
   "route.site.heading": "Spain: files to download by hand",
-  "route.site.why": "Spain's finest data is given to a person only, on the site of the CNIG. The 50 cm terrain must be there for the whole road before Fetch: a cell of the 5 m model is wider than the road. Download the files there and put them in this folder: every project uses them.",
+  "route.site.why": "Spain's finest data is given to a person only, on the site of the CNIG. The 50 cm terrain must be there for the whole road before Fetch: a cell of the 5 m model is wider than the road. Download the files there and put them in the folders below, in the project's _cache.",
   "route.site.openFolder": "Open the folder",
   "route.site.help": "Each button opens the site's search in your browser at some of the places where files are missing. Leave the files' names as they are. Then press Fetch: it uses what is in the folder.",
   "route.site.again": "Look again",

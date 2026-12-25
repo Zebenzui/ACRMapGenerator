@@ -10,7 +10,7 @@ import rasterio
 from pyproj import Transformer
 from rasterio.transform import from_origin
 
-from acr_map_generator.core import manifest, paths, registry
+from acr_map_generator.core import manifest, registry
 from acr_map_generator.core.area import Area
 from acr_map_generator.sources import cnig
 from acr_map_generator.sources.terrain import spain_mdt50 as es
@@ -21,10 +21,17 @@ BACK = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True)
 
 
 @pytest.fixture(autouse=True)
-def folder(tmp_path, monkeypatch):
-    monkeypatch.setattr(paths, "work_dir", lambda: tmp_path / "work")
-    cnig.folder().mkdir(parents=True)
-    return cnig.folder()
+def folder(tmp_path):
+    d = cnig.folder(tmp_path / "z", cnig.TERRAIN)
+    d.mkdir(parents=True)
+    return d
+
+
+@pytest.fixture
+def build(tmp_path):
+    d = tmp_path / "z" / "ss1" / "build"
+    d.mkdir(parents=True)
+    return d
 
 
 def raster(f, x, y, w, h, value, cell=0.5, crs=CRS):
@@ -37,9 +44,9 @@ def raster(f, x, y, w, h, value, cell=0.5, crs=CRS):
     return f
 
 
-def area():
+def area(root):
     (w, s), (e, n) = BACK.transform(E + 200, N - 400), BACK.transform(E + 400, N - 200)
-    return Area("z", "z", w, s, e, n, CRS, 1.0)
+    return Area("z", "z", w, s, e, n, CRS, 1.0, root=root)
 
 
 def line():
@@ -53,48 +60,48 @@ def coarse(monkeypatch, value=100.0):
     monkeypatch.setattr(es.SpainMdt50.coarse, "fetch_bbox", fetch_bbox)
 
 
-def test_a_sheet_in_the_folder_is_used_before_the_5_m_model(folder):
-    assert registry.select("terrain", area()).info.id == "es_ign_mdt05"
+def test_a_sheet_in_the_folder_is_used_before_the_5_m_model(folder, build):
+    assert registry.select("terrain", area(build)).info.id == "es_ign_mdt05"
     raster(folder / "mdt25.tif", E, N, 1000, 1000, 1.0, cell=25)  # another model
     raster(folder / "far.tif", E + 9000, N, 1000, 1000, 1.0)
     (folder / "cut.tif").write_bytes(b"II*")
-    assert registry.select("terrain", area()).info.id == "es_ign_mdt05"
+    assert registry.select("terrain", area(build)).info.id == "es_ign_mdt05"
     raster(folder / "any name.tif", E, N, 1000, 1000, 700.25)
-    p = registry.select("terrain", area())
+    p = registry.select("terrain", area(build))
     assert p.info.id == "es_cnig_mdt50"
-    assert p.state(area()) == ["any name.tif"]
+    assert p.state(area(build)) == ["any name.tif"]
 
 
-def test_ground_on_no_sheet_is_from_the_5_m_model(folder, tmp_path, monkeypatch):
+def test_ground_on_no_sheet_is_from_the_5_m_model(folder, build, monkeypatch):
     coarse(monkeypatch)
     raster(folder / "a.tif", E, N, 100, 100, 700.25)
-    out = es.SpainMdt50().fetch_bbox((E + 50, N - 50, E + 150, N), 0.5, tmp_path / "o.tif", CRS)
+    out = es.SpainMdt50().fetch_bbox((E + 50, N - 50, E + 150, N), 0.5, build / "o.tif", CRS)
     with rasterio.open(out) as src:
         a = src.read(1)
     assert a.shape == (100, 200)
     assert (a[:, :99] == 700.25).all() and (a[:, 101:] == 100).all()
-    out = es.SpainMdt50().fetch_bbox((E, N - 100, E + 100, N), 25.0, tmp_path / "v.tif", CRS)  # the vista
+    out = es.SpainMdt50().fetch_bbox((E, N - 100, E + 100, N), 25.0, build / "v.tif", CRS)  # the vista
     with rasterio.open(out) as src:
         assert (src.read(1) == 100).all()
 
 
 def test_what_a_stage_needs(folder):
-    need = cnig.needs(line(), 60, 95)
+    need = cnig.needs(line(), 60, 95, folder)
     assert need["terrain"]["share"] == 0 and need["points"]["share"] == 0
     assert need["points"]["missing"] == ["288-4076-H30", "289-4076-H30"]
     raster(folder / "a.tif", E, N, 1000, 1000, 1.0)
     (folder / "PNOA_2024_AND_288-4076_H30_NPC02.laz").write_bytes(b"")
-    need = cnig.needs(line(), 60, 95)
+    need = cnig.needs(line(), 60, 95, folder)
     assert need["terrain"]["share"] == pytest.approx(740 / 1600, abs=0.03)  # up to 60 m from the sheet's edge
     assert need["points"]["share"] == 0.5 and need["points"]["missing"] == ["289-4076-H30"]
     raster(folder / "b.tif", E + 1000, N, 1000, 1000, 1.0)
-    need = cnig.needs(line(), 60, 95)
+    need = cnig.needs(line(), 60, 95, folder)
     assert need["terrain"] == {"share": 1.0, "places": []}
 
 
-def test_nothing_is_needed_where_the_app_has_it():
-    assert cnig.needs([(2.10, 42.00), (2.12, 42.01)], 60, 95) is None  # Catalonia
-    assert cnig.needs([(9.15, 42.15), (9.16, 42.16)], 60, 95) is None  # Corsica
+def test_nothing_is_needed_where_the_app_has_it(folder):
+    assert cnig.needs([(2.10, 42.00), (2.12, 42.01)], 60, 95, folder) is None  # Catalonia
+    assert cnig.needs([(9.15, 42.15), (9.16, 42.16)], 60, 95, folder) is None  # Corsica
 
 
 def test_the_search_links():
@@ -121,27 +128,27 @@ def test_kept_tiles_go_when_the_sheets_change(tmp_path):
 
 
 def test_the_whole_road_must_have_the_50_cm_terrain(folder):
-    assert cnig.lacks(line(), 60, {}) == 1
+    assert cnig.lacks(line(), 60, {}, folder) == 1
     raster(folder / "a.tif", E, N, 1000, 1000, 1.0)
-    assert 0 < cnig.lacks(line(), 60, {}) < 1
-    assert cnig.lacks(line(), 60, {"terrain": "copernicus_dem30"}) is None  # the stage file's own choice
+    assert 0 < cnig.lacks(line(), 60, {}, folder) < 1
+    assert cnig.lacks(line(), 60, {"terrain": "copernicus_dem30"}, folder) is None  # the stage file's own choice
     raster(folder / "b.tif", E + 1000, N, 1000, 1000, 1.0)
-    assert cnig.lacks(line(), 60, {}) is None
-    assert cnig.lacks([(9.15, 42.15), (9.16, 42.16)], 60, {}) is None  # Corsica
+    assert cnig.lacks(line(), 60, {}, folder) is None
+    assert cnig.lacks([(9.15, 42.15), (9.16, 42.16)], 60, {}, folder) is None  # Corsica
 
 
-def test_a_fetch_stops_without_it_and_says_where_the_files_go(folder, capsys):
+def test_a_fetch_stops_without_it_and_says_where_the_files_go(folder, build, capsys):
     from types import SimpleNamespace
 
     from acr_map_generator import pipeline
     from acr_map_generator.core.stage import StageError
 
     terrain = SimpleNamespace(coarse=False)
-    st = SimpleNamespace(name="z", line=line(), area=area(), config=SimpleNamespace(terrain=terrain))
+    st = SimpleNamespace(name="z", line=line(), area=area(build), config=SimpleNamespace(terrain=terrain))
     for step in (pipeline._terrain, pipeline._corridor):
         with pytest.raises(StageError, match="100% of the road has no 50 cm terrain") as e:
             step(st)
-        assert str(cnig.folder()) in str(e.value)
+        assert str(folder) in str(e.value)
     terrain.coarse = True
     pipeline._by_hand(st)
     assert "WARNING: 100% of the road has no 50 cm terrain" in capsys.readouterr().out
@@ -157,3 +164,14 @@ def test_the_5_m_terrain_accepted_is_kept_in_the_stage_file():
     assert tomllib.loads(new) == tomllib.loads(text) | {"terrain": {"crs": "EPSG:25830", "coarse": True}}
     assert "# the ground" in new and accept_coarse(new) == new
     assert tomllib.loads(accept_coarse('[stage]\nname = "Z"\n'))["terrain"] == {"coarse": True}
+
+
+def test_each_project_has_its_own_files(folder, build, tmp_path):
+    raster(folder / "a.tif", E, N, 1000, 1000, 1.0)
+    assert es.SpainMdt50().covers(area(build))
+    assert not es.SpainMdt50().covers(area(tmp_path / "other" / "ss1" / "build"))
+    assert not es.SpainMdt50().covers(area(None))  # a view
+    lidar = cnig.folder(tmp_path / "z", cnig.POINTS)
+    assert (folder.name, lidar.name) == ("terrain", "lidar")  # by what they are, as every country's
+    for path in (build, build / "terrain" / "x.tif", lidar, folder):
+        assert cnig.project_of(path) == tmp_path / "z"

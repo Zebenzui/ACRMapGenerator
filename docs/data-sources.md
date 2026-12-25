@@ -75,7 +75,7 @@ from OSM; not done). Copernicus elsewhere: not enough.
 
 The CNIG's [download centre](https://centrodedescargas.cnig.es/CentroDescargas/) gives its finest data to a person only.
 The app downloads nothing from it and reads no order file (`.jnlp`) of it: the user downloads the files on the site and
-puts them, names unchanged, in `Downloaded data/Spain (CNIG)` in the work folder, where every project finds them.
+puts them, names unchanged, in the project's `_cache/terrain/` and `_cache/lidar/`, for all its stages. For another project there, copy them.
 
 - **MDT50cm, 3rd coverage** (GeoTIFF per 1:5000 sheet, about 3.6 x 2.3 km): the terrain. A sheet is known by its cells and
   its place, not by its name. Fetch needs them for the whole road and 60 m either side: a cell of the 5 m model is wider

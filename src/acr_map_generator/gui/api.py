@@ -1396,14 +1396,20 @@ class Api:
         st = self._session.stage(key)
         cfg = load_stage(st.stage_id).config.scenery if stage_exists(st.stage_id) else SceneryConfig()
         line = [tuple(c[:2]) for c in self._session.outline(key)["trace"]]
-        return cnig.needs(line, corridor.BUFFER, pointcloud.scenery_band(cfg))
+        return cnig.needs(line, corridor.BUFFER, pointcloud.scenery_band(cfg), self._cnig_folder(cnig.TERRAIN))
+
+    def _cnig_folder(self, series: str) -> Path:
+        from ..core.stage import project_dir
+        from ..sources import cnig
+
+        return cnig.folder(project_dir(self._session.location["id"]), series)
 
     @_safe
     def site_files(self, key: str) -> dict:
-        """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py), and the
-        folder they go in: {} where there are none, else {"folder", "must": whether Fetch waits for them,
-        "coarse": whether the user took the 5 m terrain on the rest, "terrain", "points"}, the last two {"share" of the road that has them, "links" to search the rest on the site, "missing":
-        tiles named}."""
+        """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py): {} where
+        there are none, else {"must": whether Fetch waits for them, "coarse": whether the user took the 5 m terrain on
+        the rest, "terrain", "points"}, the last two {"folder" they go in, "share" of the road that has them, "links"
+        to search the rest on the site, "missing": tiles named}."""
         from ..sources import cnig
 
         need = self._cnig_needs(key)
@@ -1413,22 +1419,29 @@ class Api:
         t = load_stage(st.stage_id).config.terrain if stage_exists(st.stage_id) else None
         lacks = need["terrain"]["share"] < 1 and not (t and t.sources.get("terrain"))
         return {
-            "folder": str(cnig.folder()),
             "must": lacks and not (t and t.coarse),
             "coarse": lacks and bool(t and t.coarse),
             **{
-                k: {"share": v["share"], "links": cnig.links(series, v["places"]), "missing": v.get("missing", [])}
+                k: {
+                    "folder": str(self._cnig_folder(series)),
+                    "share": v["share"],
+                    "links": cnig.links(series, v["places"]),
+                    "missing": v.get("missing", []),
+                }
                 for k, series in (("terrain", cnig.TERRAIN), ("points", cnig.POINTS))
                 for v in [need[k]]
             },
         }
 
     @_safe
-    def open_site_files(self) -> dict:
-        """The folder those files go in, made when it is not there yet, shown."""
+    def open_site_files(self, kind: str) -> dict:
+        """The folder those files go in ("terrain", "points"), made when it is not there yet, shown."""
+        from ..core.stage import is_project, project_dir
         from ..sources import cnig
 
-        folder = cnig.folder()
+        if not is_project(project_dir(self._session.location["id"])):
+            raise RuntimeError("save the project first (Ctrl+S): the files are kept in its folder")
+        folder = self._cnig_folder({"terrain": cnig.TERRAIN, "points": cnig.POINTS}[kind])
         folder.mkdir(parents=True, exist_ok=True)
         return _open_path(folder)
 

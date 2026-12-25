@@ -98,7 +98,7 @@
   "route.landuse.back": "{{server}} vuelve a responder: haz Fetch del tramo para conseguir su cobertura del suelo",
   "route.landuse.backFor": "{{server}} vuelve a responder: haz Fetch de {{stage}} para conseguir su cobertura del suelo",
   "route.site.heading": "España: archivos que hay que descargar a mano",
-  "route.site.why": "Los datos más precisos de España solo se dan a personas, en el sitio del CNIG. Antes de Fetch tiene que estar el terreno de 50 cm de toda la carretera: una celda del modelo de 5 m es más ancha que la carretera. Descarga allí los archivos y ponlos en esta carpeta: los usan todos los proyectos.",
+  "route.site.why": "Los datos más precisos de España solo se dan a personas, en el sitio del CNIG. Antes de Fetch tiene que estar el terreno de 50 cm de toda la carretera: una celda del modelo de 5 m es más ancha que la carretera. Descarga allí los archivos y ponlos en las carpetas de abajo, en la _cache del proyecto.",
   "route.site.openFolder": "Abrir la carpeta",
   "route.site.help": "Cada botón abre en el navegador la búsqueda del sitio en algunos de los sitios donde faltan archivos. No cambies los nombres de los archivos. Después pulsa Fetch: usa lo que hay en la carpeta.",
   "route.site.again": "Volver a mirar",

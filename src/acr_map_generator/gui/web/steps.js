@@ -361,7 +361,7 @@ function wireProjects() {
     const freed = fmtBytes(lidarOf.bytes);
     if (!confirm(`Delete this project's LiDAR download (${freed}), shared by all its stages?
 
-What was found in it stays, so its stages still build. It is downloaded again only when a stage's trees, buildings or road surface must be found again.`)) return;
+What was found in it stays, so its stages still build. It is downloaded again only when a stage's trees, buildings or road surface must be found again. For a project in Spain, you would have to download it by hand again.`)) return;
     try {
       await api("delete_scenery_data", lidarOf.label);
       setStatus(`The project's LiDAR download deleted (${freed} freed)`);
