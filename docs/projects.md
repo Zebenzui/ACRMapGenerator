@@ -133,7 +133,8 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   Stage IRs) into the recycle bin; restored from there, it is back when the project opens again. Until Save,
   right-click, Keep stage, takes it back. A folder larger than the recycle bin may be deleted outright by the
   system; a stage installed in the game stays there.
-- **Open**: a project's `.acrmg` file.
+- **Open**: a project's `.acrmg` file. With the app installed on Windows, a double click on the file opens it too. When
+  the app is open, its window opens it in place of the project there, asking first about changes not saved.
 - **Save** (Ctrl+S) writes the project: each stage's route file, and the pacenote changes (Pacenotes keeps them in
   a draft until then). New, Open, Save and Export KML are in the project bar at the
   top, over the steps, with the project's name, its stages and "● unsaved" while there are edits to save.

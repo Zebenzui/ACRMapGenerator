@@ -109,6 +109,7 @@
   "map.opening": "Opening {{name}}…",
   "map.opening.copy": "Opening {{name}}, the saved copy of {{file}}…",
   "map.matching": "Matching all stages to OSM roads: {{n}}/{{total}} ({{stage}})…",
+  "map.handed.dialog": "Close the window that is open in the app first, then open {{name}} again.",
   "map.leave.heading": "Save the changes to {{name}}?",
   "map.leave.what": "Not saved yet:",
   "map.leave.route": "Route edits: {{stages}}",

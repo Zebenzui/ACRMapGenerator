@@ -33,6 +33,10 @@ Unicode true
 !define URL "https://github.com/icq4ever/ACRMapGenerator"
 !define EMAIL "icq4ever@gmail.com"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACRMapGenerator"
+; A project file opens in the app with a double click
+!define EXT ".acrmg"
+!define PROGID "ACRMapGenerator.Project"
+!define CLASSES "Software\Classes"
 
 Name "${NAME} ${VERSION}"
 OutFile "${OUT}"
@@ -76,6 +80,11 @@ Page custom RequirementsPage
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Explorer reads the file types again: the icon and the double click work at once (SHCNE_ASSOCCHANGED)
+!macro FILE_TYPES_CHANGED
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 Section "Install"
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\_internal"  ; the old version's files
@@ -99,6 +108,14 @@ Section "Install"
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+
+  ; .acrmg files, for this user. One who picked another program for them in Windows keeps it.
+  WriteRegStr HKCU "${CLASSES}\${PROGID}" "" "${NAME} project"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "${CLASSES}\${EXT}\OpenWithProgids" "${PROGID}" ""
+  WriteRegStr HKCU "${CLASSES}\${EXT}" "" "${PROGID}"
+  !insertmacro FILE_TYPES_CHANGED
 SectionEnd
 
 Section "Uninstall"
@@ -115,6 +132,15 @@ Section "Uninstall"
   RMDir "$INSTDIR"  ; only when empty
   Delete "$SMPROGRAMS\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINST_KEY}"
+
+  DeleteRegKey HKCU "${CLASSES}\${PROGID}"
+  DeleteRegValue HKCU "${CLASSES}\${EXT}\OpenWithProgids" "${PROGID}"
+  ReadRegStr $0 HKCU "${CLASSES}\${EXT}" ""
+  StrCmp $0 "${PROGID}" 0 +2  ; another program's stays
+    DeleteRegValue HKCU "${CLASSES}\${EXT}" ""
+  DeleteRegKey /ifempty HKCU "${CLASSES}\${EXT}\OpenWithProgids"
+  DeleteRegKey /ifempty HKCU "${CLASSES}\${EXT}"
+  !insertmacro FILE_TYPES_CHANGED
 SectionEnd
 
 ; Not in Program Files: read only without administrator rights, and the app writes next to itself (the builder's
