@@ -17,6 +17,7 @@ from .core.paths import INSTALL_DIR, app_data_dir
 CODRIVER_DIR = app_data_dir() / "codriver"
 BANK = Path("acr/Content/FMod/Desktop/Dialogue/General/FMB_Pacenotes.assets.bank")
 TOOL = INSTALL_DIR / "tools" / "codriver-voice"
+FINISHED = INSTALL_DIR / "prebuilt" / "codriver-voice" / "codriver-voice.exe"  # in the Windows package
 ENGLISH = (3, 4, 5)
 CLIP = re.compile(r"^PN_(.+)_Any_(Any|Start|Mid|End)_(\d+)\.ogg$")
 
@@ -48,8 +49,9 @@ def find_game(given: str | Path | None = None) -> Path | None:
 
 
 def extract(game: Path, voices: str = ",".join(map(str, ENGLISH)), list_only: bool = False) -> str:
-    """Run the extractor (dotnet) on the game's bank: the voices into CODRIVER_DIR, or only list them. -> its output."""
-    args = ["dotnet", "run", "--project", str(TOOL), "-c", "Release", "--", str(game / BANK)]
+    """Run the extractor (the package's, else built with the .NET SDK) on the game's bank: the voices into CODRIVER_DIR, or only list them. -> its output."""
+    run = [str(FINISHED)] if FINISHED.is_file() else ["dotnet", "run", "--project", str(TOOL), "-c", "Release", "--"]
+    args = [*run, str(game / BANK)]
     args += ["--list"] if list_only else [str(CODRIVER_DIR), voices]
     from .core.files import run_text
 

@@ -32,7 +32,8 @@ APP_ID = 3917090  # Assetto Corsa Rally on Steam
 LINK = f"{folders.PREFIX}_play"  # the junction in ~mods; the install scripts leave the prefix's folders alone
 PAK = f"{LINK}_9_P"
 OPEN_TIMEOUT_S = 120  # Steam may have to start first
-# What the builder needs to make a session's pak (needs.requirements' keys): less than for an install
+# What the builder needs to make a session's pak (needs.requirements' keys; the Windows package has no rows for the tools):
+# less than for an install
 NEEDS = ("game", "pwsh", "dotnet", "work", "retoc")
 
 # The game's cars as its table has them (game 1.0, DT_Cars): row, make, name, year, hp, driven wheels, and the group the
