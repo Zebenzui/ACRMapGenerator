@@ -2,9 +2,10 @@
 
 Its WCS gives a window of the model, so only the area needed is downloaded; for a stage in another CRS it is warped
 (core/warp.py). As ArcGrid: its GeoTIFF has whole metres only, and so has its 25 m model, so a coarse grid (the vista) is
-taken from the 5 m one too. Its cells' edges are at multiples of 5 m: against the ICGC's 50 cm model at three places in
-Catalonia no shift fits better, and the heights differ by 0.2 to 0.4 m (median), 0.6 to 1.5 m at the 95th percentile
-(2026-12-24). In Catalonia the ICGC's own model comes first (icgc_met.py).
+taken from the 5 m one too. The server's cells have their edges at multiples of 5 m. The model itself lies a little east
+of finer data: 0.5 to 0.6 m against the ICGC's at three places in Catalonia, 1.6 m against the LiDAR of two tiles north
+of Valencia (2026-12-26). It differs from place to place, so it is not corrected here. The heights differ by 0.2 to 0.4 m
+(median), more on steep ground. In Catalonia the ICGC's own model comes first (icgc_met.py).
 
 The sea and the ground outside Spain come as 0.
 
