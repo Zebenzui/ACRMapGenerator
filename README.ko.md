@@ -99,7 +99,7 @@
 
 이 도구는 공공기관과 커뮤니티가 데이터를 모두에게 공개해 준 덕분에 존재합니다. Copernicus를 운영하는 유럽연합과
 ESA, LiDAR와 항공사진을 공개하는 각국과 지역의 측량 기관(프랑스 IGN, 웨일스 정부, 에스토니아 Maa- ja Ruumiamet,
-카탈루냐 ICGC, 스위스 swisstopo, 오스트리아 basemap.at, 스페인 IGN / CNIG, 체코 ČÚZK, 미국 USGS, 일본 국토지리원,
+카탈루냐 ICGC, 스위스 swisstopo, 오스트리아 basemap.at, 스페인 IGN / CNIG와 FEGA, 체코 ČÚZK, 미국 USGS, 일본 국토지리원,
 퀘벡 주정부), 그리고 OpenStreetMap 기여자들께 감사드립니다. 그 노력을 존중해 주세요. 각 출처는 라이선스가 요구하는
 대로 표기하고, 무료 서비스에 부담을 주지 않도록 해 주세요([주의사항](#주의사항) 참고).
 

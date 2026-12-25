@@ -27,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   canopy and the steps after it again, without downloading the LiDAR files still in its `_cache`. The road's line and
   heights stay the same in the stages tried; its measured width can change a little (about 10 cm). Edges drawn by hand
   are kept.
+- **Fields, olive groves, meadows and forest in Spain** (#38), with Catalonia, the Balearics and the Canaries: Land cover on the map
+  in 1 · Route and 2 · Terrain, and with the game's own ground textures a texture for each. From the
+  land cover map SIOSE AR (IGN, 2017) with the crops farmers declared this year over it (SIGPAC); both CC BY 4.0, credited in the
+  stage. A stage in Spain made before gets it with its next Fetch and Build. Land use from a WFS that gives GML only, or an OGC API, can now be
+  read for other countries too.
 
 ### Fixed
 

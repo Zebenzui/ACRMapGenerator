@@ -141,7 +141,7 @@ beyond, interpolated. Each file is gone through once (`build/terrain/shafts.json
 
 ## Land cover
 
-Where a country's maps are read (France, Estonia), every 1 m cell within 280 m of the route gets a class: field,
+Where a country's maps are read (France, Estonia, Spain), every 1 m cell within 280 m of the route gets a class: field,
 meadow, forest, scrub, yard, wetland, or none (water, the road, other open land). The outlines are the map's
 (`process/landuse.py`), drawn onto the grid by `process/ground_classes.py`; hedges and rows of trees
 are left out: too narrow for the ground's triangles in the game, they would show here and there only. In France
