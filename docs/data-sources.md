@@ -24,6 +24,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Vegetation height in Catalonia and the rest of Spain (1 m) | made by the app from the classified point cloud above | as the point cloud's |
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
+| Land cover in Spain (fields, orchards and vineyards, meadows, forest, scrub, yards, wetland) | SIOSE AR, reference year 2017 (IGN and the regions), and the crops farmers declare in SIGPAC (FEGA) | CC BY 4.0, both |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
 | Ground colour (20 cm) | IGN BD ORTHO aerial imagery | Etalab Licence Ouverte 2.0 |
 | Ground colour, map background (10–50 cm, Switzerland, Austria, Spain, Czechia, Estonia, USA, Japan, Québec) | The countries' own aerial imagery ([below](#aerial-imagery)) | each its own (commercial use allowed, with attribution) |
@@ -175,7 +176,9 @@ ISO 3166-2), and add it to the table here.
 
 ## Land cover
 
-What the ground beside the road is comes from a country's own maps, as outlines (kind `landuse`). Today France and Estonia.
+What the ground beside the road is comes from a country's own maps, as outlines (kind `landuse`). Today France, Estonia and
+Spain. The class list, the fetch, the raster, the Stage IR and the game's textures are the same for every country; a
+country adds where its outlines are and which class each of its sorts of land has.
 
 **The map does not say what is seen in a field.** The app takes the field's median colour on the aerial photo, 5 m in
 from its outline: red/green under 0.985 is green, up to 1.03 green but not sure, over it ripe or harvested. Ploughed
@@ -256,19 +259,60 @@ ETAK, the Estonian Topographic Database, from the board's WFS
 
 The service is slow at times: 1 to 3 s a layer as a rule, up to 26 s now and then, so a request waits 90 s.
 
+### Spain
+
+With Catalonia, the Balearics and the Canaries. Two sources (no key; checked 2026-12-26), the declared crops over the map:
+
+| Source | What | Class |
+|---|---|---|
+| Water of SIOSE AR | rivers, lakes, reservoirs, pools, the sea | none, whatever lies below |
+| SIGPAC `cultivo_declarado` | cereals, sunflower, pulses, vegetables, fallow, stubble | field: green or ripe, by the aerial photo |
+| | olives, vines, almonds, citrus and other fruit, nuts | grass or bare earth between the rows (meadow or soil), by the aerial photo |
+| | lucerne, clover, sown grass | meadow |
+| | planted woods | forest |
+| SIOSE AR | bosque de frondosas, mixto; de coníferas | forest; forest (conifer) |
+| | matorral, combinación de vegetación | scrub, or forest where trees have half of it |
+| | wetlands, bogs, salt marshes | wetland |
+| SIGPAC again | permanent pasture; with bushes | meadow; scrub |
+| SIOSE AR again | cultivo herbáceo | field |
+| | fruit trees, olives, vines | as above, by the photo |
+| | prado, pastizal, parks | meadow |
+| | buildings, industry, farms, harbours | yard |
+| | roads, bare ground, rock, beaches, quarries, greenhouses, airports, salt pans | none |
+
+- **SIOSE AR** follows the parcels of the land register, so its outlines are as fine as fields, and leaves no gaps. Its
+  classes are the CODIIGE codes, 46 of them. It is of 2017: what was sown, planted or felled since comes from the
+  declarations. From the IDEE's INSPIRE WFS (`https://servicios.idee.es/wfs-inspire/ocupacion-suelo`, layer
+  `lcv:LandCoverUnit`), which gives GML only. It says 503 when asked for several things at once, so it is asked for one
+  page at a time, and again after a wait. A page's `numberMatched` is the page's own count: a page that is not full is the last.
+- **SIGPAC** is the land parcel system for the EU's farm aid. The declared crops of the current year, by 1068 crop codes, from
+  FEGA's OGC API - Features (`https://sigpac-hubcloud.es/ogcapi`), 250 objects an answer. The parcels themselves (`recintos`)
+  come without their use there, so they are not asked for.
+- **Looked at** over the aerial photo in eight places of 1 km² (Castellón, Jaén, Asturias, Navarre, Galicia, Tenerife,
+  Mallorca, Catalonia): fields, terraces, woods, scrub and villages lie where the photo has them. Not right: a wood
+  felled after 2017 stays a wood, and open ground in a town (streets, squares) has no class.
+- **Time**: SIOSE gives about 100 outlines a second, so Spain is asked by squares of 1 km, not 4: the 6 squares of a 1 km
+  stage in Castellón took 50 s. They are kept, as everywhere.
+- Not taken: SIOSE's edition of 2020 (not on the service), the land use layer of the same WFS (what land is used for, not
+  what is on it), Catalonia's own land cover (`icgc_mcsc.py`: a raster, used for the kinds of trees).
+
 ### Adding a country
 
 1. Its licence must allow commercial use.
 2. A WFS: a module in `sources/landuse/` as `estonia_etak.py`, importing it in `__init__.py`. It is data only: the
    licence, credit and area (`SourceInfo`), the URL and CRS, and per layer its name, the properties that name an object
    (`""`: the answer's own id) and its sort of land, and a table from the sorts to the classes (`core/land_cover.py`; `FIELD` and `VINEYARD` are told by
-   the photo). Layers that overlap get a `level` each. `wfs.py` does the rest: pages, a second try, several layers at once.
-   Anything else than a WFS: the functions of `LandUseProvider` ([architecture.md](architecture.md#data-kinds-and-providers)).
+   the photo). Layers that overlap get a `level` each. `wfs.py` and `outlines.py` do the rest: pages, a second try, several layers at once.
+   Not a GeoServer: the same module on `LandUseMap` (`outlines.py`), each layer with the `service` it comes from, as
+   `spain_siose.py`: `GmlWfs` for a WFS that gives GML only (most INSPIRE services), with a function that reads the sort of
+   land, `OgcApi` for an OGC API - Features. A server of another kind is a new `Service` beside them, for every country.
+   Else the functions of `LandUseProvider` ([architecture.md](architecture.md#data-kinds-and-providers)).
 3. List every sort of land the source has, also those without a class: `""` where what lies below
    shows, `CLEAR` where nothing may (water, rock). One not listed is warned of at each build.
 4. A country without a provider of any kind yet needs its border (`scripts/make_borders.py`).
 5. Look at the classes over the aerial photo (the map's Land cover view), then add the source here, in
-   [licensing.md](licensing.md#source-data) and in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+   [licensing.md](licensing.md#source-data) and in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). A test
+   (`test_every_land_cover_source_is_credited`) fails where one of the three does not name it.
 
 No text in the app names the countries: the tick box, the steps and the views go by the provider's area.
 

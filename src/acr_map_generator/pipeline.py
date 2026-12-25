@@ -306,12 +306,13 @@ def _landuse(st: Stage):
 def _landuse_params(st: Stage) -> dict:
     from .process import landuse as lu
 
+    provider = registry.select("landuse", st.area)
     out = {
         "provider": _provider(st, "landuse"),
-        "params": registry.select("landuse", st.area).params,
+        "params": provider.params,
         "band": lu.BAND,
         "tile": lu.TILE,
-        "square": lu.SQUARE,
+        "square": lu.square_of(provider),
     }
     if down := lu.failed(st.area):  # the squares its server did not give: once they come, ground_classes runs again
         out["missing"] = down["missing"]
@@ -566,7 +567,7 @@ STEPS: list[Step] = [
             "process/landuse.py",
             "process/imagery.py",
             "core/land_cover.py",
-            "sources/landuse/wfs.py",
+            "sources/landuse/outlines.py",
             "{landuse}",
         ),
         doc="what the ground beside the road is (field, meadow, forest, ...): the outlines, the fields by the photo",

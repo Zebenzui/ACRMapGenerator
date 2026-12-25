@@ -73,7 +73,7 @@ ACR Map Generator/              the work folder
           roads/ route/ reach/          OSM roads; the line as the build reads it; the line the data was fetched around
           side_candidates/ junctions/   side roads: those that may be kept, those kept
           canopy/ pointcloud/ imagery/  canopy height, LiDAR ground intensity (read from the project's _cache/lidar/), aerial imagery
-          landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia); the ground's classes
+          landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia, Spain); the ground's classes
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
           scenery/                      the trees and buildings found in the point cloud ([scenery] on)
           surface/ package/             Build: the road surface as an area; the stage package (optional)
@@ -123,7 +123,7 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
   elsewhere: one stage per folder of the file; the file itself is only read, the project keeps its own copy of each
   stage's route.
 - **Fetch** (Route) gets a stage's data around its line (terrain, OSM roads, canopy, point cloud, aerial imagery, in
-  France and Estonia the land cover) and measures the line on it: the LiDAR suggestion and the stretches to check are listed under Checks, and the map's
+  France, Estonia and Spain the land cover) and measures the line on it: the LiDAR suggestion and the stretches to check are listed under Checks, and the map's
   LiDAR views turn on. With Place trees and buildings ticked (Terrain) it finds them too, so they show on the map before
   a build. It is on for a stage with no data yet, whose line changed, or whose trees were turned on since; data is downloaded again only
   where the line moved more than 10 m from the line it was fetched around (those stretches show as red dashes).

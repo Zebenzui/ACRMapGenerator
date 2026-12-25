@@ -199,7 +199,10 @@ class ImageryProvider(Provider, Protocol):
 
 class LandUseProvider(Provider, Protocol):
     """landuse: the outlines of fields, forest, yards, ... (process/landuse.py). `params`: what is asked for (layers,
-    the year); changed, the squares kept are fetched again."""
+    the year); changed, the squares kept are fetched again.
+
+    Optional, `square`: m, how large a square is asked for at a time, where 4 km (process/landuse.py) holds more than the
+    server gives in good time."""
 
     params: dict
 
