@@ -3,6 +3,8 @@
   "play.intro": "게임의 로고와 메뉴를 거치지 않고 스테이지의 서비스 파크로 바로 들어갑니다. 오프라인 세션이라 기록이 올라가지 않습니다.",
   "play.variant": "변형",
   "play.car": "차",
+  "play.prefer": "선호 차량으로 기억",
+  "play.prefer.title": "모든 프로젝트의 테스트 플레이가 이 차로 시작합니다. 선호 차량이 없으면 그 프로젝트에서 마지막에 고른 차로 시작합니다",
   "play.weather": "날씨",
   "play.weather.clear": "맑음",
   "play.weather.lightClouds": "구름 조금",

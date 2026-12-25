@@ -1897,6 +1897,13 @@ class Api:
         return play.read_cars()
 
     @_safe
+    def test_play_prefer(self, car: str | None) -> str | None:
+        """The car every project's Test play starts with from now on (None: each project's last one again)."""
+        from ..install import play
+
+        return play.prefer_car(car)
+
+    @_safe
     def test_play(self, key: str, choice: dict) -> dict:
         """Open the game at this stage's service park with the session chosen, kept for the next time (in the background;
         see install_status)."""

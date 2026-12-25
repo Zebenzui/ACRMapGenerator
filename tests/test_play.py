@@ -86,6 +86,25 @@ def test_the_choice_is_kept_per_project_and_the_variant_per_stage(tmp_path):
     assert play.read_choice(a, "a_ss1") == play.DEFAULT
 
 
+def test_the_preferred_car_goes_before_a_projects_last(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    play.write_choice(a, "a_ss1", {"car": "AudiQuattroGr4", "weather": "storm"})
+    assert play.preferred_car() is None
+    other = next(c["id"] for c in play.cars() if c["id"] not in ("AudiQuattroGr4", play.DEFAULT["car"]))
+    assert play.prefer_car(other) == other
+    for project in (a, b, None):  # one never played, and none, too
+        assert play.read_choice(project, "a_ss1")["car"] == other
+    assert play.read_choice(a, "a_ss1")["weather"] == "storm"
+    play.write_choice(a, "a_ss1", {"car": "AudiQuattroGr4"})  # another for once
+    assert play.preferred_car() == play.read_choice(a, "a_ss1")["car"] == other
+    with pytest.raises(ValueError, match="no such car"):
+        play.prefer_car("Tractor")
+    assert play.prefer_car(None) is None
+    assert play.read_choice(a, "a_ss1")["car"] == "AudiQuattroGr4" and play.read_choice(b, "b_ss1") == play.DEFAULT
+    paths.save_settings({**paths.load_settings(), play.PREFERRED: "Gone"})  # no longer in the game
+    assert play.preferred_car() is None and play.read_choice(a, "a_ss1")["car"] == "AudiQuattroGr4"
+
+
 def test_nothing_is_kept_without_a_project():
     assert play.write_choice(None, "a_ss1", {"weather": "storm"})["weather"] == "storm"
     assert play.read_choice(None, "a_ss1") == play.DEFAULT

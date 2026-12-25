@@ -31,6 +31,19 @@ function fillPlayCars(cars, chosen) {
     )
   );
   $("play-car").value = cars.some((c) => c.id === chosen) ? chosen : cars[0].id;
+  drawPlayPreferred();
+}
+// ticked while the car shown is the preferred one: another car picked for once leaves it as it is
+const drawPlayPreferred = () => ($("play-prefer").checked = $("play-car").value === testPlay.s.preferred);
+// kept at once, whether the stage is played now or not
+async function preferPlayCar() {
+  const s = testPlay.s;
+  try {
+    s.preferred = await api("test_play_prefer", $("play-prefer").checked ? $("play-car").value : null);
+  } catch (e) {
+    reportError(e.message);
+  }
+  if (testPlay.s === s) drawPlayPreferred();
 }
 
 // the sliders' words; with a snowy weather the road's is how much snow lies on it
@@ -97,4 +110,6 @@ const playedWithMenus = (j) => j.kind === "play" && j.state === "done" && [4, 5]
 window.addEventListener("pywebviewready", () => {
   $("play-cancel").onclick = () => $("play-dialog").close("cancel");
   for (const id of ["play-weather", "play-hour", "play-wet"]) $(id).oninput = drawPlayValues;
+  $("play-car").onchange = drawPlayPreferred;
+  $("play-prefer").onchange = preferPlayCar;
 });
