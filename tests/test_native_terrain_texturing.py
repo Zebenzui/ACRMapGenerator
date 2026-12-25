@@ -365,3 +365,32 @@ def test_the_ground_look_reads_the_stage_once(example_location, monkeypatch):
     monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
     ng.settings("x_t")
     assert len(reads) == 1
+
+
+def test_a_new_stage_starts_with_its_countrys_textures():
+    template = stage_mod.TEMPLATE.read_text(encoding="utf-8")
+    for country, style in (("ES", "greece"), ("FR", "alsace"), ("IT", "monte_carlo"), ("GB", "wales"), (None, "wales")):
+        cfg = ng.read(ng.start_text(template, country))
+        assert cfg["enabled"] and cfg["land_cover"] and ng.style_of(cfg) == style
+    assert not ng.read(template)["enabled"]  # a file without the table keeps the aerial imagery
+
+
+def test_only_a_new_stage_file_starts_with_them(tmp_path, monkeypatch):
+    from test_session import _files
+
+    from acr_map_generator.process import route_import
+    from acr_map_generator.session import Session
+
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    kml, roads = _files(tmp_path)
+    s = Session(kml, roads_file=roads)
+    label = s.stages[0].label
+    written = s.write(label)
+    assert written.created and ng.read(written.stage_path.read_text(encoding="utf-8"))["enabled"]
+    # made before: no table, and it stays so when the stage is written again
+    text = written.stage_path.read_text(encoding="utf-8")
+    head, _, rest = text.partition("[native_ground]")
+    _, _, rest = rest.partition("\n\n")
+    written.stage_path.write_text(head + rest, encoding="utf-8")
+    again = s.write(label)
+    assert not again.created and "[native_ground]" not in again.stage_path.read_text(encoding="utf-8")

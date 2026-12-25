@@ -1,6 +1,7 @@
 """The ground's look in the game: the game's own tiling textures instead of the aerial imagery.
 
-A stage file's [native_ground] (the app's 2 · Terrain, Ground look): off by default. On, 8 · Install builds the stage
+A stage file's [native_ground] (the app's 2 · Terrain, Ground look): a new stage file has it on (start_text), one
+without the table keeps the aerial imagery. On, 8 · Install builds the stage
 with the builder's native ground (builder/config/native-ground.toml, tools/acr-ref/NativeGround.cs; gen-ir-spec.ps1
 -NativeGround): each terrain triangle drawn with one of the game's own ground textures by its surface code (the verge),
 its slope (dirt on banks, rock on the steepest faces) or the default (grass), several textures of a class mixed in
@@ -106,7 +107,8 @@ TILE_SCALES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)  # the app's Texture size choices
 
 
 class NativeGroundConfig(BaseModel):
-    """[native_ground]: the game's own ground textures instead of the aerial imagery (off by default)."""
+    """[native_ground]: the game's own ground textures instead of the aerial imagery (off in a file without the table; a
+    new stage file has it on: start_text)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -190,6 +192,12 @@ def set_text(text: str, change: dict) -> str:
     return replace_blocks(text, {"native_ground": block(cfg)})
 
 
+def start_text(text: str, country: str | None) -> str:
+    """A new stage file's text with the ground in the game's own textures: its country's regional style, and its land
+    cover map where the app reads one. Stage files made before are left as they are."""
+    return set_text(text, {"enabled": True, "land_cover": True} | STYLES[style_for(country)])
+
+
 def style_of(cfg: dict) -> str:
     """The regional style a [native_ground]'s textures make, "custom" for any other mix."""
     return next((s for s, by in STYLES.items() if all(cfg[c] == by[c] for c in CLASSES)), "custom")
@@ -226,6 +234,16 @@ def _country(st) -> str | None:
     return st.config.location.country if st is not None else None
 
 
+def _project_country(stage_id: str) -> str | None:
+    """The country of the project a stage without a file will be in; None when it has none yet."""
+    from .core.stage import StageError, read_location, stage_file_for
+
+    try:
+        return (read_location(stage_file_for(stage_id).parent.parent) or {}).get("country")
+    except StageError:
+        return None
+
+
 def land_cover_map(st) -> str:
     """Where a stage's land cover map stands (st: its core.stage.Stage): "none" (no source serves the stage), "build"
     (one does, but its Stage IR holds no map yet: Fetch and Build) or "ready"."""
@@ -258,8 +276,9 @@ def settings(stage_id: str) -> dict:
     from .core.stage import stage_exists, terrain_text
 
     has = stage_exists(stage_id)
-    config = read(terrain_text(stage_id)) if has else dict(DEFAULTS)
     st = _loaded(stage_id) if has else None  # once: its country and its land cover map
+    country = _country(st) if has else _project_country(stage_id)
+    config = read(terrain_text(stage_id) if has else start_text("", country))  # without a file: what it will start with
     return {
         "config": config,
         "defaults": dict(DEFAULTS),
@@ -268,7 +287,7 @@ def settings(stage_id: str) -> dict:
         "ranges": {k: _bounds(k) for k in SLIDERS},
         "styles": list(STYLES),
         "style": style_of(config),
-        "style_here": style_for(_country(st)),
+        "style_here": style_for(country),
         "land_cover_map": land_cover_map(st) if st is not None else "none",
         "file": has,
     }
