@@ -30,3 +30,4 @@ try {
 }
 finally { Remove-Item $copy -Recurse -Force }
 if ($failed) { throw "failed: $($failed -join ', ')" }
+exit 0   # not the last tool's, which was to fail
