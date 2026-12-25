@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The spectators were all in black** in the game (3 · Props, Rally items, #353): they wear the game's own 12 pairs of
+  shirt and trousers colours now, and its four skins. Each keeps theirs when the stage is built again. Build and Update
+  the stage to see it.
 - **8 · Install: the .NET tools it builds on your PC (`acr-additive`, `acr-ref`, `acr-play`) are one `.exe` each**, no longer an
   `.exe` with about 30 DLLs. Windows' Smart App Control stopped `acr-additive.dll` on a PC that has it on, so the mappings
   could not be checked (#573). Not tried on such a PC yet: Windows may still stop the `.exe` or the Oodle library. What the
