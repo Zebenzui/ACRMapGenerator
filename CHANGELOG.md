@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
 ### Added
 
 - **Spain's 50 cm terrain and LiDAR point cloud, from files you download** (CNIG, 3rd coverage, #38, #63, #547): the
@@ -51,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **A new stage's ground is drawn in the game's own textures**, no longer in the aerial photo: 2 · Terrain, **Ground look**
   starts with the regional style of the stage's country, and with its fields, meadows and forest where the app has a
-  land cover map (France, Estonia). The photo looked stretched and blurred on banks beside the road. It is still in the same list.
+  land cover map (France, Estonia, Spain). The photo looked stretched and blurred on banks beside the road. It is still in the same list.
   Stages made before keep the look they have.
 - **Spectators placed by the rules no longer stand in two straight rows** (3 · Props, Rally items): each group is spread
   out its own way, some closer together than others. The groups' places and what keeps them safe are as before. Items
@@ -63,9 +65,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   shirt and trousers colours now, and its four skins. Each keeps theirs when the stage is built again. Build and Update
   the stage to see it.
 - **8 · Install: the .NET tools it builds on your PC (`acr-additive`, `acr-ref`, `acr-play`) are one `.exe` each**, no longer an
-  `.exe` with about 30 DLLs. Windows' Smart App Control stopped `acr-additive.dll` on a PC that has it on, so the mappings
-  could not be checked (#573). Not tried on such a PC yet: Windows may still stop the `.exe` or the Oodle library. What the
-  tools make is the same.
+  `.exe` with about 30 DLLs. What the tools make is the same. It was meant for PCs with Windows' Smart App Control on, which
+  stopped `acr-additive.dll` (#573), but there the `.exe` is stopped too: 8 · Install does not work on such a PC until the
+  tools are signed (#98).
 - **Distances with a variant picked are counted from its own start, the way it is driven**: under the mouse on the road
   and on the surface marks in 1 · Route, on the roadside in 4 · Pacenotes, 5 · Cameras and 6 · Build, and on the side
   roads and the stretches under trees in 6 · Build. They were the full stage's, so a reversed variant's went down towards

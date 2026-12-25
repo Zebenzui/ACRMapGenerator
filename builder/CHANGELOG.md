@@ -11,7 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `acr-additive`, `acr-ref` and `acr-play` are published as one framework-dependent `.exe` with their DLLs inside (fork
   extension; the scripts run `dotnet publish`, no longer `dotnet build`): Windows' Smart App Control checks each DLL by itself and
-  stopped `acr-additive.dll` (ACRMapGenerator #573).
+  stopped `acr-additive.dll` (ACRMapGenerator #573). It stops the one `.exe` too, as it is not signed.
 
 ### Added
 
