@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `acr-additive`, `acr-ref` and `acr-play` are published as one framework-dependent `.exe` with their DLLs inside (fork
+  extension; the scripts run `dotnet publish`, no longer `dotnet build`): Windows' Smart App Control checks each DLL by itself and
+  stopped `acr-additive.dll` (ACRMapGenerator #573).
+
 ### Added
 
 - A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build

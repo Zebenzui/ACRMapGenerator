@@ -61,7 +61,7 @@ $tool = Join-Path $workRoot 'bin\acr-play\acr-play.exe'
 $built = Join-Path (Split-Path $tool) 'sources.txt'
 if (-not (Test-Path $tool) -or -not (Test-Path $built) -or (Get-Content $built -Raw) -ne $now) {
     Write-Host 'building acr-play'
-    Run dotnet build (Join-Path $project 'AcrPlay.csproj') -c Release -o (Split-Path $tool) --nologo -v q
+    Run dotnet publish (Join-Path $project 'AcrPlay.csproj') -c Release -o (Split-Path $tool) --nologo -v q
     Set-Content $built $now -NoNewline
 }
 
