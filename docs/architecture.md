@@ -81,7 +81,7 @@ src/acr_map_generator/
     corridor.py    0.5 m DTM tiles around the route
     shafts.py      the false shafts in the terrain data, filled (end of the terrain and corridor steps)
     junctions.py   junctions along the route: the side roads that leave it, their first 40 m (OSM)
-    canopy.py      canopy height tiles along the route (road under trees); from the point cloud where the server fails
+    canopy.py      canopy height tiles along the route (road under trees); from the point cloud where there is no model or its server fails
     pointcloud.py  ground intensity of the LiDAR point cloud along the route (0.5 m tiles)
     surface.py     road surface as an area: grown from the OSM lines over the point cloud (first cut)
     vista.py       25 m DTM ~5 km around the route
@@ -257,7 +257,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | route | – | the stage's line from its route file (`route/guide.geojson`): the road the build follows |
 | reach | – | the line the data is fetched around (`reach/reach.geojson`): the line when it was last fetched, kept while the line stays within 10 m of it, so refining the line downloads nothing again |
 | side_candidates | roads, reach | side roads that may be kept: the route file's sideRoads folder, else OSM's to 200 m, cut at forks; paths off |
-| canopy | reach, side_candidates | canopy height tiles within 25 m of the route (IGN LiDAR HD MNH, 1 m) and 25 m around the side roads |
+| canopy | reach, side_candidates | canopy height tiles within 25 m of the route (IGN LiDAR HD MNH, 1 m; made from the point cloud where no canopy model covers the stage) and 25 m around the side roads |
 | junctions | terrain, reach, side_candidates, canopy | the side roads kept: the route file's as drawn; OSM's from 40 m on cut where they go into the woods (canopy) or out of sight of the junction (terrain) |
 | corridor | reach, junctions | 0.5 m DTM tiles within 60 m of the route and 25 m around the side roads; the false shafts in them and in the base DTM filled |
 | pointcloud | reach, canopy, junctions | ground intensity within 20 m of the route and the kept side roads (IGN LiDAR HD COPC, only the chunks near the road, 1 request/s, cached; the centre line uses it where the road is open); with `[scenery]` on, the whole files the scenery step will read (out to `max_distance_m`, or `far_trees_m` where the trees go on past it) are downloaded here too (a prefetch: not in the step's fingerprint, so a change to those distances alone downloads at the next build), so a build downloads nothing |

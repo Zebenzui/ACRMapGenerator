@@ -22,6 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   distance: the mainland, the Balearics and the Canaries. A stage in Spain made before needs the 50 cm files at its next
   Fetch, which makes its later steps again; to keep its 30 m terrain, put `sources = { terrain = "copernicus_dem30" }` in
   the `[terrain]` table of its stage file.
+- **Canopy height in Catalonia and the rest of Spain**, made from the LiDAR point cloud: the Canopy view shows it, and the
+  build knows where the road is under trees. A stage made there before is out of date at its next Fetch, which makes the
+  canopy and the steps after it again, without downloading the LiDAR files still in its `_cache`. The road's line and
+  heights stay the same in the stages tried; its measured width can change a little (about 10 cm). Edges drawn by hand
+  are kept.
 
 ### Fixed
 

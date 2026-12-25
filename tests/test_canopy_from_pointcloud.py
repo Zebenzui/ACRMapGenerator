@@ -53,10 +53,20 @@ def test_canopy_is_highest_vegetation_above_ground(tmp_path, monkeypatch):
     assert np.isnan(h).sum() == 0
 
 
-def test_never_chosen_by_itself():
+def test_a_canopy_model_goes_first():
     from acr_map_generator.core import registry
 
-    assert "pointcloud_chm" not in [p.info.id for p in registry.providers("canopy")]
+    assert [p.info.id for p in registry.providers("canopy")][-1] == "pointcloud_chm"
+
+
+def test_the_users_own_files_are_its_state(monkeypatch):
+    cloud = FakeCloud()
+    monkeypatch.setattr(fp, "_pointcloud", lambda area: cloud)
+    assert fp.PointcloudCanopy().state(object()) is None  # the app downloads them: the step's params stay as they are
+    cloud.state = lambda area: ["a.laz"]
+    assert fp.PointcloudCanopy().state(object()) == ["a.laz"]
+    monkeypatch.setattr(fp, "_pointcloud", lambda area: None)
+    assert fp.PointcloudCanopy().state(object()) is None
 
 
 def test_needs_ground_and_vegetation_classes(monkeypatch):
