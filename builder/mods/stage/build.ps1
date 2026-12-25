@@ -143,8 +143,8 @@ $registry = Join-Path $legacy 'DA_PhysMaterialsMappingCommon.json'
 if (-not (Test-Path $registry)) {
     Run $acrRef export acr/Content/Data/Gameplay/PhysicalMaterials/DA_PhysMaterialsMappingCommon.uasset --game $vanilla --out $registry
 }
+if ($ExtractOnly) { return }   # fork extension: before the check, which is of DR2's surfaces only
 Run $acrRef surface-map-check --map (Join-Path $root 'config\surface-map.toml') --registry $registry
-if ($ExtractOnly) { return }
 
 $ir = Join-Path $workRoot "ir\$Stage"
 if (-not (Test-Path (Join-Path $ir 'stage.json'))) { throw "no stage IR at $ir (run dr2-extract stage-ir $Stage)" }
