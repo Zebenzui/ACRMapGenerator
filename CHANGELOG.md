@@ -71,10 +71,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The spectators were all in black** in the game (3 · Props, Rally items, #353): they wear the game's own 12 pairs of
   shirt and trousers colours now, and its four skins. Each keeps theirs when the stage is built again. Build and Update
   the stage to see it.
-- **8 · Install: the .NET tools it builds on your PC (`acr-additive`, `acr-ref`, `acr-play`) are one `.exe` each**, no longer an
-  `.exe` with about 30 DLLs. What the tools make is the same. It was meant for PCs with Windows' Smart App Control on, which
-  stopped `acr-additive.dll` (#573), but there the `.exe` is stopped too: 8 · Install does not work on such a PC until the
-  tools are signed (#98).
+- **The builder's .NET tools (`acr-additive`, `acr-ref`, `acr-play`) are one `.exe` each**, no longer an `.exe` with about
+  30 DLLs. What they make is the same. It was meant for PCs with Windows' Smart App Control on, which stopped
+  `acr-additive.dll` (#573), but there an `.exe` built on the PC is stopped too, and the installer's tools are not signed
+  yet: expect 8 · Install not to work on such a PC until they are (#98).
 - **Distances with a variant picked are counted from its own start, the way it is driven**: under the mouse on the road
   and on the surface marks in 1 · Route, on the roadside in 4 · Pacenotes, 5 · Cameras and 6 · Build, and on the side
   roads and the stretches under trees in 6 · Build. They were the full stage's, so a reversed variant's went down towards
