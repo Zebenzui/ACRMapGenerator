@@ -137,7 +137,9 @@ foreach ($k in $host_.Keys) {
 Write-VanillaStamp $legacy $paks
 
 $acrRef = Join-Path $workRoot 'bin\acr-ref\acr-ref.exe'
-Run dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+if (-not $env:ACRXS_TOOLS_READY) {   # fork extension: set by an app that comes with the tools
+    Run dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+}
 # surfaces known to the Kunos track physics; colliders with any other physical material crash the stage load
 $registry = Join-Path $legacy 'DA_PhysMaterialsMappingCommon.json'
 if (-not (Test-Path $registry)) {

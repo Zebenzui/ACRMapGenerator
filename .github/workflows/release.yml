@@ -1,7 +1,7 @@
 name: Release
 
 # The Windows package: when a release is published (a pre-release too), the app is built with PyInstaller
-# (packaging/acrmg.spec) and tried, and its installer (NSIS, packaging/acrmg.nsi) is attached to the release. Run by
+# (packaging/acrmg.spec) with the builder's tools finished beside it (packaging/prebuilt.ps1) and tried, and its installer (NSIS, packaging/acrmg.nsi) is attached to the release. Run by
 # hand (workflow_dispatch), the installer is kept as the run's artifact instead.
 
 on:
@@ -37,8 +37,25 @@ jobs:
         shell: bash
         run: echo "VERSION=$(git describe --tags --always)" >> "$GITHUB_ENV"
 
-      - name: Build
-        run: uv run --extra gui --with pyinstaller pyinstaller --noconfirm packaging/acrmg.spec
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build (the app, and the builder's tools at the same time)
+        shell: pwsh
+        run: |
+          uv sync --extra gui
+          if ($LASTEXITCODE) { exit 1 }
+          $log = "$env:RUNNER_TEMP\prebuilt.log"
+          $tools = Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'packaging\prebuilt.ps1', '-Python', '.venv\Scripts\python.exe' `
+            -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+          $null = $tools.Handle  # else its ExitCode is empty
+          uv run --extra gui --with pyinstaller pyinstaller --noconfirm packaging/acrmg.spec
+          $app = $LASTEXITCODE
+          $tools.WaitForExit()
+          Get-Content $log, "$log.err"
+          if ($app -or $tools.ExitCode) { exit 1 }
+          Move-Item build\prebuilt dist\ACRMapGenerator\_internal\prebuilt
 
       - name: Licences next to the programs
         shell: bash
@@ -55,6 +72,10 @@ jobs:
           ./acr-map-generator.exe validate "$RUNNER_TEMP/example/la_fauge/ss1/ss1.toml"
           ./acr-map-generator.exe status "$RUNNER_TEMP/example/la_fauge/ss1/ss1.toml"
           ./acr-map-generator.exe sources > /dev/null
+
+      - name: Try the builder's tools (without this machine's .NET and C++ runtime)
+        shell: pwsh
+        run: packaging\try-prebuilt.ps1 dist\ACRMapGenerator\_internal\prebuilt
 
       - name: Installer (NSIS)
         shell: pwsh

@@ -23,6 +23,7 @@ the game (work/acr/legacy-vanilla); `requirements` checks them, and the app can 
 The package, by what it does:
 - folders: where things are (the game, the work folder and the specs, containers and state in it, ~mods);
 - stage_spec: a stage's spec (its ACR id, menu row, sky, weather, road look, gen-ir-spec.ps1's arguments);
+- prebuilt: the builder's tools that come finished in the Windows package;
 - needs: what the builder needs (Install's checklist);
 - status: what is installed, and whether it is out of date (by the Stage IR's content) or its Stage IR is gone;
 - jobs: the install, uninstall, check and fix jobs that run the builder;

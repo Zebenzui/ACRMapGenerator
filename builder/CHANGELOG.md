@@ -14,6 +14,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- With `ACRXS_TOOLS_READY` set, `mods/additive/build.ps1`, `mods/stage/build.ps1` and `scripts/play-session.ps1` do not build
+  `acr-additive`, `acr-ref` and `acr-play`, and use those in `<work>\bin` (fork extension): for an app that comes with the
+  tools finished (ACRMapGenerator #98). Without it nothing changes.
 - `acr-additive`, `acr-ref` and `acr-play` are published as one framework-dependent `.exe` with their DLLs inside (fork
   extension; the scripts run `dotnet publish`, no longer `dotnet build`): Windows' Smart App Control checks each DLL by itself and
   stopped `acr-additive.dll` (ACRMapGenerator #573). It stops the one `.exe` too, as it is not signed.

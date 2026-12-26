@@ -1,5 +1,6 @@
 """What the builder needs (Install's checklist): the game, PowerShell 7, .NET SDK 10, the work folder, retoc,
-acr-mappings, the usmap of the game's build, the host level, the game closed."""
+acr-mappings, the usmap of the game's build, the host level, the game closed. The Windows package has the tools finished
+(prebuilt.py): no .NET SDK, retoc or acr-mappings to look for."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 from ..core.files import run_text
-from . import folders, gamewatch
+from . import folders, gamewatch, prebuilt
 
 LEGACY_MARK = Path(
     "acr/legacy-vanilla/acr/Content/Environments/WalesS4HafrenSouth/DataAssets/DA_WalesS4HafrenSouthBakedData.uasset"
@@ -31,7 +32,7 @@ def game_running() -> bool:
 def usmap(game: Path | None, work: Path) -> tuple[Path | None, bool]:
     """The usmap of the installed game build in the work folder, and whether acr-mappings validated it. One that failed
     the validation is as none; one never validated (made by hand) is taken."""
-    tool = work / "bin" / "bin" / "acr-mappings.exe"
+    tool = prebuilt.mappings_tool(work)
     if game is None or not tool.is_file():
         return None, False
     r = _run([str(tool), "path", "--unvalidated", "--game", str(game), "--cache-dir", str(work / "mappings")])
@@ -62,6 +63,7 @@ def dotnet_sdk() -> str | None:
 # The rows a fix job needs first, by their key. Reading the mappings runs acr-mappings and checks them with acr-additive
 # (.NET); extracting runs retoc and acr-ref (.NET, PowerShell), and acr-ref reads the game's files with the mappings:
 # without them it looked for a Dumper-7 file in C:\Dumper-7 and stopped on a path the user had never heard of (#484).
+# Rows that are not there (the Windows package has the tools) hold nothing up.
 FIX_AFTER = {
     "mappings": ["dotnet", "mappings_tool"],
     "extract": ["pwsh", "dotnet", "retoc", "usmap"],
@@ -97,14 +99,16 @@ def requirements() -> list[dict]:
         pwsh or "not found",
         command="winget install --id Microsoft.PowerShell --source winget",
     )
-    sdk = dotnet_sdk()
-    add(
-        "dotnet",
-        sdk is not None,
-        ".NET SDK 10",
-        sdk or "not found",
-        command="winget install --id Microsoft.DotNet.SDK.10 --source winget",
-    )
+    finished = prebuilt.there()
+    if not finished:
+        sdk = dotnet_sdk()
+        add(
+            "dotnet",
+            sdk is not None,
+            ".NET SDK 10",
+            sdk or "not found",
+            command="winget install --id Microsoft.DotNet.SDK.10 --source winget",
+        )
     problem = folders.work_problem(work, game)
     add(
         "work",
@@ -117,20 +121,21 @@ def requirements() -> list[dict]:
         add_closed()
         return out
     bin_dir = work / "bin"
-    add(
-        "retoc",
-        (bin_dir / "bin" / "retoc.exe").is_file(),
-        "retoc",
-        str(bin_dir / "bin" / "retoc.exe"),
-        command=f'cargo install --git https://github.com/trumank/retoc retoc_cli --root "{bin_dir}"',
-    )
-    add(
-        "mappings_tool",
-        (bin_dir / "bin" / "acr-mappings.exe").is_file(),
-        "acr-mappings",
-        str(bin_dir / "bin" / "acr-mappings.exe"),
-        command=f'cargo install --path "{folders.BUILDER / "tools" / "acr-mappings"}" --root "{bin_dir}" --locked',
-    )
+    if not finished:
+        add(
+            "retoc",
+            (bin_dir / "bin" / "retoc.exe").is_file(),
+            "retoc",
+            str(bin_dir / "bin" / "retoc.exe"),
+            command=f'cargo install --git https://github.com/trumank/retoc retoc_cli --root "{bin_dir}"',
+        )
+        add(
+            "mappings_tool",
+            (bin_dir / "bin" / "acr-mappings.exe").is_file(),
+            "acr-mappings",
+            str(bin_dir / "bin" / "acr-mappings.exe"),
+            command=f'cargo install --path "{folders.BUILDER / "tools" / "acr-mappings"}" --root "{bin_dir}" --locked',
+        )
     found, validated = usmap(game, work)
     add(
         "usmap",

@@ -26,9 +26,8 @@
    추가 정보, 실행을 누르세요.
 2. **앱을 열고 Settings**(오른쪽 위)에서 폴더를 확인합니다. 스테이지를 게임에 넣기 전에 **빌더 작업 폴더**를
    골라야 하며, **게임과 같은 드라이브**에 있어야 합니다.
-3. **스테이지를 게임에 넣으려면**(8단계 Install) PC에 무료 도구 몇 가지가 더 필요합니다: PowerShell 7,
-   .NET 10 SDK, Rust, C++ Build Tools. 설치 파일의 마지막 페이지에 각각의 링크가 있고, Install 단계에서 아직
-   없는 것을 보여 줍니다.
+3. **스테이지를 게임에 넣으려면**(8단계 Install) PC에 PowerShell 7(무료)이 더 필요합니다. 설치 파일의
+   마지막 페이지에 링크가 있고, 없으면 Install 단계에서 알려 줍니다.
 
 새 버전은 기존 버전 위에 그대로 설치하면 되고, 새 버전이 나오면 앱이 알려 줍니다. 업데이트하거나 삭제해도 프로젝트와
 설정은 그대로 남습니다. 더 자세한 안내: 위키의 [Getting started](https://github.com/icq4ever/ACRMapGenerator/wiki/App#getting-started-windows)(영어).
@@ -170,7 +169,8 @@ uv run acr-map-generator status rally_ss1                # 무엇이 만들어�
 있습니다. 프로젝트 폴더에 무엇이 있는지: [docs/projects.md](docs/projects.md).
 
 Drive의 코드라이버는 Windows 음성(Linux에서는 [Piper](https://github.com/OHF-Voice/piper1-gpl) 목소리)이나, 설치된
-게임에서 뽑아낸 게임 코드라이버의 음성으로 페이스노트를 읽습니다(.NET SDK 필요, 추출된 파일은 본인 PC에만 남습니다).
+게임에서 뽑아낸 게임 코드라이버의 음성으로 페이스노트를 읽습니다(소스에서 실행할 때는 .NET SDK 필요, 추출된 파일은 본인 PC에만
+남습니다).
 
 ```
 uv run acr-map-generator codriver-voice            # 영어 코드라이버; --list로 뱅크의 모든 목소리 보기

@@ -4,7 +4,8 @@
   at the service park (docs/play-session.md). Nothing is put into the game here: the app links the folder into ~mods for
   the seconds the game takes to open it.
 
-  1. tools\acr-play, built into work\bin\acr-play when its sources changed.
+  1. tools\acr-play, built into work\bin\acr-play when its sources changed (not with ACRXS_TOOLS_READY set: an app that
+     comes with the tools has put it there).
   2. The five game assets it changes, extracted from the shipped containers into work\acr\play\legacy (kept until the
      game's files change).
   3. The changed assets, packed as <Out>\zz_acrmg_play_9_P.*.
@@ -59,7 +60,7 @@ $sources = @(Get-ChildItem $project -File | ? { $_.Extension -in '.cs', '.csproj
 $now = ($sources | Sort-Object Name | % { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"
 $tool = Join-Path $workRoot 'bin\acr-play\acr-play.exe'
 $built = Join-Path (Split-Path $tool) 'sources.txt'
-if (-not (Test-Path $tool) -or -not (Test-Path $built) -or (Get-Content $built -Raw) -ne $now) {
+if (-not $env:ACRXS_TOOLS_READY -and (-not (Test-Path $tool) -or -not (Test-Path $built) -or (Get-Content $built -Raw) -ne $now)) {
     Write-Host 'building acr-play'
     Run dotnet publish (Join-Path $project 'AcrPlay.csproj') -c Release -o (Split-Path $tool) --nologo -v q
     Set-Content $built $now -NoNewline

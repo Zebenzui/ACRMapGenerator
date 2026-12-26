@@ -18,6 +18,22 @@ building from a Stage IR). Its own licence files ([builder/LICENSE-MIT](builder/
 [builder/LICENSE-APACHE](builder/LICENSE-APACHE)) and third-party notices
 ([builder/THIRD_PARTY_NOTICES.md](builder/THIRD_PARTY_NOTICES.md)) apply to everything under `builder/`.
 
+## The builder's tools in the Windows package
+
+The installer has the builder's tools finished, made by `packaging/prebuilt.ps1`, in `_internal\prebuilt\`. None of these
+programs is in this repository. What is compiled into them, each with its version, licence and source, is listed with the
+licence texts in `_internal\prebuilt\LICENCES.txt`.
+
+| Program | Licence | Made from |
+|---|---|---|
+| `acr-ref`, `acr-additive`, `acr-play`, `acr-mappings` | MIT OR Apache-2.0 | `builder/tools/`, with NuGet packages ([CUE4Parse](https://github.com/FabianFG/CUE4Parse), Apache-2.0, and others under MIT, BSD and Apache-2.0) and Rust crates |
+| `codriver-voice` | MIT OR Apache-2.0 | `tools/codriver-voice/`, with [Fmod5Sharp](https://github.com/SamboyCoding/Fmod5Sharp) (MIT) |
+| [retoc](https://github.com/trumank/retoc) at commit `885a8dae740c` (v0.1.5) | MIT, © 2025 Truman Kilen and Archengius | its own source, unchanged; one of its crates, `webpki-roots`, is under MPL-2.0 (source: [crates.io](https://crates.io/crates/webpki-roots)) |
+| Microsoft's .NET 10 runtime | MIT; `coreclr.dll` and a few others the [.NET Library License](https://dotnet.microsoft.com/dotnet_library_license.htm) | Microsoft's own files, unchanged; its terms are in `prebuilt\dotnet\LICENSE.txt` and apply to your use of it |
+
+No Oodle library is in the package: the tools download it on your PC, as before (see
+[builder/THIRD_PARTY_NOTICES.md](builder/THIRD_PARTY_NOTICES.md#oodle-never-bundled)).
+
 ## Python packages (run time)
 
 Installed by `uv` from PyPI; none of their code is copied into this repository.

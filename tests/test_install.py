@@ -1098,3 +1098,89 @@ def test_a_stage_id_two_stage_files_have_is_an_error_of_its_row(monkeypatch):
 
     monkeypatch.setattr(stage_mod, "stage_exists", two)
     assert install.read_stage("x_b_c") == (None, "two stage files have the id 'x_b_c'")
+
+
+# --- the Windows package's finished tools (install/prebuilt.py, #98) ---
+
+
+@pytest.fixture
+def finished(tmp_path, monkeypatch):
+    """A package's prebuilt folder, and a PC with PowerShell but no .NET SDK."""
+    package = tmp_path / "app" / "prebuilt"
+    for rel in (
+        "acr-ref/acr-ref.exe",
+        "acr-additive/acr-additive.exe",
+        "acr-play/acr-play.exe",
+        "codriver-voice/codriver-voice.exe",
+        "bin/retoc.exe",
+        "bin/acr-mappings.exe",
+        "dotnet/host/fxr/10.0.15/hostfxr.dll",
+        "dotnet/shared/Microsoft.NETCore.App/10.0.15/coreclr.dll",
+    ):
+        (package / rel).parent.mkdir(parents=True, exist_ok=True)
+        (package / rel).write_bytes(rel.encode())
+    monkeypatch.setattr(install.prebuilt, "DIR", package)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: None)
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    return package
+
+
+def test_with_the_finished_tools_only_powershell_is_asked_for(builder, finished, monkeypatch):
+    monkeypatch.setattr(install.needs.shutil, "which", lambda name: None)
+    (builder / "work" / install.needs.LEGACY_MARK).parent.mkdir(parents=True)
+    (builder / "work" / install.needs.LEGACY_MARK).write_bytes(b"")
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (Path("1.usmap"), True))
+    reqs = install.requirements()
+    assert [r["key"] for r in reqs] == ["game", "pwsh", "work", "usmap", "legacy", "closed"]
+    assert [r["key"] for r in reqs if not r["ok"]] == ["pwsh"]
+
+
+def test_the_finished_tools_are_put_into_the_work_folder(tmp_path, finished):
+    work, lines = tmp_path / "builder work", []
+    bin_dir = work / "bin"
+    # what an install from the source tree left, and an older version's runtime
+    for rel in ("acr-ref/acr-ref.exe", "acr-play/acr-play.exe", "acr-play/sources.txt", "bin/oo2core_9_win64.dll"):
+        (bin_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (bin_dir / rel).write_bytes(b"theirs")
+    (bin_dir / "dotnet/shared/Microsoft.NETCore.App/10.0.9").mkdir(parents=True)
+    install.prebuilt.place(work, lines.append)
+    for f in (f for f in finished.rglob("*") if f.is_file()):
+        rel = f.relative_to(finished)
+        if rel.parts[0] == "codriver-voice":
+            assert not (bin_dir / rel).exists()
+        else:
+            assert (bin_dir / rel).read_bytes() == f.read_bytes()
+    assert (bin_dir / "bin/oo2core_9_win64.dll").read_bytes() == b"theirs"
+    assert not (bin_dir / "acr-play/sources.txt").exists()  # the source tree builds its own again
+    assert [d.name for d in (bin_dir / "dotnet/shared/Microsoft.NETCore.App").iterdir()] == ["10.0.15"]
+    assert len(lines) == 1
+    install.prebuilt.place(work, lines.append)
+    assert len(lines) == 1  # there already
+
+
+def test_a_job_with_the_finished_tools_builds_none(builder, finished):
+    work = builder / "work"
+    env = install.jobs.environment(builder / "game", work, None)
+    assert env[install.prebuilt.READY] == "1"
+    seen = work / "bin" / "acr-ref" / "acr-ref.exe"
+    plan = [(None, "extract", py(f"import os; assert os.path.isfile({str(seen)!r})"))]
+    job = install.InstallJob("extract", plan, env=env, cwd=builder, log=lambda line: None)
+    job.start()
+    job.wait(30)
+    assert job.snapshot()["state"] == "done"
+    fix = install.fix_job("mappings", log=lambda line: None)
+    assert [name for _, name, _ in fix.plan] == ["mappings", "validate"]
+    assert fix.plan[0][2][0] == str(finished / "bin" / "acr-mappings.exe")
+
+
+def test_the_source_tree_builds_its_tools(builder):
+    assert not install.prebuilt.there()
+    assert install.prebuilt.READY not in install.jobs.environment(builder / "game", builder / "work", None)
+    assert install.prebuilt.mappings_tool(builder / "work") == builder / "work/bin/bin/acr-mappings.exe"
+
+
+def test_the_scripts_leave_the_finished_tools_alone():
+    """Every script a job runs that builds a tool asks for the app's variable first."""
+    for script in ("mods/additive/build.ps1", "mods/stage/build.ps1", "scripts/play-session.ps1"):
+        text = (install.folders.BUILDER / script).read_text(encoding="utf-8")
+        assert f"-not $env:{install.prebuilt.READY}" in text.split("dotnet publish")[0], script

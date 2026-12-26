@@ -62,9 +62,9 @@ VIAddVersionKey /LANG=1033 "Comments" "${URL} - ${EMAIL}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${NAME} ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "Rally stages for Assetto Corsa Rally from open LiDAR and OpenStreetMap data.$\r$\n$\r$\nVersion ${VERSION}$\r$\nContact: ${EMAIL}$\r$\n$\r$\nIt is installed for you only (no administrator rights needed). Your projects, settings and the builder's work folder are kept when you update or uninstall.$\r$\n$\r$\nClick Next to continue."
-!define MUI_LICENSEPAGE_TEXT_TOP "Free to use under these terms of use for this official build; then the licences (${LICENCE})."
+!define MUI_LICENSEPAGE_TEXT_TOP "The terms of use for this official build (free to use), then the licences."
 !define MUI_LICENSEPAGE_TEXT_BOTTOM "Credit 'Made with ACR Map Generator' with a link, and the open data, wherever you share a stage or a video of it. Click I Agree to accept the terms and continue."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Setup will install ${NAME} in the following folder, for you only.$\r$\n$\r$\nDo not choose a folder in Program Files: the app writes next to itself (the builder compiles its tools there), and Program Files is read only without administrator rights. The folder below is the right place for most people."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Setup will install ${NAME} in the following folder, for you only.$\r$\n$\r$\nDo not choose a folder in Program Files: Setup runs without administrator rights and cannot write there. The folder below is the right place for most people."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_LINK "${URL}"
 !define MUI_FINISHPAGE_LINK_LOCATION "${URL}"
@@ -143,8 +143,7 @@ Section "Uninstall"
   !insertmacro FILE_TYPES_CHANGED
 SectionEnd
 
-; Not in Program Files: read only without administrator rights, and the app writes next to itself (the builder's
-; compile output). Next is disabled for such a folder; a silent install (/S /D=...) into one stops.
+; Not in Program Files: setup has no administrator rights and cannot write there. Next is disabled for such a folder; a silent install (/S /D=...) into one stops.
 !macro IN_FOLDER root
   StrLen $1 "${root}"
   StrCpy $2 "$INSTDIR" $1
@@ -186,28 +185,26 @@ Function OpenProjectPage
   ExecShell "open" "${URL}"
 FunctionEnd
 
-; What 6 · Install needs besides the app (install.requirements checks them and gives the winget commands): the builder
-; still builds its tools on the PC. Each line links its download page.
-!macro REQUIREMENT y name url
+; What 8 · Install needs besides the app (install.requirements checks it and gives the winget command). The builder's
+; tools are in the package (packaging/prebuilt.ps1). The line links its download page, by a short text:
+; a long address is cut off.
+!macro REQUIREMENT y name text url
   ${NSD_CreateLabel} 0u ${y}u 130u 10u "${name}"
   Pop $0
-  ${NSD_CreateLink} 135u ${y}u 165u 10u "${url}"
+  ${NSD_CreateLink} 135u ${y}u 165u 10u "${text}"
   Pop $0
   nsDialogs::SetUserData $0 "${url}"
   ${NSD_OnClick} $0 OpenLink
 !macroend
 
 Function RequirementsPage
-  !insertmacro MUI_HEADER_TEXT "What else you need" "Only to put stages in the game (6 · Install)."
+  !insertmacro MUI_HEADER_TEXT "What else you need" "Only to put stages in the game (8 · Install)."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0u 0u 300u 36u "Drawing routes and building stages works with the app alone. To put the stages in the game, 6 · Install builds the builder's tools on this PC and needs these; install them now or later, the app checks them and says what is missing:"
+  ${NSD_CreateLabel} 0u 0u 300u 36u "Drawing routes and building stages works with the app alone. To put the stages in the game, 8 · Install needs PowerShell 7, which is free; install it now or later, the app checks it and says when it is missing:"
   Pop $0
-  !insertmacro REQUIREMENT 42 "PowerShell 7" "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"
-  !insertmacro REQUIREMENT 56 ".NET SDK 10" "https://dotnet.microsoft.com/download/dotnet/10.0"
-  !insertmacro REQUIREMENT 70 "Rust (cargo)" "https://rustup.rs"
-  !insertmacro REQUIREMENT 84 "C++ Build Tools (for Rust)" "https://visualstudio.microsoft.com/visual-cpp-build-tools/"
-  ${NSD_CreateLabel} 0u 104u 300u 30u "In the C++ Build Tools installer, choose the workload Desktop development with C++. The game itself (Assetto Corsa Rally, from Steam) is found by the app."
+  !insertmacro REQUIREMENT 42 "PowerShell 7" "Download page (microsoft.com)" "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"
+  ${NSD_CreateLabel} 0u 62u 300u 30u "The game itself (Assetto Corsa Rally, from Steam) is found by the app."
   Pop $0
   nsDialogs::Show
 FunctionEnd

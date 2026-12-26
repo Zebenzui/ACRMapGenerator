@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **The builder's tools come with the installer** (#98): to put stages in the game, 8 · Install needs PowerShell 7 only, no
+  .NET SDK, Rust or C++ Build Tools. The app copies the tools into the builder work folder, about 120 MB, and
+  updates them there with each version. What you installed for them before is not used by the app any more and can stay. From the source tree the
+  tools are built on your PC, as before. `acr-map-generator codriver-voice` needs no .NET SDK either.
 - **Spain's 50 cm terrain and LiDAR point cloud, from files you download** (CNIG, 3rd coverage, #38, #63, #547): the
   CNIG's site gives them to a person only, so the app downloads nothing there. For a stage in Spain (Catalonia aside: the
   app has its data by itself), Fetch needs the 50 cm terrain for the whole road; a finished stage needs the point cloud too, as there are

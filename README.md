@@ -27,9 +27,8 @@ together.
    installer is not signed): More info, Run anyway.
 2. **Open the app, then Settings** (top right) and check the folders. The **builder work folder** must be chosen
    before you put stages in the game, **on the same drive as the game**.
-3. **To put stages in the game** (step 8, Install), your PC also needs a few free tools: PowerShell 7, the .NET 10
-   SDK, Rust and the C++ Build Tools. The installer's last page links each one, and Install lists what is still
-   missing.
+3. **To put stages in the game** (step 8, Install), your PC also needs PowerShell 7 (free). The installer's last page
+   links it, and Install says when it is missing.
 
 A new version installs over the old one, and the app tells you when one is out. Updating or uninstalling leaves
 your projects and settings as they are. More help: [Getting started](https://github.com/icq4ever/ACRMapGenerator/wiki/App#getting-started-windows)
@@ -179,8 +178,8 @@ within 10 m of where the data was fetched, nothing is downloaded again. Projects
 default `ACR Map Generator\Projects` in your user folder); what is in a project folder: [docs/projects.md](docs/projects.md).
 
 Drive's co-driver reads the calls with a Windows voice (on Linux a [Piper](https://github.com/OHF-Voice/piper1-gpl)
-voice), or with the game's own co-driver once extracted from your install (needs the .NET SDK; the recordings stay
-on your machine):
+voice), or with the game's own co-driver once extracted from your install (from the source tree this needs the .NET SDK; the
+recordings stay on your machine):
 
 ```
 uv run acr-map-generator codriver-voice            # the English co-drivers; --list shows every voice in the bank
@@ -203,7 +202,8 @@ blender --python scripts/blender_view_package.py -- <project>/<stage>/build/pack
 building from a Stage IR without any DR2 data, menu registration from the IR, pacenotes and installing next to other
 stage mods. The original repository's licence files and notices are in `builder/`.
 
-The app's step 8 runs the commands below for you. By hand you need Windows, the game, the
+The app's step 8 runs the commands below for you, and the Windows package has the builder's tools ready. From the source
+tree, or by hand, you need Windows, the game, the
 [.NET 10 SDK](https://dotnet.microsoft.com/), [PowerShell 7](https://github.com/PowerShell/PowerShell),
 [Rust](https://rustup.rs/) (for retoc and the mappings tool) and git. The builder reuses the game's files through
 hard links, so its work folder (`ACRXS_WORK`) must be **on the game's drive**. One-time setup:
