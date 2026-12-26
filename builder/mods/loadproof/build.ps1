@@ -35,7 +35,7 @@ function Run([string]$exe) {
 }
 
 $acrRef = Join-Path $root 'work\bin\acr-ref\acr-ref.exe'
-Run dotnet build (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+Run dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
 
 $legacy = Join-Path $work 'legacy-vanilla'
 if (-not (Test-VanillaStamp $legacy)) { Remove-Item -Recurse -Force $legacy -ErrorAction SilentlyContinue }

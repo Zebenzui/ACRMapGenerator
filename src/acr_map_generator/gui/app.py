@@ -33,16 +33,24 @@ def main() -> None:
     except ImportError:
         sys.exit("the GUI needs pywebview: uv run --extra gui acr-map-generator-gui")
     from ..cli import migrate_old_work
+    from . import handover
     from .api import Api
 
+    file = initial_file(sys.argv[1]) if len(sys.argv) > 1 else None
+    if file and handover.hand_over(file):
+        return  # the window that is open opens it
+
     migrate_old_work()  # before anything reads the projects
-    api = Api(initial_file(sys.argv[1]) if len(sys.argv) > 1 else None)
+    api = Api(file)
     window = webview.create_window(
         "ACR Map Generator", str(WEB / "index.html"), js_api=api, width=1400, height=900, min_size=(900, 600)
     )
     api._window = window
     window.events.closing += lambda: confirm_close(api)
+    window.events.closed += lambda: setattr(api, "_closed", True)
+    handover.listen(handover.taker(api))
     clear_web_cache(storage_dir())
+    clean_play()
     from . import tile_cache
 
     tile_cache.prune_in_background()  # the map's tile cache under its size
@@ -54,6 +62,19 @@ def main() -> None:
         private_mode=False,  # keeps per-viewer settings (panel width) between runs
         storage_path=str(storage_dir()),  # the app's own browser data: not shared with other WebView2 windows
     )
+    clean_play()  # closed in the seconds the game was opening
+
+
+def clean_play() -> None:
+    """Test play's link in the game's ~mods, when one was left there (install/play.py): the game started from Steam would
+    go straight to that session. Never stops the app."""
+    from ..install import play
+
+    try:
+        if play.clean():
+            print("Test play: a session left in the game's mods folder was taken out")
+    except Exception as e:  # noqa: BLE001 - no game, a folder that cannot be read
+        print(f"Test play: the game's mods folder was not checked ({e})")
 
 
 def wait_for_port(port: int, seconds: float = 3.0) -> bool:
@@ -74,48 +95,131 @@ def wait_for_port(port: int, seconds: float = 3.0) -> bool:
         time.sleep(0.1)
 
 
-def confirm_close(api) -> bool:
-    """On closing: ask first while a build or an install runs (a build stops where it is; what it fetched so far
-    stays, and the next Update goes on from there) or while the open project's edits are not saved. False keeps the
-    window open."""
+def closing_need(api) -> dict | None:
+    """What closing would stop or lose (#542): {"running", "installing": a build or an install going on, "edited":
+    1 · Route's edits not saved, "drafts": {"pacenotes", "terrain": stage ids, "menu"}}; None when nothing."""
     job = getattr(api, "_job", None)
-    running = bool(job and job.running)
     inst = getattr(api, "_install", None)
-    installing = bool(inst and inst.running)
     session = getattr(api, "_session", None)
-    edited = bool(session and session.edited)
+    edited = list(session.edited) if session else []
+    if session is not None and getattr(session, "location_edited", False):
+        edited.insert(0, "the location")
     try:
-        notes = api._unsaved_notes() if session else []
+        drafts = api._drafts() if session else {}
     except Exception:  # noqa: BLE001 - never stop the window closing over this
-        notes = []
-    try:
-        terrain = api._unsaved_terrain() if session else []
-    except Exception:  # noqa: BLE001 - never stop the window closing over this
-        terrain = []
-    if not running and not installing and not edited and not notes and not terrain:
+        drafts = {}
+    need = {
+        "running": bool(job and job.running),
+        "installing": bool(inst and inst.running),
+        "edited": edited,
+        "drafts": {k: drafts.get(k, d) for k, d in (("pacenotes", []), ("terrain", []), ("menu", False))},
+    }
+    d = need["drafts"]
+    if need["running"] or need["installing"] or edited or d["pacenotes"] or d["terrain"] or d["menu"]:
+        return need
+    return None
+
+
+def confirm_close(api) -> bool:
+    """On closing: with nothing to stop or lose it closes. Else the page asks, in the app's own dialog (askClose:
+    Save, Don't save or Cancel, #542; a build or an install running is said too), and closes the window itself
+    (Api.close_app) once answered; this returns False meanwhile. Where the page cannot ask (no window, or it does not
+    answer), the system's box asks instead (confirm_close_natively). False keeps the window open."""
+    if getattr(api, "_may_close", False):
         return True
+    need = closing_need(api)
+    if need is None:
+        return True
+    if getattr(api, "_window", None) is None or getattr(api, "_ask_natively", False):
+        api._ask_natively = False
+        return confirm_close_natively(api, need)
+    import threading
+
+    # off the closing handler's thread: evaluate_js waits for the GUI thread, which runs this handler (Qt)
+    threading.Thread(target=_ask_page, args=(api, need), daemon=True).start()
+    return False
+
+
+PAGE_ANSWERS_S = 5.0  # a page that has not put its close dialog up by then is taken as not answering
+
+
+def _ask_page(api, need: dict) -> None:
+    """The page asks (askClose returns true once its dialog is up). A page that cannot (not loaded, broken, or not
+    answering within PAGE_ANSWERS_S: evaluate_js has no time limit of its own): on Windows the system's box asks
+    now, the window closing as answered; elsewhere (Qt: its boxes only on the GUI thread) the next click on close
+    asks with it (confirm_close)."""
+    import json
+    import threading
+
+    got = []
+
+    def run():
+        try:
+            got.append(api._window.evaluate_js(f"typeof askClose === 'function' && askClose({json.dumps(need)})"))
+        except Exception:  # noqa: BLE001 - the page cannot ask: the system's box does
+            got.append(False)
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(PAGE_ANSWERS_S)
+    if got and got[0] is True:
+        return
+    if sys.platform != "win32":
+        api._ask_natively = True
+        return
+    if confirm_close_natively(api, need):
+        api.close_app()
+
+
+def confirm_close_natively(api, need: dict) -> bool:
+    """The close question in the system's message box: Yes (save), No (drop, the temporary files too), Cancel; with
+    nothing unsaved, a build or an install running, OK / Cancel. True: close (saved or dropped)."""
     lines = []
-    if installing:
+    if need["installing"]:
         lines.append("An install is running. Closing now may leave it unfinished: install the stage again next time.")
-    if running:
+    if need["running"]:
         lines.append(
             "A build is running. Closing stops it where it is: what it fetched so far is kept, and the next Update"
             " goes on from there."
         )
-    if edited:
-        lines.append(f"Edits not saved to the project: {', '.join(session.edited)}.")
-    if notes:
-        lines.append(
-            f"Pacenotes not saved: {', '.join(notes)}. They are kept in a temporary file and show again next time;"
-            " Save keeps them; Build puts the saved ones in the Stage IR."
-        )
-    if terrain:
-        lines.append(
-            f"Terrain changes not saved: {', '.join(terrain)}. They are kept in a temporary file and show again next"
-            " time; Save keeps them."
-        )
-    lines.append("Close anyway?")
-    return ask("ACR Map Generator", "\n\n".join(lines))
+    d = need["drafts"]
+    what = []
+    if need["edited"]:
+        what.append(f"Route edits: {', '.join(need['edited'])}")
+    if d["pacenotes"]:
+        what.append(f"Pacenotes: {', '.join(d['pacenotes'])}")
+    if d["terrain"]:
+        what.append(f"Terrain: {', '.join(d['terrain'])}")
+    if d["menu"]:
+        what.append("7 · Menu's pictures")
+    if not what:
+        lines.append("Close anyway?")
+        return ask("ACR Map Generator", "\n\n".join(lines))
+    lines.append("Changes not saved:\n" + "\n".join(f"  {w}" for w in what))
+    lines.append(
+        "Save them before closing?\n\nYes: save, then close.\nNo: drop them, then close.\nCancel: keep the window open."
+    )
+    answer = ask_save("ACR Map Generator", "\n\n".join(lines))
+    if answer == "cancel":
+        return False
+    if answer == "discard":
+        try:
+            api.discard_unsaved()
+        except Exception:  # noqa: BLE001 - closing as asked; what is left is asked about at the next open
+            pass
+        return True
+    if answer is None:  # no box to ask with: closes, and the next open asks about what is left
+        return True
+    r = api.save()
+    if not r.get("error") and "confirm_move" not in r and "confirm_overwrite" not in r:
+        return True
+    why = r.get("error") or (
+        "a renamed location or stage moves its files: Save in the app says what moves."
+        if "confirm_move" in r
+        else f"a project is saved there already ({r['confirm_overwrite']}): Save in the app asks first."
+    )
+    tell("ACR Map Generator", f"Not saved: {why}\n\nThe window stays open.")
+    return False
 
 
 def ask(title: str, text: str) -> bool:
@@ -127,14 +231,51 @@ def ask(title: str, text: str) -> bool:
 
         MB_OKCANCEL, MB_ICONWARNING, MB_TOPMOST, IDOK = 0x1, 0x30, 0x40000, 1
         return ctypes.windll.user32.MessageBoxW(None, text, title, MB_OKCANCEL | MB_ICONWARNING | MB_TOPMOST) == IDOK
+    box = _qt_box()
+    if box is None:
+        return True
+    buttons = box.StandardButton
+    return box.warning(None, title, text, buttons.Ok | buttons.Cancel, buttons.Ok) == buttons.Ok
+
+
+def ask_save(title: str, text: str) -> str | None:
+    """Save the changes? "save", "discard" or "cancel", as a native message box (as `ask`): Windows' Yes / No /
+    Cancel, Qt's Save / Discard / Cancel. None where there is no box to ask with."""
+    if sys.platform == "win32":
+        import ctypes
+
+        MB_YESNOCANCEL, MB_ICONWARNING, MB_TOPMOST, IDYES, IDNO = 0x3, 0x30, 0x40000, 6, 7
+        got = ctypes.windll.user32.MessageBoxW(None, text, title, MB_YESNOCANCEL | MB_ICONWARNING | MB_TOPMOST)
+        return {IDYES: "save", IDNO: "discard"}.get(got, "cancel")
+    box = _qt_box()
+    if box is None:
+        return None
+    buttons = box.StandardButton
+    text = text.replace("Yes: save", "Save: save").replace("No: drop", "Discard: drop")
+    got = box.warning(None, title, text, buttons.Save | buttons.Discard | buttons.Cancel, buttons.Save)
+    return {buttons.Save: "save", buttons.Discard: "discard"}.get(got, "cancel")
+
+
+def tell(title: str, text: str) -> None:
+    """A native message box with OK only (as `ask`); nothing where there is no box."""
+    if sys.platform == "win32":
+        import ctypes
+
+        MB_OK, MB_ICONWARNING, MB_TOPMOST = 0x0, 0x30, 0x40000
+        ctypes.windll.user32.MessageBoxW(None, text, title, MB_OK | MB_ICONWARNING | MB_TOPMOST)
+        return
+    box = _qt_box()
+    if box is not None:
+        box.warning(None, title, text)
+
+
+def _qt_box():
+    """Qt's QMessageBox where the window is Qt and running; else None."""
     try:
         from qtpy.QtWidgets import QApplication, QMessageBox
     except ImportError:
-        return True
-    if QApplication.instance() is None:
-        return True
-    buttons = QMessageBox.StandardButton
-    return QMessageBox.warning(None, title, text, buttons.Ok | buttons.Cancel, buttons.Ok) == buttons.Ok
+        return None
+    return QMessageBox if QApplication.instance() is not None else None
 
 
 def storage_dir() -> Path:

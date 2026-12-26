@@ -137,14 +137,16 @@ foreach ($k in $host_.Keys) {
 Write-VanillaStamp $legacy $paks
 
 $acrRef = Join-Path $workRoot 'bin\acr-ref\acr-ref.exe'
-Run dotnet build (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+if (-not $env:ACRXS_TOOLS_READY) {   # fork extension: set by an app that comes with the tools
+    Run dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+}
 # surfaces known to the Kunos track physics; colliders with any other physical material crash the stage load
 $registry = Join-Path $legacy 'DA_PhysMaterialsMappingCommon.json'
 if (-not (Test-Path $registry)) {
     Run $acrRef export acr/Content/Data/Gameplay/PhysicalMaterials/DA_PhysMaterialsMappingCommon.uasset --game $vanilla --out $registry
 }
+if ($ExtractOnly) { return }   # fork extension: before the check, which is of DR2's surfaces only
 Run $acrRef surface-map-check --map (Join-Path $root 'config\surface-map.toml') --registry $registry
-if ($ExtractOnly) { return }
 
 $ir = Join-Path $workRoot "ir\$Stage"
 if (-not (Test-Path (Join-Path $ir 'stage.json'))) { throw "no stage IR at $ir (run dr2-extract stage-ir $Stage)" }

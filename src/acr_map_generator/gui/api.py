@@ -158,6 +158,8 @@ class Api:
         self._session: Session | None = None
         self._initial = initial_file
         self._job = None  # the running or last BuildJob
+        self._may_close = False  # the page answered the close question: the window closes without asking again
+        self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
         self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
@@ -194,15 +196,16 @@ class Api:
             webbrowser.open(url)
 
     @_safe
-    def choose_file(self) -> dict | None:
-        """A project file chosen to open; the dialog starts in the projects folder (Settings)."""
+    def choose_file(self) -> str | None:
+        """A project file chosen to open, its path (the page then asks about the project open, and opens it with
+        open_file); the dialog starts in the projects folder (Settings)."""
         import webview
 
         from ..core import stage as stage_mod
 
         start = stage_mod.PROJECTS_DIR if stage_mod.PROJECTS_DIR.is_dir() else Path.home()
         paths = self._window.create_file_dialog(webview.FileDialog.OPEN, directory=str(start), file_types=PROJECT_FILES)
-        return self.open_file(paths[0]) if paths else None
+        return paths[0] if paths else None
 
     @_safe
     def choose_import(self) -> dict | None:
@@ -246,7 +249,7 @@ class Api:
         return self.open_file(str(saved))
 
     @_safe
-    def open_file(self, path: str) -> dict:
+    def open_file(self, path: str, ask_left: bool = True) -> dict:
         """Open a project (its folder or its .acrmg file), or a route file. A route file whose location is a project opens
         that project instead: the edits saved before are there (the file given is only read). A project outside the
         projects folder is remembered."""
@@ -277,6 +280,12 @@ class Api:
         info = self._file_info()
         if instead:
             info["opened_instead_of"] = instead
+        # changes not saved left from a session that did not end as it should (a crash, the app stopped): closing
+        # and leaving a project save or drop them, so the page asks whether to restore them (#542)
+        # (ask_left=False: the project open reopened where it moved, its drafts this session's own)
+        drafts = self._drafts() if ask_left else {}
+        if drafts.get("pacenotes") or drafts.get("terrain") or drafts.get("menu"):
+            info["left_unsaved"] = drafts
         return info
 
     @_safe
@@ -472,7 +481,7 @@ class Api:
         info.update(r)
         for old, now in done:  # the project open went too: open it where it is now
             if open_project and old.resolve() == open_project.resolve():
-                info["file"] = self.open_file(str(stage_mod.project_route_file(now)))
+                info["file"] = self.open_file(str(stage_mod.project_route_file(now)), False)
         return info
 
     def old_projects(self) -> dict | None:
@@ -533,6 +542,51 @@ class Api:
             for st in self._session.stages
             if stage_exists(st.stage_id) and terrain_draft_path(st.stage_id).exists()
         ]
+
+    def _unsaved_menu(self) -> bool:
+        """Whether the open project's 7 · Menu has changes not saved yet (its draft)."""
+        from .. import menu_pictures
+        from ..core import stage as stage_mod
+
+        project = stage_mod.project_dir(self._session.location["id"])
+        return stage_mod.is_project(project) and menu_pictures.has_draft(project)
+
+    def _drafts(self) -> dict:
+        """The open project's changes not saved that are kept in files until Save (#542): {"pacenotes", "terrain":
+        the stage ids, "menu": 7 · Menu's}. Nothing when none is open."""
+        if self._session is None:
+            return {"pacenotes": [], "terrain": [], "menu": False}
+        return {"pacenotes": self._unsaved_notes(), "terrain": self._unsaved_terrain(), "menu": self._unsaved_menu()}
+
+    def close_app(self) -> None:
+        """The page's answer to closing (app.confirm_close asks it): saved or dropped, the window closes now."""
+        self._may_close = True
+        if self._window is not None:
+            self._window.destroy()
+
+    @_safe
+    def discard_unsaved(self) -> dict:
+        """Drop the open project's changes not saved (#542): 1 · Route's (the project read again from its file),
+        then each stage's pacenote and Terrain drafts and 7 · Menu's; the project shows again as last saved. Read
+        again first: a rename not saved has the stages' ids, and the location's, changed already, their drafts still
+        under the old ones."""
+        from .. import menu_pictures
+        from ..builds import discard_pacenote_draft
+        from ..core import stage as stage_mod
+
+        s = self._session
+        if s is None:
+            return {"file": None}
+        if s.edited or s.location_edited or s.planned_moves():
+            s = self._session = Session(s.trace_file, roads_file=s.roads_file)
+        for st in s.stages:
+            if stage_exists(st.stage_id):
+                discard_pacenote_draft(st.stage_id)
+                stage_mod.terrain_draft_path(st.stage_id).unlink(missing_ok=True)
+        project = stage_mod.project_dir(s.location["id"])
+        if stage_mod.is_project(project):
+            menu_pictures.discard_draft(project)
+        return {"file": self._file_info()}
 
     def _file_info(self) -> dict:
         from .. import menu_pictures
@@ -675,19 +729,22 @@ class Api:
         return self._session.set_roadside_runs(key, runs)
 
     @_safe
-    def rally_view(self, key: str) -> dict:
-        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view)."""
-        return self._session.rally_view(key)
+    def rally_view(self, key: str, drive: str | None = None) -> dict:
+        """The Props step's rally day: the stage's signs, tape, vehicles, chicanes and spectators (Session.rally_view);
+        drive: a variant's own, with what every drive shares."""
+        return self._session.rally_view(key, drive)
 
     @_safe
-    def set_rally(self, key: str, change: dict) -> dict:
-        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft."""
-        return self._session.set_rally(key, change)
+    def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
+        """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft; drive: a
+        variant's own items."""
+        return self._session.set_rally(key, change, drive)
 
     @_safe
-    def place_rally(self, key: str, kinds: list, change: dict | None = None) -> dict:
-        """Some kinds of the rally day placed by the rules again, the others as they are on the map."""
-        return self._session.place_rally(key, kinds, change)
+    def place_rally(self, key: str, kinds: list, change: dict | None = None, drive: str | None = None) -> dict:
+        """Some kinds of the rally day placed by the rules again, the others as they are on the map; drive: in a
+        variant's own items, along it."""
+        return self._session.place_rally(key, kinds, change, drive)
 
     @_safe
     def variants(self, key: str) -> dict:
@@ -710,16 +767,18 @@ class Api:
         return self._session.set_planting(key, trees)
 
     @_safe
-    def replay_view(self, key: str) -> dict:
-        """The Cameras step's replay cameras (Session.replay_view); {"built": False} without a Stage IR."""
+    def replay_view(self, key: str, drive: str | None = None) -> dict:
+        """The Cameras step's replay cameras (Session.replay_view), a variant's with drive; {"built": False} without a
+        Stage IR."""
         if not stage_exists(self._session.stage(key).stage_id):
             return {"built": False}
-        return self._session.replay_view(key)
+        return self._session.replay_view(key, drive or None)
 
     @_safe
-    def set_replay(self, key: str, hand: dict) -> dict:
-        """The cameras set by hand as edited on the map, into the stage's Terrain draft (Session.set_replay)."""
-        return self._session.set_replay(key, hand)
+    def set_replay(self, key: str, hand: dict, drive: str | None = None) -> dict:
+        """The cameras set by hand as edited on the map, into the stage's Terrain draft (Session.set_replay); a
+        variant's own with drive."""
+        return self._session.set_replay(key, hand, drive or None)
 
     @_safe
     def scenery(self, key: str) -> dict:
@@ -1275,16 +1334,20 @@ class Api:
         return self._start_build(keys, opts, force=bool(force), targets=list(targets) if targets else None)
 
     @_safe
-    def fetch(self, keys: list, opts: dict | None = None) -> dict:
+    def fetch(self, keys: list, opts: dict | None = None, coarse: bool = False) -> dict:
         """Write each stage's file from the route, then fetch its data around its line (in the background, as a build;
-        see build_status): the build's download steps only (pipeline.FETCH_STEPS)."""
+        see build_status): the build's download steps only (pipeline.FETCH_STEPS). coarse: with the 5 m terrain where the
+        road has no 50 cm file (Spain), kept in the stage files."""
         from .. import pipeline
 
-        return self._start_build(keys, opts, targets=list(pipeline.FETCH_STEPS))
+        return self._start_build(keys, opts, targets=list(pipeline.FETCH_STEPS), coarse=bool(coarse))
 
-    def _start_build(self, keys: list, opts: dict | None, *, force: bool = False, targets: list | None = None) -> dict:
+    def _start_build(
+        self, keys: list, opts: dict | None, *, force: bool = False, targets: list | None = None, coarse: bool = False
+    ) -> dict:
         """A BuildJob for these stages, each stage's file written from the route first."""
         from ..builds import BuildJob
+        from ..core.stage import accept_coarse, stage_file_for
 
         busy = self._busy_with("build")
         if busy:
@@ -1295,6 +1358,9 @@ class Api:
 
         def prepare(stage_id: str) -> None:
             res = s.write(by_id[stage_id], **o)
+            if coarse:
+                f = stage_file_for(stage_id)
+                f.write_text(accept_coarse(f.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
             s.log.append(f"{stage_id}: stage file {'created' if res.created else 'updated'}")
 
         self._job = BuildJob(list(by_id), force=force, prepare=prepare, log=s.log.append, targets=targets).start()
@@ -1320,6 +1386,65 @@ class Api:
                 # written again by Fetch only, and the calls and the build read it
                 out[st.label] = {**out[st.label], "state": "update", "todo": ["route"], "route_changed": True}
         return {"stages": out, "job": self._job.snapshot() if self._job else None}
+
+    def _cnig_needs(self, key: str) -> dict | None:
+        """sources/cnig.needs for a stage's line as it is now, with the reach of its trees and buildings."""
+        from ..core.stage import SceneryConfig
+        from ..process import corridor, pointcloud
+        from ..sources import cnig
+
+        st = self._session.stage(key)
+        cfg = load_stage(st.stage_id).config.scenery if stage_exists(st.stage_id) else SceneryConfig()
+        line = [tuple(c[:2]) for c in self._session.outline(key)["trace"]]
+        return cnig.needs(line, corridor.BUFFER, pointcloud.scenery_band(cfg), self._cnig_folder(cnig.TERRAIN))
+
+    def _cnig_folder(self, series: str) -> Path:
+        from ..core.stage import project_dir
+        from ..sources import cnig
+
+        return cnig.folder(project_dir(self._session.location["id"]), series)
+
+    @_safe
+    def site_files(self, key: str) -> dict:
+        """The files a stage needs that the country's site gives to a person only (Spain: sources/cnig.py): {} where
+        there are none, else {"must": whether Fetch waits for them, "coarse": whether the user took the 5 m terrain on
+        the rest, "terrain", "points"}, the last two {"folder" they go in, "share" of the road that has them,
+        "files": [there, needed] or None (not known), "links" to search the rest on the site, "missing": the points' tiles, {"name", "road": share of the road on it}}."""
+        from ..sources import cnig
+
+        need = self._cnig_needs(key)
+        if need is None:
+            return {}
+        st = self._session.stage(key)
+        t = load_stage(st.stage_id).config.terrain if stage_exists(st.stage_id) else None
+        lacks = need["terrain"]["share"] < 1 and not (t and t.sources.get("terrain"))
+        return {
+            "must": lacks and not (t and t.coarse),
+            "coarse": lacks and bool(t and t.coarse),
+            **{
+                k: {
+                    "folder": str(self._cnig_folder(series)),
+                    "share": v["share"],
+                    "files": v["files"],
+                    "links": cnig.links(series, v["places"]),
+                    "missing": v.get("missing", []),
+                }
+                for k, series in (("terrain", cnig.TERRAIN), ("points", cnig.POINTS))
+                for v in [need[k]]
+            },
+        }
+
+    @_safe
+    def open_site_files(self, kind: str) -> dict:
+        """The folder those files go in ("terrain", "points"), made when it is not there yet, shown."""
+        from ..core.stage import is_project, project_dir
+        from ..sources import cnig
+
+        if not is_project(project_dir(self._session.location["id"])):
+            raise RuntimeError("save the project first (Ctrl+S): the files are kept in its folder")
+        folder = self._cnig_folder({"terrain": cnig.TERRAIN, "points": cnig.POINTS}[kind])
+        folder.mkdir(parents=True, exist_ok=True)
+        return _open_path(folder)
 
     @_safe
     def search_place(self, text: str) -> dict:
@@ -1446,9 +1571,11 @@ class Api:
         }
         if self._session:
             loc = self._weather_location()
-            options = install.spec_options(loc, [st.stage_id for st in self._session.stages])
+            ids = [st.stage_id for st in self._session.stages]
+            read = {sid: install.read_stage(sid) for sid in ids}  # each stage once, for all that is asked of it
+            options = install.spec_options(loc, ids, read)
             out["stages"] = install.stage_states(
-                [(st.label, st.stage_id) for st in self._session.stages], loc["id"], options
+                [(st.label, st.stage_id) for st in self._session.stages], loc["id"], options, read
             )
             out["location"] = install.menu_location(loc, options, out["stages"])
             out["edge_posts"] = options["edge_posts"]
@@ -1467,8 +1594,10 @@ class Api:
         if not self._session:
             return {}
         loc = self._weather_location()
-        options = install.spec_options(loc, [st.stage_id for st in self._session.stages])  # with the info box
-        return menu_preview.preview([(st.label, st.stage_id) for st in self._session.stages], loc, options)
+        ids = [st.stage_id for st in self._session.stages]
+        read = {sid: install.read_stage(sid) for sid in ids}  # each stage once, for all that is asked of it
+        options = install.spec_options(loc, ids, read)  # with the info box
+        return menu_preview.preview([(st.label, st.stage_id) for st in self._session.stages], loc, options, read)
 
     # --- 7 · Menu: the location's tile and each stage's art (menu_pictures.py, #457), into the menu's draft until Save ---
 
@@ -1636,16 +1765,21 @@ class Api:
         s = self._session
         loc = self._weather_location()
         todo = []
+        ids = [st.stage_id for st in s.stages]
+        read = {sid: install.read_stage(sid) for sid in ids}  # each stage once
         for k in keys:
             st = s.stage(k)
-            ir = install.ir_folder(st.stage_id)
+            stage, error = read[st.stage_id]
+            if error:
+                raise RuntimeError(f"{st.label}: {error}")
+            ir = install.ir_folder(stage) if stage is not None else None
             if ir is None:
                 raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (6 · Build)")
             head = install.ir_head(ir)
-            if head and (old := install.renamed(st.stage_id, head["name"])):
+            if head and (old := install.renamed(stage, head["name"])):
                 raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
             todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
-        options = install.spec_options(loc, [st.stage_id for st in s.stages])  # the info box: all the project's stages
+        options = install.spec_options(loc, ids, read)  # the info box: all the project's stages
         self._install = install.install_job(todo, options, log=s.log.append).start()
         return self._install.snapshot()
 
@@ -1735,6 +1869,51 @@ class Api:
         if self._install:
             self._install.cancel()
 
+    # --- Test play (8 · Install): the game opened straight at an installed stage (install/play.py) ---
+
+    def _play_stage(self, key: str) -> tuple[Path | None, str, str]:
+        """The open project's folder (None: a route file not saved as a project), the stage's id and its ACR id."""
+        from .. import install
+        from ..core import stage as stage_mod
+
+        if self._session is None:
+            raise RuntimeError("open a project first")
+        loc, sid = self._session.location["id"], self._session.stage(key).stage_id
+        project = stage_mod.project_dir(loc)
+        return project if stage_mod.is_project(project) else None, sid, install.acr_id(loc, sid)
+
+    @_safe
+    def test_play_options(self, key: str) -> dict:
+        """What the Test play dialog shows of an installed stage (install.play.options)."""
+        from ..install import play
+
+        return play.options(*self._play_stage(key))
+
+    @_safe
+    def test_play_cars(self) -> list:
+        """The installed game's cars, read from it when they were not yet (install.play.read_cars)."""
+        from ..install import play
+
+        return play.read_cars()
+
+    @_safe
+    def test_play_prefer(self, car: str | None) -> str | None:
+        """The car every project's Test play starts with from now on (None: each project's last one again)."""
+        from ..install import play
+
+        return play.prefer_car(car)
+
+    @_safe
+    def test_play(self, key: str, choice: dict) -> dict:
+        """Open the game at this stage's service park with the session chosen, kept for the next time (in the background;
+        see install_status)."""
+        from ..install import play
+
+        self._busy()
+        project, sid, acr = self._play_stage(key)
+        self._install = play.play_job(sid, acr, play.write_choice(project, sid, choice), self._log()).start()
+        return self._install.snapshot()
+
     @_safe
     def built_view(self, key: str, opts: dict | None = None) -> dict:
         """The built stage on the map: LiDAR centre line, width, grade, timing points, where the start goes."""
@@ -1759,15 +1938,15 @@ class Api:
         return v
 
     @_safe
-    def ir_view(self, key: str, variant: str | None = None) -> dict:
+    def ir_view(self, key: str, variant: str | None = None, drive: str | None = None) -> dict:
         """The stage's Stage IR on the map: road edges from the gates, timing gates, end trigger, surfaces, steep
-        steps, bridges, pacenote calls, and a summary."""
+        steps, bridges, pacenote calls, and a summary. drive: one of its [[variants]] instead of the full stage."""
         from ..builds import ir_view
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "exists": False}
-        return ir_view(st.stage_id, variant)
+        return ir_view(st.stage_id, variant, drive or None)
 
     @_safe
     def pacenote_view(self, key: str, variant: str | None = None) -> dict:
@@ -1852,9 +2031,26 @@ class Api:
                 }
                 for info, m in layers
             ],
+            # where servers are asked ahead whether they answer (reach_check): (west, south, east, north)
+            "asked_first": sorted({p.info.envelope for p in registry.providers() if p.info.hosts and p.info.envelope}),
             # the borders the national ones are listed in (core/borders.py), GeoJSON MultiPolygons by key
             "borders": {k: borders.geometry(k) for k in sorted({i.border for i, _ in layers}) if borders.has(k)},
         }
+
+    @_safe
+    def reach_check(self, lon: float, lat: float) -> bool:
+        """The map is zoomed in at a point: ask whether the servers of the country there answer from here
+        (core/reach.py), so that a Fetch knows; the page does not wait for it. Whether anything was asked: then the Log
+        has what was found."""
+        from ..core import reach, registry
+
+        ask: dict[tuple[str, ...], str] = {}  # sources of the same servers: asked once, told by the first one's title
+        for i in registry.asked_first(lon, lat):
+            if reach.known(i.hosts) is None:
+                ask.setdefault(i.hosts, i.title)
+        for hosts, title in ask.items():
+            reach.answers(hosts, title)
+        return bool(ask)
 
     def _file_server(self):
         """The local file server for the map's overlays and the 3D view, started when first needed."""
@@ -1935,14 +2131,15 @@ class Api:
         return self._tiles(key, builds.pointcloud_view)
 
     @_safe
-    def scene3d(self, key: str, variant: str | None = None) -> dict:
-        """The 3D view of the stage's Stage IR: file URLs (served locally) and the lines to draw."""
+    def scene3d(self, key: str, variant: str | None = None, drive: str | None = None) -> dict:
+        """The 3D view of the stage's Stage IR: file URLs (served locally) and the lines to draw; drive: one of its
+        [[variants]], its road on the full stage's level."""
         from ..builds import ir_scene
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "exists": False}
-        sc = ir_scene(st.stage_id, variant)
+        sc = ir_scene(st.stage_id, variant, drive or None)
         if not sc.get("exists"):
             return sc
         base = self._file_server().url(sc.pop("dir"))
@@ -2007,7 +2204,10 @@ class Api:
     def log(self) -> dict:
         """Log lines since the last call (OSM download, matching, and the errors of calls and of the page, error_lines),
         and the OSM roads being downloaded now (the app says it waits for them, #220)."""
+        from ..core import reach
+
         errors, self._errors[:] = list(self._errors), []
+        errors += reach.take_lines()  # which countries' servers answered
         if not self._session:
             return {"lines": errors, "downloads": []}
         lines, self._session.log[:] = list(self._session.log), []

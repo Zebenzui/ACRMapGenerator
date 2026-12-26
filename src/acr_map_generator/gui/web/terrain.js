@@ -102,6 +102,7 @@ terrain.switchPart = function () {
   else if (terrain.look) terrain.render();
   if (state.stage && terrain.view && terrain.part() === "props") rally.load(state.stage); // the guardrails may have moved
   terrain.applyScenery();
+  redrawProfile(); // the variant picked's part in Props, the full stage's in Terrain
 };
 
 // of the map's tools, Terrain keeps the line (L) and the road's edges (W): the roadside goes along them
@@ -248,6 +249,7 @@ terrain.select = async function (o, keepView = false) {
   terrain.picked = terrain.hl = null;
   state.stage = o;
   markSelected();
+  if (terrain.part() === "props") variants.load(o); // its variants as they are now (the line may have moved): the list on the left
   $("terrain-title").textContent = shown(o);
   $("terrain-meta").replaceChildren(el("div", { className: "muted", textContent: t("terrain.reading") }));
   let looks, v;
@@ -921,10 +923,19 @@ terrain.offsetLineOf = function (v, kind, side, a, b, off = null) {
   }
   return out;
 };
-// the nearest centre-line point to a map point, and which side of the road it is on
+// the nearest centre-line point to a map point, which side of the road it is on, and how far (m). Each move of the
+// mouse asks (rally.js's ghost), on a line of thousands of points: no list made of them
 terrain.at = function (latlng) {
   const L_ = terrain.view.line;
-  const i = nearest(L_.lat.map((la, k) => [la, L_.lon[k]]), latlng);
+  const across = Math.cos((latlng.lat * Math.PI) / 180);
+  let i = 0,
+    least = Infinity;
+  for (let k = 0; k < L_.lat.length; k++) {
+    const y = L_.lat[k] - latlng.lat,
+      x = (L_.lon[k] - latlng.lng) * across;
+    const d = x * x + y * y;
+    if (d < least) [i, least] = [k, d];
+  }
   const j = Math.min(i + 1, L_.m.length - 1),
     h = j === i ? Math.max(i - 1, 0) : i;
   const c = Math.cos((L_.lat[i] * Math.PI) / 180);
@@ -932,7 +943,7 @@ terrain.at = function (latlng) {
     dy = L_.lat[j] - L_.lat[h];
   const px = (latlng.lng - L_.lon[i]) * c,
     py = latlng.lat - L_.lat[i];
-  return { i, side: dx * py - dy * px > 0 ? "left" : "right" };
+  return { i, side: dx * py - dy * px > 0 ? "left" : "right", away: map.distance(latlng, [L_.lat[i], L_.lon[i]]) };
 };
 terrain.pointAt = (i) => [terrain.view.line.lon[i], terrain.view.line.lat[i]];
 // a run's side ("left", "right": the stage file's) as shown
@@ -977,13 +988,22 @@ terrain.draw = function () {
     return;
   }
   const line = v.line.lat.map((la, i) => [la, v.line.lon[i]]);
-  L.polyline(line, { color: stageColor(o), weight: 3, opacity: 0.8, interactive: false }).addTo(terrain.layer);
+  // Props with a variant picked (the list under the stage): its road, the rest faded, and the runs all outside it (#530)
+  const span = terrain.part() === "props" ? variants.span(v.line) : null;
+  L.polyline(line, { color: stageColor(o), weight: 3, opacity: span ? 0.3 : 0.8, interactive: false }).addTo(terrain.layer);
+  if (span) {
+    variants.wash(terrain.layer, line, terrain.index(span.a), terrain.index(span.b));
+    const part = line.slice(terrain.index(span.a), terrain.index(span.b) + 1);
+    L.polyline(part, { color: "#fff", weight: 7, opacity: 0.8, interactive: false }).addTo(terrain.layer);
+    L.polyline(part, { color: VARIANT_COLOR, weight: 4, opacity: 0.8, interactive: false }).addTo(terrain.layer);
+  }
   for (const r of v.runs || []) {
     if (r.from_m === null || r.off_road) continue;
     if (PART_KINDS.props.includes(r.kind) && !boxOn("props")) continue; // hidden: the legend's box
     const kind = ROADSIDE[r.kind];
     const pts = terrain.offsetLine(r.kind, r.side, r.from_m, r.to_m, r.offset_m);
-    if (!terrain.here(r.kind)) {
+    // the other step's, or outside the variant's road: drawn faintly, edited there (or with the full stage picked)
+    if (!terrain.here(r.kind) || (span && (r.to_m < span.a || r.from_m > span.b))) {
       // the other step's: drawn faintly, to see what it keeps clear of; edited there
       L.polyline(pts, { color: kind.casing, weight: 5, opacity: 0.3, interactive: false }).addTo(terrain.layer);
       L.polyline(pts, { color: terrain.colour(r), weight: 3, opacity: 0.35, interactive: false }).addTo(terrain.layer);
@@ -1088,11 +1108,12 @@ terrain.remove = function (i) {
   terrain.change((runs) => runs.splice(i, 1), t("terrain.run.removed", { kind: ROADSIDE[r.kind].name }));
 };
 terrain.undoLast = async function () {
+  rally.settle(); // a turn still shown only is undone too
   const o = state.stage;
   const stack = o && terrain.undo[o.label];
   if (!stack || !stack.length) return setStatus(t("terrain.status.nothingToUndo"));
   const last = stack.pop();
-  if (last.rally) return rally.undo(last.rally);
+  if (last.rally) return rally.undo(last.rally, last.drive);
   if (last.planting) return planting.undo(last.planting);
   if (last.marks) return terrain.commitMarks(o, last.marks, null, t("terrain.surf.undone"));
   try {
@@ -1145,8 +1166,9 @@ terrain.clear = function (kind) {
 };
 
 // adding: the kind's button, then two clicks along the road (the first one's side of the road is the run's side)
-terrain.startAdd = function (kind) {
-  if (rally.has(kind)) return rally.startAdd(kind);
+// like: rally.js's {turn, model, color} for the one to put (one more like the one picked)
+terrain.startAdd = function (kind, like) {
+  if (rally.has(kind)) return rally.startAdd(kind, like);
   if (planting.has(kind)) return planting.startAdd(kind);
   const btn = terrain.addButtons().find((b) => b.dataset.add === kind);
   if (btn && btn.classList.contains("disabled")) return setStatus(t("terrain.add.fetchFirst"));

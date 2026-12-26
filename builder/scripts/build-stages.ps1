@@ -94,9 +94,9 @@ if (-not $plan) { throw "no stage selected (Only = $($Only -join ', '))" }
 
 # tools (built once; build.ps1 gets -SkipToolBuild)
 if (-not $ListOnly) {
-    & dotnet build (Join-Path $root 'tools\acr-additive\AcrAdditive.csproj') -c Release -o (Split-Path $additive) --nologo -v q | Out-Host
+    & dotnet publish (Join-Path $root 'tools\acr-additive\AcrAdditive.csproj') -c Release -o (Split-Path $additive) --nologo -v q | Out-Host
     if ($LASTEXITCODE -ne 0) { if (Test-Path $additive) { Write-Warning 'acr-additive build failed; using the existing work\bin build' } else { throw 'acr-additive build failed' } }
-    & dotnet build (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q | Out-Host
+    & dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q | Out-Host
     if ($LASTEXITCODE -ne 0) { if (Test-Path $acrRef) { Write-Warning 'acr-ref build failed; using the existing work\bin build' } else { throw 'acr-ref build failed' } }
 }
 
@@ -107,7 +107,7 @@ $fit = @{}
 if (Test-Path $fitPath) { foreach ($f in (Get-Content $fitPath -Raw | ConvertFrom-Json).stages) { $fit[$f.stage] = $f } }
 
 $configSig = (@('visuals', 'sky', 'pacenote-map', 'object-collision', 'scenery', 'surface-map') | % { "$_=" + (Content-Hash (Join-Path $root "config\$_.toml")) }) -join ';'
-$toolSig = (@('work\bin\acr-ref\acr-ref.dll', 'work\bin\acr-additive\acr-additive.dll') | % { Content-Hash (Join-Path $root $_) }) -join ';'
+$toolSig = (@('work\bin\acr-ref\acr-ref.exe', 'work\bin\acr-additive\acr-additive.exe') | % { Content-Hash (Join-Path $root $_) }) -join ';'
 $scriptSig = Content-Hash $buildPs1
 # .source.json is rewritten (with a fresh 'created' timestamp) by every build.ps1 run, so hash only its container list
 $vanillaSig = Hash-Text ((& { $sj = Join-Path $work 'legacy\.source.json'; if (Test-Path $sj) { (Get-Content $sj -Raw | ConvertFrom-Json).containers -join ';' } else { 'none' } }))

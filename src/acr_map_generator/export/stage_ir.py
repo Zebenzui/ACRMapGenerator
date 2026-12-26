@@ -518,14 +518,26 @@ def _vista(area, out: Path, frame: Frame, st: np.ndarray, tree: cKDTree, c3: np.
 
 
 def _objects(
-    stage: Stage, out: Path, road: _Road, sec: _Section, dtm, ground, rs_plan, origin, mesh, runs, menu_surface: str
-) -> dict | None:
+    stage: Stage,
+    out: Path,
+    road: _Road,
+    sec: _Section,
+    dtm,
+    ground,
+    rs_plan,
+    origin,
+    mesh,
+    runs,
+    menu_surface: str,
+    drives=(),
+) -> tuple[dict | None, dict[str, list[dict]]]:
     """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces) and the scenery's (trees, buildings,
     ground cover found in the point cloud), the loose stones of its gravel (runs: the road's stretches; menu_surface:
     the stage's kind), the rally day's, which stands on the collision mesh (mesh: its positions and primitives); their
-    prototypes written once to render/objects.glb."""
+    prototypes written once to render/objects.glb. And with variants (drives), each drive's own rally day items as
+    placed (3 · Props), out of the objects: {drive: instances} (rally_objects.drive_objects), {} without."""
     cl, hw = road.cl, (road.hl, road.hr)
-    objects, proto, glb = None, None, None
+    objects, proto, glb, own = None, None, None, {}
     if rs_plan is not None:
         from .mesh_ground import MeshGround
         from .roadside import build_objects, write_preview
@@ -596,12 +608,14 @@ def _objects(
         from .rally_objects import stage_objects, write_barbed, write_net, write_tape
         from .scenery import merge
 
-        ra_obj, ra_mesh, notes = stage_objects(stage, road, sec, ground, origin, MeshGround(*mesh, origin))
+        ra_obj, ra_mesh, notes, own = stage_objects(stage, road, sec, ground, origin, MeshGround(*mesh, origin), drives)
         for n in notes:
             print(f"  WARNING: rally day: {n}")
         if ra_obj is not None:
             said = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in ra_obj["rally"].items())
             print(f"  rally day: {said}")
+            if own:
+                print(f"  each drive's own items: {', '.join(f'{k} {len(v)}' for k, v in own.items())}")
             objects = merge(objects, ra_obj)
             glb = {**(glb or {}), **ra_mesh}
             if "tape" in ra_obj["rally"]:
@@ -618,7 +632,14 @@ def _objects(
 
         (out / "render").mkdir(exist_ok=True)
         write_glb_meshes(out / "render" / "objects.glb", glb)
-    return objects
+    return objects, own
+
+
+def drive_block(own: dict[str, list[dict]]) -> dict:
+    """The main stage.json's `drive_objects` from each drive's own rally day items (_objects): the full stage's, as
+    each variant's file has its own; none without variants, or with none placed for any drive (no key, the file as it
+    was)."""
+    return {"drive_objects": {"instances": own.get("full", [])}} if own else {}
 
 
 def road_line(s: np.ndarray, st: np.ndarray, width: np.ndarray, s0: float, s1: float) -> list[list[float]]:
@@ -763,8 +784,8 @@ def export_stage_ir(
     out.mkdir(parents=True)
     write_glb(out / "collision.glb", pos, None, None, prims, mesh_name="collision")
     render = _vista(area, out, frame, st, tree, g.c3)
-    objects = _objects(
-        stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"]
+    objects, own = _objects(
+        stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"], drives
     )
     # Ground colour from aerial imagery (optional: needs the imagery layer)
     ge, gn = frame.to_proj(g.c3[:, 0], g.c3[:, 1])
@@ -851,6 +872,7 @@ def export_stage_ir(
             for m in meshes
         ],
         "objects": objects,  # roadside ([roadside]: guardrails, walls) and scenery ([scenery]: trees, buildings), or None
+        **drive_block(own),  # extension, with variants only: the full stage's own rally day items (#512)
         "render": render,
         "ground_bake": ground_bake,  # render/ground_bake/manifest.json summary (aerial imagery), or None
         # extension: render/land_cover/manifest.json summary; no key without a map (the rest of the file as it was)
@@ -890,7 +912,7 @@ def export_stage_ir(
     if drives:
         from .variants import write_variants
 
-        ir["variants"] = write_variants(stage, out, ir, sec, route_runs, drives, frame, surfaces)
+        ir["variants"] = write_variants(stage, out, ir, sec, route_runs, drives, frame, surfaces, own)
     (out / "stage.json").write_text(json.dumps(ir, ensure_ascii=False), encoding="utf-8")
     credits.write(stage, out / credits.FILE)  # who made it, the tool, the design's licence, the open data
 

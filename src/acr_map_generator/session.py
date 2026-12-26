@@ -1047,7 +1047,7 @@ class Session:
         if path is None:
             return None
         try:
-            now = self.stage_text(key, **opts)
+            now = self.stage_text(key, check=False, **opts)  # compared only: the whole file is checked as it is written
         except Exception:  # noqa: BLE001 - an analysis error shows in Route
             return None
 
@@ -1124,8 +1124,9 @@ class Session:
             "menu": menu,
         }
 
-    def stage_text(self, key: str, **opts) -> str:
-        """The stage file as it would be written (no check views; raises on the analysis' errors)."""
+    def stage_text(self, key: str, check: bool = True, **opts) -> str:
+        """The stage file as it would be written (no check views; raises on the analysis' errors). check=False: only
+        the tables written are checked, not the whole file (route_import.stage_text), to compare it."""
         st = self.stage(key)
         a = self.analyse(key, **opts)
         if a.errors:
@@ -1135,7 +1136,15 @@ class Session:
         a = self._with_side_roads(st.label, a)
         path, created, text = load_stage(st.stage_id, self.location["id"])
         return stage_text(
-            a, text, created, self.location, path, self._names.get(st.label), self._places.get(st.label), self.author
+            a,
+            text,
+            created,
+            self.location,
+            path,
+            self._names.get(st.label),
+            self._places.get(st.label),
+            self.author,
+            check=check,
         )
 
     # --- road and roadside choices (GUI Terrain step): into the stage's Terrain draft, the stage file on Save (or with
@@ -1149,51 +1158,50 @@ class Session:
         `surfaces`: its road's ACR categories as far as the stage file tells ([] without one); `placed`: how many of
         each kind the stage file places ([roadside] runs: {kind: n}), None when the build places them by the rules;
         `error`: why its stage file does not read (the defaults shown), else None."""
-        out = {}
-        for st in self.stages:
-            row = dict(stage_mod.LOOK_DEFAULTS)
-            has = stage_exists(st.stage_id)
-            surfaces: list[str] = []
-            placed = None
-            error = None
-            if has:
-                f = stage_file_for(st.stage_id)
-                try:  # one stage file that does not read leaves the others shown (it shows why)
-                    text = stage_mod.terrain_text(st.stage_id)  # with the Terrain edits not saved yet
-                    row |= stage_mod.read_look(text)
-                    surfaces = self._categories(text, f)
-                    placed = self._placed(text, f)
-                except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
-                    error = f"{f.name}: {e}"
-            with self._lock:
-                kept = dict(self._looks.get(st.label, {}))
-            adv = kept.pop("advanced", None)  # only the ones changed: over the defaults
-            row |= kept
-            if adv:
-                row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
-            out[st.label] = row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
-        return out
+        return {st.label: self._look_row(st) for st in self.stages}
+
+    def _look_row(self, st) -> dict:
+        """looks()' row of one stage: its stage file (with the Terrain edits not saved yet) read and checked once."""
+        row = dict(stage_mod.LOOK_DEFAULTS)
+        has = stage_exists(st.stage_id)
+        surfaces: list[str] = []
+        placed = None
+        error = None
+        if has:
+            f = stage_file_for(st.stage_id)
+            try:  # one stage file that does not read leaves the others shown (it shows why)
+                text = stage_mod.terrain_text(st.stage_id)  # with the Terrain edits not saved yet
+                row |= stage_mod.read_look(text)
+                try:
+                    cfg = stage_mod.parse_stage_file(text, f)  # once: its surfaces and its runs
+                except StageError:
+                    cfg = None
+                surfaces, placed = self._categories(cfg), self._placed(cfg)
+            except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
+                error = f"{f.name}: {e}"
+        with self._lock:
+            kept = dict(self._looks.get(st.label, {}))
+        adv = kept.pop("advanced", None)  # only the ones changed: over the defaults
+        row |= kept
+        if adv:
+            row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
+        return row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
 
     @staticmethod
-    def _placed(text: str, f) -> dict[str, int] | None:
-        """How many of each roadside kind a stage file places ([roadside] runs: {kind: n}, every kind); None
-        without runs (the build places them by the rules) or when the file does not load."""
-        try:
-            runs = stage_mod.parse_stage_file(text, f).roadside.runs
-        except StageError:
-            return None
+    def _placed(cfg) -> dict[str, int] | None:
+        """How many of each roadside kind a stage file places ([roadside] runs: {kind: n}, every kind; cfg: the file
+        as read, None when it does not load); None without runs (the build places them by the rules) or without cfg."""
+        runs = cfg.roadside.runs if cfg is not None else None
         if runs is None:
             return None
         return {k: sum(r.kind == k for r in runs) for k in stage_mod.ROADSIDE_KINDS}
 
     @staticmethod
-    def _categories(text: str, f) -> list[str]:
-        """The ACR menu categories (Tarmac, Gravel, Snow) of a stage file's road surfaces: the project's location
-        surface when it sets one, else the start surface's and its changes' (the build picks the longest); [] when
-        the file does not load."""
-        try:
-            cfg = stage_mod.parse_stage_file(text, f)
-        except StageError:
+    def _categories(cfg) -> list[str]:
+        """The ACR menu categories (Tarmac, Gravel, Snow) of a stage file's road surfaces (cfg: the file as read, None
+        when it does not load): the project's location surface when it sets one, else the start surface's and its
+        changes' (the build picks the longest); [] without cfg."""
+        if cfg is None:
             return []
         if cfg.location.surface:
             return [cfg.location.surface]
@@ -1224,7 +1232,7 @@ class Session:
                 if "advanced" in look:
                     look["advanced"] = stage_mod.merge_advanced(kept.get("advanced", {}), look["advanced"])
                 self._looks[st.label] = kept | look
-        return self.looks()[st.label]
+        return self._look_row(st)  # this stage's only: the others did not change
 
     @staticmethod
     def _write_look(stage_id: str, look: dict) -> None:
@@ -1283,37 +1291,50 @@ class Session:
         return self.roadside_view(key)
 
     # --- the rally day (GUI Props step): [rally], placed by the rules, then edited on the map ---
-    def rally_view(self, key: str) -> dict:
-        """The stage's rally day (export.rally_view.view): signs, tape, vehicles, chicanes, spectators."""
+    def rally_view(self, key: str, drive: str | None = None) -> dict:
+        """The stage's rally day (export.rally_view.view): signs, tape, vehicles, chicanes, spectators; drive: a
+        variant's, its own items to edit and those every drive shares to be seen."""
         from .export.rally_view import view
 
-        return view(self._roadside_stage(key))
+        return view(self._roadside_stage(key), drive or None)
 
-    def set_rally(self, key: str, change: dict) -> dict:
+    def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """Set some of the stage's [rally] keys (core.rally.SETTINGS, and objects: the whole list as edited on the map,
-        None: nothing placed) into its Terrain draft; the view after."""
+        None: nothing placed) into its Terrain draft; the view after. drive: a variant's own items (objects only: the
+        settings are the stage's), into its [[variants]] rally."""
         from .core.rally import set_text
+        from .core.variants import set_rally
         from .export.rally_view import clean
 
         st = self._roadside_stage(key)
         if "objects" in change:
             change = {**change, "objects": clean(change["objects"])}
-        self._edit_stage_file(st.name, lambda text: set_text(text, change))
-        return self.rally_view(key)
+        if drive:
+            if set(change) != {"objects"}:
+                raise StageError("a variant has its own rally day items only: the settings are the full stage's")
+            self._edit_stage_file(st.name, lambda text: set_rally(text, drive, change["objects"]))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, change))
+        return self.rally_view(key, drive)
 
-    def place_rally(self, key: str, kinds: list[str], change: dict | None = None) -> dict:
+    def place_rally(self, key: str, kinds: list[str], change: dict | None = None, drive: str | None = None) -> dict:
         """Place these kinds by the rules now (after setting some keys: the spectators' number, the seed), the others
-        as they are on the map; into the Terrain draft. The view after, with the rules' notes."""
+        as they are on the map; into the Terrain draft. The view after, with the rules' notes. drive: in a variant's
+        own items, along it as it is driven (kinds of core.rally.DRIVE_KINDS only)."""
         from .core.rally import set_text
+        from .core.variants import set_rally
         from .export.rally_view import replaced
 
         st = self._roadside_stage(key)
         if change:
             self._edit_stage_file(st.name, lambda text: set_text(text, change))
             st = self._roadside_stage(key)
-        objects, notes = replaced(st, kinds)
-        self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
-        return self.rally_view(key) | {"notes": notes}
+        objects, notes = replaced(st, kinds, drive or None)
+        if drive:
+            self._edit_stage_file(st.name, lambda text: set_rally(text, drive, objects))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
+        return self.rally_view(key, drive) | {"notes": notes}
 
     # --- other ways to drive the stage (GUI Route step): [[variants]] ---
     def variants(self, key: str) -> dict:
@@ -1334,11 +1355,23 @@ class Session:
         """The stage's variants, the whole list as edited in the app (core.variants.set_text), into its draft with the
         Terrain step's edits (the stage file on Save); as variants()."""
         from .builds.pacenotes import variant_edit_names
-        from .core.variants import set_text
+        from .builds.replay import copied
+        from .core.replay import ReplayConfig
+        from .core.variants import set_replay, set_text
 
         st = self._roadside_stage(key)
         reserved = variant_edit_names(self.stage(key).stage_id)  # not given to a new variant
+        had = {v.name for v in st.config.variants} | {v["name"] for v in variants if v.get("name")}
         self._edit_stage_file(st.name, lambda text: set_text(text, variants, reserved))
+        # a new one: the full stage's cameras beside its road, its own from now on (#537)
+        for v in self._roadside_stage(key).config.variants:
+            if v.name not in had and v.replay is None:
+                try:
+                    hand = copied(self._roadside_stage(key), v.name)
+                except (StageError, OSError, ValueError) as e:  # its road not measured yet, or not placed: none
+                    print(f"  {v.name}: the full stage's cameras not copied ({e})")
+                    hand = ReplayConfig()
+                self._edit_stage_file(st.name, lambda text, n=v.name, h=hand: set_replay(text, n, h))
         return self.variants(key)
 
     # --- trees planted by hand (GUI Props step): [planting] ---
@@ -1358,37 +1391,48 @@ class Session:
         return self.planting(key)
 
     # --- the replay's cameras (GUI Cameras step): [replay] ---
-    def replay_view(self, key: str) -> dict:
-        """The stage's replay cameras as the next build places them (builds.replay.replay_view), and whether those set by
-        hand are saved (`saved`: the stage file has them, not only its Terrain draft)."""
+    def replay_view(self, key: str, drive: str | None = None) -> dict:
+        """The stage's replay cameras as the next build places them (builds.replay.replay_view), a variant's with drive,
+        and whether those set by hand are saved (`saved`: the stage file has them, not only its Terrain draft)."""
         from .builds import replay_view
 
         st = self._roadside_stage(key)
-        return self._replay_saved(st, replay_view(st))
+        if drive and not any(v.name == drive for v in st.config.variants):
+            return {"built": True, "drive": drive, "error": f"no variant {drive!r} (removed?)"}
+        return self._replay_saved(st, replay_view(st, drive=drive), drive)
 
     @staticmethod
-    def _replay_saved(st, view: dict) -> dict:
+    def _replay_saved(st, view: dict, drive: str | None = None) -> dict:
+        from .core.replay import hand_of
+
         if view.get("built"):
-            view["saved"] = view["by_hand"] == stage_mod.load_stage(st.name).config.replay.model_dump(mode="json")
+            saved = hand_of(stage_mod.load_stage(st.name).config, drive).model_dump(mode="json")
+            view["saved"] = view["by_hand"] == saved
         return view
 
-    def set_replay(self, key: str, hand: dict) -> dict:
+    def set_replay(self, key: str, hand: dict, drive: str | None = None) -> dict:
         """The cameras set by hand, all of them as on the map ({cameras: [{at, over_road}], off: [[lon, lat]]}), into the
         stage's Terrain draft; the view after, without the road's line. One just put where none can stand (in the road's
-        way, or far from it) is refused."""
+        way, or far from it) is refused. drive: a variant's own ([[variants]] replay, core.variants.set_replay)."""
         from .builds import replay_view
-        from .core.replay import checked, set_text
+        from .core import variants as core_variants
+        from .core.replay import checked, hand_of, set_text
         from .export.replay_cameras import BAND_M, CLEAR_M
 
         st = self._roadside_stage(key)
-        before, new = st.config.replay, checked(hand)
-        view = replay_view(st, new, line=False)  # the page has the line
+        if drive and not any(v.name == drive for v in st.config.variants):
+            raise StageError(f"[[variants]]: no variant {drive!r} (removed?)")
+        before, new = hand_of(st.config, drive), checked(hand)
+        view = replay_view(st, new, line=False, drive=drive)  # the page has the line
         if any(new.cameras[i] not in before.cameras for i in view.get("left_out", [])):
             raise StageError(
                 f"No camera can stand there: at least {CLEAR_M:g} m from the road's edge, {BAND_M:g} m at most"
             )
-        self._edit_stage_file(st.name, lambda text: set_text(text, new))
-        return self._replay_saved(st, view)
+        if drive:
+            self._edit_stage_file(st.name, lambda text: core_variants.set_replay(text, drive, new))
+        else:
+            self._edit_stage_file(st.name, lambda text: set_text(text, new))
+        return self._replay_saved(st, view, drive)
 
     # --- trees and buildings from the LiDAR (GUI Terrain step): [scenery], kept like the roadside choices ---
     def scenery(self, key: str) -> dict:
@@ -1403,7 +1447,13 @@ class Session:
         config = stage_mod.read_scenery(stage_mod.terrain_text(st.stage_id) if has else "")
         with self._lock:
             config |= self._scenery.get(st.label, {})
-        support = self._scenery_support(st.stage_id, has)
+        stage, error = None, None  # read once: its data's support and its Stage IR
+        if has:
+            try:
+                stage = stage_mod.load_stage(st.stage_id)
+            except (StageError, OSError) as e:
+                error = e
+        support = self._scenery_support(stage, has, error)
         from .export.scenery import auto_palette  # the export's tables: loaded when the Terrain step asks
 
         auto, known = auto_palette(support.get("country"))
@@ -1419,16 +1469,17 @@ class Session:
             "auto_palette_known": known,
             "clearance_min": stage_mod.SCENERY_CLEARANCE_M,
             "file": has,
-            "data": self._scenery_data(st.stage_id) if has else None,
+            "data": self._scenery_data(st.stage_id, stage) if has else None,
         }
 
     @staticmethod
-    def _scenery_data(stage_id: str) -> dict:
+    def _scenery_data(stage_id: str, stage=None) -> dict:
         """What the trees and buildings cost, in bytes: on this computer, the point cloud downloaded for the stage's
         project (`lidar`: _lidar_dirs, shared by its stages, also read for the road's surface; downloaded again only
         when a step must read it again) and the scenery step's files (`scenery`); in the game, about how much the last Stage IR's
         trees, houses and ground cover add to the installed stage (`mod`: {trees, houses, ground_cover, total}, from
-        export.scenery.mod_bytes; None before a build with them)."""
+        export.scenery.mod_bytes; None before a build with them, or when the stage, as read by the caller, does not
+        load)."""
 
         def size(d: Path) -> int:
             return sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.is_dir() else 0
@@ -1438,7 +1489,7 @@ class Session:
         mod = None
         from .install import ir_folder
 
-        ir = ir_folder(stage_id)
+        ir = ir_folder(stage) if stage is not None else None
         f = ir / "stage.json" if ir is not None else None
         if f is not None and f.is_file():
             key = (str(f), f.stat().st_mtime_ns)
@@ -1484,19 +1535,17 @@ class Session:
         return self.scenery(key)
 
     @staticmethod
-    def _scenery_support(stage_id: str, has: bool) -> dict:
-        """process.scenery.data_support for the stage; without a stage file, or one that does not load, not ok and
-        why (in notes)."""
+    def _scenery_support(stage, has: bool, error: Exception | None = None) -> dict:
+        """process.scenery.data_support for the stage (as read by the caller); without a stage file, or one that does
+        not load (error), not ok and why (in notes)."""
         out = {"ok": False, "trees": False, "buildings": False, "pointcloud": None, "pointcloud_title": None,
                "density": None, "classes": None, "landcover": None, "notes": [], "checked": None}  # fmt: skip
         if not has:
             return out | {"notes": ["no stage file yet: Fetch the stage first (Route), then its data is checked"]}
         from .process.scenery import data_support
 
-        try:
-            stage = stage_mod.load_stage(stage_id)
-        except (StageError, OSError) as e:
-            return out | {"notes": [f"the stage file does not load: {e}"]}
+        if stage is None:
+            return out | {"notes": [f"the stage file does not load: {error}"]}
         return data_support(stage) | {"country": stage.config.location.country}
 
     def set_scenery(self, key: str, change: dict) -> dict:

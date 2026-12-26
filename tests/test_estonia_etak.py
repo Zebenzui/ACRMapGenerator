@@ -8,7 +8,7 @@ import requests
 
 from acr_map_generator.core import land_cover, registry
 from acr_map_generator.sources.landuse import estonia_etak as etak
-from acr_map_generator.sources.landuse import wfs
+from acr_map_generator.sources.landuse import outlines, wfs
 
 
 def _box(x0, y0, x1, y1):
@@ -128,4 +128,4 @@ def test_a_server_that_hangs_is_waited_for_once(monkeypatch):
 
     monkeypatch.setattr(requests, "get", get)
     assert not registry.get("landuse", "ee_etak").answers(*HERE)
-    assert len(asked) == wfs.WORKERS  # at once; the other layers are left
+    assert len(asked) == outlines.WORKERS  # at once; the other layers are left

@@ -98,6 +98,11 @@ async function askOldNamedOnce() {
   d.removeEventListener("cancel", stay);
 }
 
+// a project in place of the one open, whose changes not saved are asked about first
+async function openInstead(path) {
+  if (await leaveOk()) await openFile(await api("open_file", path));
+}
+
 window.addEventListener("pywebviewready", async () => {
   addBackgrounds();
   state.info = await api("info");
@@ -117,9 +122,9 @@ window.addEventListener("pywebviewready", async () => {
     if (state.stage) loadPreview();
   };
   $("open").onclick = async () => {
-    if (!leaveOk()) return;
     try {
-      await openFile(await api("choose_file"));
+      const path = await api("choose_file"); // the project open is asked about once another is chosen (#542)
+      if (path) await openInstead(path);
     } catch (e) {
       reportError(e.message);
     }
@@ -295,4 +300,11 @@ window.addEventListener("pywebviewready", async () => {
       reportError(e.message);
     }
   }
+  // a project's file double-clicked while the app is open (gui/handover.py), taken from here on (true). Not under a
+  // dialog: that one is about the project open
+  window.openHanded = (path) => {
+    if (document.querySelector("dialog[open]")) setTimeout(() => alert(t("map.handed.dialog", { name: path.split(/[\\/]/).pop() })));
+    else openInstead(path).catch((e) => reportError(e.message));
+    return true;
+  };
 });

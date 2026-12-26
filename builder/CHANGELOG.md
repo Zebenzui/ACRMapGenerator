@@ -7,6 +7,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `mods/stage/build.ps1 -ExtractOnly` returns before `surface-map-check` (fork extension): that map is of DR2's surfaces, and
+  game build 26756580 has no `PM_SurfaceSnow` and `PM_SurfaceDeepSnow` any more. Building a DR2 stage still stops there.
+
+### Changed
+
+- With `ACRXS_TOOLS_READY` set, `mods/additive/build.ps1`, `mods/stage/build.ps1` and `scripts/play-session.ps1` do not build
+  `acr-additive`, `acr-ref` and `acr-play`, and use those in `<work>\bin` (fork extension): for an app that comes with the
+  tools finished (ACRMapGenerator #98). Without it nothing changes.
+- `acr-additive`, `acr-ref` and `acr-play` are published as one framework-dependent `.exe` with their DLLs inside (fork
+  extension; the scripts run `dotnet publish`, no longer `dotnet build`): Windows' Smart App Control checks each DLL by itself and
+  stopped `acr-additive.dll` (ACRMapGenerator #573). It stops the one `.exe` too, as it is not signed.
+
 ### Added
 
 - A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build
@@ -18,6 +32,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `verify` checks the rows, that the assets are only in the stage's container, and each variant's list; `dt-selftest`
   covers `DT_DataLayers`; `install-ir-stages.ps1` stacks on other mods' `DT_DataLayers`. Checked in game: a stage with
   six instances loads, times and records a finish.
+- Test play (fork extension, `tools/acr-play`, `scripts/play-session.ps1`, [docs/play-session.md](docs/play-session.md)):
+  the pak of one session (a stage or one of its variants, car, weather, start time, wetness or snow) entered straight at the service park. It
+  changes five of the game's own assets, and only as they were when it was checked (the event table by the one row it
+  copies). After a game update that changes one no pak is made: exit code 5 when every change still fits (`-Try` makes
+  it all the same, `-Accept` for a version found good), 4 when not, or when the login's state machine changed.
 - Tapes (fork extension, `GameMeshInstances.Tape.cs`): `acr_tape`'s `class` may be
   `/Game/Data/Environments/Common/BC_LargeTapeActor`, the game's safety netting (`AcrMgSafetyNet_<n>`): written as the
   barbed wire, with its `InitialParticlesPositions` too (three rows of 11 points, 40 cm apart), as the game's stages
@@ -103,11 +122,31 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   layer alone, wherever on the stage it is (`Marshals.BuildDrives`, `Variants.Unspatial`); stage-build and `-Verify` check it. With `-ReplayCameras`, each has its
   own along its road, and each row its own start location. With `--keep-pacenotes 1` (by hand), the full stage keeps
   Hafren's table and each variant gets a copy of it under its own name; `stage-check` expects that.
+  Each drive's own objects (`drive_objects` in its `stage.json`: its own rally day items from ACRMapGenerator, the signs,
+  points, vehicles, course items and chicanes placed for that drive) go into its gameplay cell, so they are seen only when it is
+  driven (`Visuals.DriveObjects.cs`): a `knock_over` one as a knock-over prop with the ground under it, a solid one (a
+  canopy tent, a parked ambulance) by reference as the shared ones are, its colliders (the shared objects' rules) in
+  the BakedData under that drive's GameplayActors layer alone, so they are there only while it is loaded
+  (`Variants.Colliders.cs`; the game keys its own rally props' so). `[drive_objects] colliders = false` in
+  `config/object-collision.toml` places the solid ones without colliders (drawn only). Checked in game: solid
+  in their own drive, no invisible wall in another. One that cannot be placed is left out and reported, never drawn in the shared level, and gets no
+  collider. The shared objects' refusals hold for them: a mirroring
+  `acr_render.transform` stops the build, and one whose game mesh reaches into the road corridor (at the LOD read or at
+  LOD0) is left out. The cell's `drive_objects` in the report has how many were listed and placed, and the BakedData's
+  `drive_objects` each drive's colliders and stride; `stage-check` reads them back, checks that no cell holds another
+  drive's and `StageVisuals` none, that each drive's colliders are keyed by its layer alone and by no other key, and
+  fails a drive that has some and none placed, knock-over and solid counted together (some left out: a note each).
+  Built without objects, the report says so and `stage-check` notes it.
+  Stages without variants, and IRs without `drive_objects`, build as before.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
   else the template's stays, with a message; so does a start that is not a place (not finite, or past ±90 / ±180). `verify`
   checks it. DR2-ported stages (`gen-stage-specs.ps1`) have no `Start` and keep the template's (#412).
+- IR stages (fork extension): an instance's `custom_data` (docs/stage-ir.md), the values the game's material reads per
+  instance, written for the meshes placed by reference (`NumCustomDataFloats`, `PerInstanceSMCustomData`;
+  `GameMeshInstances.CustomData.cs`). The game's spectators need it: without it their clothes are black (#353).
+  `stage-selftest`, `stage-check` and `game-mesh-verify` cover it. Without the field nothing changes.
 
 ### Changed
 

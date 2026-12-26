@@ -9,6 +9,7 @@ A project is one location, a folder named after its id (core/paths.py says where
       _cache/                 what the stages share and the app can make again (project_cache):
         lidar/                  the point cloud files the stages downloaded, and near/ (the points kept by the road)
         draw/                   OSM roads fetched for drawing lines (Route)
+        terrain/                terrain files the user downloaded (Spain, sources/cnig.py; its point cloud is in lidar/)
       ss2/                    a stage: stage id "<location>_<stage folder>", la_fauge_ss2
         ss2.toml              the stage file; files that belong to it start with its name (ss2.pacenotes.json)
         ss2.route.geojson     its route as drawn and refined in the app: line, marks, side roads (core/route_store.py)
@@ -47,7 +48,7 @@ from .area import Area
 from .curve import arc_length
 from .files import read_line
 from .planting import PlantingConfig
-from .rally import RallyConfig
+from .rally import DRIVE_KINDS, MAX_OBJECTS, RallyConfig, RallyObject
 from .replay import ReplayConfig
 from .surfaces import (  # noqa: F401  ROAD_AUTO: re-exported (the app reads it from here)
     CATEGORIES,
@@ -372,6 +373,8 @@ class TerrainConfig(_Strict):
     resolution: float = Field(default=1.0, gt=0)  # base DTM cell size (m)
     margin: float = Field(default=1000.0, ge=0)  # m around the line for the fetch area
     sources: dict[str, str] = {}  # pin a provider per data kind, e.g. {terrain = "ign_lidarhd"}
+    # the 5 m model accepted on the road where there is no 50 cm sheet (Spain, sources/cnig.py): else Fetch stops there
+    coarse: bool = False
 
 
 class PackageConfig(_Strict):
@@ -638,12 +641,27 @@ class StageVariant(_Strict):
     label: str = ""  # its name in the menu; none: the stage's with `name`, e.g. "Maurines (Reverse)"
     reverse: bool = False  # driven from the route's end to its beginning
     start: Point | None = None
-    splits: list[Point] = []  # in the order they are driven; none (1/3 and 2/3), or two or more
+    # in the order they are driven; none (1/3 and 2/3), or two or more. One is kept (the app adds them one by one) and
+    # left out by the build, as the full stage's one split placemark
+    splits: list[Point] = []
     finish: Point | None = None
     stop: Point | None = None
     pacenotes: list[PacenoteEdit] = []  # its calls changed by hand (a forward one has the full stage's too)
+    # its own rally day items (core.rally.DRIVE_KINDS: the control signs, the points, the vehicles, the course marking,
+    # the chicanes),
+    # as [rally] objects has the full stage's; None: none placed yet, []: all of them taken away (3 · Props)
+    rally: list[RallyObject] | None = Field(default=None, max_length=MAX_OBJECTS)
+    # its own replay cameras set by hand and places turned off (5 · Cameras), as [replay] has the full stage's: taken
+    # from the full stage's beside its road when it is made (#537); None (a stage file from before): the full stage's
+    replay: ReplayConfig | None = None
 
-    _two_splits = field_validator("splits")(_two_splits)
+    @field_validator("rally")
+    @classmethod
+    def _own_kinds(cls, v: list[RallyObject] | None) -> list[RallyObject] | None:
+        shared = sorted({o.kind for o in v or () if o.kind not in DRIVE_KINDS})
+        if shared:
+            raise ValueError(f"rally: {', '.join(shared)} stand once for every drive, in [rally] objects")
+        return v
 
     @field_validator("name")
     @classmethod
@@ -1776,6 +1794,23 @@ def with_terrain(text: str, draft: str) -> str:
     return replace_blocks(text, new | gone) if new or gone else text
 
 
+def accept_coarse(text: str) -> str:
+    """Stage-file text with [terrain] coarse = true."""
+    from ..process.route_import import _blocks
+
+    line, out, done = "coarse = true             # 5 m terrain where the road has no 50 cm file\n", [], False
+    for name, lines in _blocks(text):
+        if name == "terrain":
+            lines = [ln for ln in lines if not re.match(r"\s*coarse\s*=", ln)]
+            at = next(i for i, ln in enumerate(lines) if ln.lstrip().startswith("[")) + 1
+            if not lines[at - 1].endswith("\n"):
+                lines[at - 1] += "\n"
+            lines[at:at] = [line]
+            done = True
+        out.append("".join(lines))
+    return "".join(out) if done else text.rstrip("\n") + "\n\n[terrain]\n" + line
+
+
 def terrain_text(stage_id: str) -> str:
     """The stage file as the Terrain step shows it: with its draft's tables, when it has one."""
     text = stage_file_for(stage_id).read_text(encoding="utf-8")
@@ -1806,12 +1841,17 @@ def save_terrain(stage_id: str) -> bool:
 
 def load_stage_terrain(stage_id: str) -> Stage:
     """load_stage with the Terrain step's choices not saved yet (its draft's tables), for the step's own views."""
+    return with_terrain_draft(load_stage(stage_id))
+
+
+def with_terrain_draft(st: Stage) -> Stage:
+    """A stage already read (load_stage) with the Terrain step's choices not saved yet (its draft's tables); itself
+    without a draft."""
     from dataclasses import replace as _replace
 
-    st = load_stage(stage_id)
-    if not terrain_draft_path(stage_id).is_file():
+    if not terrain_draft_path(st.name).is_file():
         return st
-    cfg = parse_stage_file(terrain_text(stage_id), st.path)
+    cfg = parse_stage_file(terrain_text(st.name), st.path)
     update = {k: getattr(cfg, k) for k in TERRAIN_TABLES}
     return _replace(st, config=st.config.model_copy(update=update))
 
@@ -1920,11 +1960,14 @@ def _off(line, ref) -> float:
 def new_stage(stage_id: str, location_id: str | None = None) -> Path:
     """Create <project>/<stage>/<stage>.toml from the template (and the project file, with TODOs, when the project
     is new)."""
+    from ..native_terrain_texturing import start_text
+
     if stage_path(stage_id) is not None:
         raise FileExistsError(stage_path(stage_id))
     out = stage_file_for(stage_id, location_id)
     write_location(out.parent.parent, {"id": out.parent.parent.name})
     out.parent.mkdir(parents=True, exist_ok=True)
     text = TEMPLATE.read_text(encoding="utf-8").replace("{{stage_id}}", stage_id)
+    text = start_text(text, (read_location(out.parent.parent) or {}).get("country"))
     out.write_text(text, encoding="utf-8", newline="\n")
     return out

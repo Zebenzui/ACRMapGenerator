@@ -5,6 +5,7 @@ images, the fetch preview and the road's edges."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
 from pyproj import Transformer
@@ -250,9 +251,53 @@ def _check_json(c: dict) -> dict:
     return {k: (round(v, 3) if isinstance(v, float) else v) for k, v in c.items()}
 
 
-def ir_view(stage_id: str, variant: str | None = None) -> dict:
+def drive_file(full: Path, j: dict, drive: str) -> Path | None:
+    """The stage.json of one of the stage's [[variants]] (drive: its name) beside the full stage's Stage IR (full: its
+    stage.json, j: read): as the full one lists it (export/variants.py), when that file is there. None: not built."""
+    entry = next((v for v in j.get("variants") or [] if v.get("name") == drive), None)
+    p = full.parent / entry["file"] if entry and entry.get("file") else None
+    return p if p is not None and p.is_file() else None
+
+
+def drive_steep(gates: list[dict]) -> tuple[list[dict], float | None]:
+    """A variant's steep gate steps and its largest grade between gates, worked out from its own gates as the build
+    does for the full stage (export/stage_ir.py, MAX_GRADE): its stage.json has none of its own."""
+    from ..export.stage_ir import MAX_GRADE
+
+    if len(gates) < 2:
+        return [], None
+    d = np.array([g["distance"] for g in gates], dtype=float)
+    z = np.array([g["crossing"][1] for g in gates], dtype=float)
+    gr = np.abs(np.diff(z)) / np.maximum(np.diff(d), 1e-6)
+    steep = [{"distance": round(float(d[i]), 1), "grade": round(float(gr[i]), 3)} for i in np.where(gr > MAX_GRADE)[0]]
+    return steep, round(float(gr.max()), 4)
+
+
+def drive_structures(full: dict, j: dict) -> list[dict]:
+    """The full stage's bridged spans on a variant's road (j: its stage.json), in its metres the way it is driven:
+    its road's ends are on the full stage's scale (variant.road_m, export/variants.py), the spans as ir_view reads
+    them there; a span partly on its road is cut at its ends."""
+    a = (j.get("variant") or {}).get("road_m")
+    if not a:
+        return []
+    start, back = a[0], bool(j["variant"].get("reverse"))
+    end = float(j.get("total_distance_m") or abs(a[1] - a[0]))
+    out = []
+    for s in full.get("structures", []):
+        lo, hi = (start - s["to_m"], start - s["from_m"]) if back else (s["from_m"] - start, s["to_m"] - start)
+        if hi < 0 or lo > end:
+            continue
+        out.append({**s, "from_m": round(max(lo, 0.0), 1), "to_m": round(min(hi, end), 1)})
+    return out
+
+
+def ir_view(stage_id: str, variant: str | None = None, drive: str | None = None) -> dict:
     """The Stage IR the build made, for the map: the road edges from the gates, the timing gates, the end trigger
-    box, surface stretches, steep gate steps, bridged spans and the pacenote calls (lon, lat), and a summary."""
+    box, surface stretches, steep gate steps, bridged spans and the pacenote calls (lon, lat), and a summary.
+
+    variant: the Stage IR folder ([export.stage_ir] variants, the first by default). drive: one of the stage's
+    [[variants]] (by name) instead of the full stage: its own stage.json (export/variants.py), with the full one's
+    terrain, credits and bridges ("drive_built": False before Build made it)."""
     st = load_stage(stage_id)
     paths = [p for p in view_cache.ir_paths(st) if p.exists()]
     out: dict = {"stage_id": stage_id, "variants": [p.parent.name for p in paths], "exists": bool(paths)}
@@ -261,6 +306,15 @@ def ir_view(stage_id: str, variant: str | None = None) -> dict:
     path = next((p for p in paths if p.parent.name == variant), paths[0])
     out["credits"] = (path.parent / "CREDITS.md").is_file()  # built before the credits were written: none
     j = json.loads(path.read_text(encoding="utf-8"))
+    full = j  # the level: terrain, credits and bridges are the full stage's, whichever drive is shown
+    if drive:
+        dp = drive_file(path, j, drive)
+        out["drive"] = drive
+        if dp is None:
+            return {**out, "drive_built": False}
+        out["drive_built"] = True
+        j = json.loads(dp.read_text(encoding="utf-8"))
+        out["drive_reverse"] = bool((j.get("variant") or {}).get("reverse"))
     o = j["coordinates"]["origin"]
     inv = Transformer.from_crs(o["crs"], "EPSG:4326", always_xy=True)
 
@@ -286,7 +340,8 @@ def ir_view(stage_id: str, variant: str | None = None) -> dict:
 
     # steep gate steps, joined into stretches (gate steps are ~10 m)
     steep = []
-    for x in j.get("validation", {}).get("steep_gate_steps", []):
+    steps = drive_steep(gates)[0] if drive else j.get("validation", {}).get("steep_gate_steps", [])
+    for x in steps:
         if steep and x["distance"] - steep[-1]["to"] <= 15.0:
             steep[-1]["to"] = x["distance"]
             steep[-1]["max_grade"] = max(steep[-1]["max_grade"], x["grade"])
@@ -326,24 +381,28 @@ def ir_view(stage_id: str, variant: str | None = None) -> dict:
         )
 
     val = j.get("validation", {})
+    max_grade = drive_steep(gates)[1] if drive else val.get("max_grade")
+    # a drive: its gates are the full stage's, those on its road (the same spacing)
+    spacing = full.get("respawn", {}).get("median_gate_spacing_m")
     out.update(
         {
             "variant": path.parent.name,
-            "path": str(path),
-            "built_at": path.stat().st_mtime,
+            "path": str(dp if drive else path),
+            "built_at": (dp if drive else path).stat().st_mtime,
             "summary": {
                 "name": j.get("name"),
                 "length_m": j.get("length_m"),
                 "total_distance_m": j.get("total_distance_m"),
                 "track_type": j.get("track_type"),
                 "gates": len(gates),
-                "gate_spacing_m": j.get("respawn", {}).get("median_gate_spacing_m"),
+                "gate_spacing_m": spacing,
                 "surface_mix": j.get("surface_mix", {}),
-                "max_grade": val.get("max_grade"),
-                "steep_steps": len(val.get("steep_gate_steps", [])),
-                "collision_triangles": j.get("collision", {}).get("triangles"),
-                "ground_tiles": j.get("ground_bake", {}).get("tiles"),
+                "max_grade": max_grade,
+                "steep_steps": len(steps),
+                "collision_triangles": full.get("collision", {}).get("triangles"),
+                "ground_tiles": (full.get("ground_bake") or {}).get("tiles"),
                 "calls": len(calls),
+                "start_line": val.get("start_line"),  # the start line's grade and width, as the build measured it
             },
             "edges": {"left": left, "right": right},
             "gates": [[left[i], right[i], round(float(gd[i]), 1)] for i in range(len(gates))],
@@ -368,7 +427,10 @@ def ir_view(stage_id: str, variant: str | None = None) -> dict:
                 for s in j.get("surface_segments", [])
             ],
             "steep": steep,
-            "structures": [{**s, "coords": along(s["from_m"], s["to_m"])} for s in j.get("structures", [])],
+            "structures": [
+                {**s, "coords": along(s["from_m"], s["to_m"])}
+                for s in (drive_structures(full, j) if drive else j.get("structures", []))
+            ],
             "calls": sorted(calls.values(), key=lambda c: c["call"]),
         }
     )

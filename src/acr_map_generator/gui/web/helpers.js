@@ -1,7 +1,7 @@
 "use strict";
 // --- helpers ---
 // every call to Python shows in the status bar: a spinner while any is running, and the latest log line
-const QUIET_CALLS = new Set(["log", "page_error"]);
+const QUIET_CALLS = new Set(["log", "page_error", "site_files"]); // the last: asked every 2 s while its window is open
 let busyCount = 0,
   busyTimer = null;
 function setBusy(delta) {

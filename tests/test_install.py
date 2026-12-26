@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import fake_stage
 
 from acr_map_generator import install
 
@@ -113,7 +114,8 @@ def test_spec_options_with_the_stages_carry_the_info_box(tmp_path, monkeypatch):
     ir.mkdir()
     (ir / "stage.json").write_text(json.dumps({"sources": {"attribution": ["© ICGC, CC BY 4.0"]}}), encoding="utf-8")
     monkeypatch.setattr(stage_mod, "project_dir", lambda _id: project)
-    monkeypatch.setattr(stage_spec, "ir_folder", lambda sid: ir if sid == "perafort_ss1" else None)
+    monkeypatch.setattr(stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
+    monkeypatch.setattr(stage_spec, "ir_folder", lambda st: ir if st.name == "perafort_ss1" else None)
     loc = {"id": "perafort", "name": "Perafort", "country": "ES"}
     assert "description" not in install.spec_options(loc)  # without the stages: gen-ir-spec's own
     got = install.spec_options(loc, ["perafort_ss1", "perafort_ss2"])["description"]
@@ -156,10 +158,11 @@ def builder(tmp_path, monkeypatch):
     monkeypatch.setattr(install.folders, "game_dir", lambda: game)
     monkeypatch.setattr(install.folders, "work_dir", lambda: work)
 
-    def ir_folder(stage_id):
-        f = tmp_path / "ir" / stage_id
+    def ir_folder(st):
+        f = tmp_path / "ir" / st.name
         return f if (f / "stage.json").is_file() else None
 
+    monkeypatch.setattr(install.stage_spec, "read_stage", lambda sid: (fake_stage(sid), None))
     monkeypatch.setattr(install.stage_spec, "ir_folder", ir_folder)
     return tmp_path
 
@@ -378,7 +381,7 @@ def test_an_installed_stage_whose_ir_is_gone_stops_the_install_before_the_builds
 
 @pytest.mark.parametrize("running", [False, True])
 def test_the_game_is_looked_for_once(builder, monkeypatch, running):
-    """Each look runs tasklist (0.25 s), and the Install page asks every time it is shown."""
+    """The row and its detail are of the same look: the game may close between two."""
     looks = []
     monkeypatch.setattr(install.needs, "_run", lambda args: None)
     monkeypatch.setattr(install.needs, "game_running", lambda: looks.append(1) or running)
@@ -412,10 +415,9 @@ def test_stages_deleted_from_their_project_are_taken_out_from_the_app(builder, m
 
 
 def test_a_stage_file_that_does_not_load_is_shown(builder, monkeypatch):
-    def broken(stage_id):
-        raise ValueError("roadside: Extra inputs are not permitted")
-
-    monkeypatch.setattr(install.stage_spec, "ir_folder", broken)
+    monkeypatch.setattr(
+        install.stage_spec, "read_stage", lambda sid: (None, "roadside: Extra inputs are not permitted")
+    )
     row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]
     assert row["state"] == "no_ir"
     assert "roadside" in row["error"]
@@ -633,7 +635,7 @@ def _install_job(builder, monkeypatch, stage_ids: list[str]) -> install.InstallJ
     """install_job for these stages (ACR id: AcrMg and the stage id in PascalCase), with nothing missing."""
     monkeypatch.setattr(install.needs, "requirements", lambda: [])
     monkeypatch.setattr(install.needs, "usmap", lambda game, work: (None, False))
-    monkeypatch.setattr(install.stage_spec, "road_look", lambda stage_id: "auto")
+    monkeypatch.setattr(install.stage_spec, "road_look", lambda st: "auto")
     stages = [(s, _ir(builder, s, time.time()), "AcrMg" + s.title().replace("_", "")) for s in stage_ids]
     return install.install_job(stages, {}, log=lambda line: None)
 
@@ -994,7 +996,7 @@ def test_a_stage_installed_with_other_marshals_is_out_of_date(builder, monkeypat
     stages, opts = [("SS1", "perafort_ss1")], {"location_row": "AcrMgPerafort"}
     _installed(builder, "AcrMgPerafortSS1", ir, now - 50)  # a spec without Marshals: none
     asked = {"on": False}
-    monkeypatch.setattr(install.stage_spec, "marshals", lambda sid: asked["on"])
+    monkeypatch.setattr(install.stage_spec, "marshals", lambda st: asked["on"])
     assert install.stage_states(stages, "perafort", opts)["SS1"]["state"] == "installed"
     asked["on"] = True
     assert install.stage_states(stages, "perafort", opts)["SS1"]["why"] == ["the marshals changed"]
@@ -1049,3 +1051,136 @@ def test_the_stages_built_before_the_prefix_are_taken_out_together(builder, monk
     assert (install.specs_dir(work) / "acrmgperafortss1.json").exists()
     assert api.old_named_stages() is None
     assert "no stage" in api.remove_old_named()["error"]
+
+
+def _count_reads(monkeypatch) -> list[str]:
+    from acr_map_generator.core import stage as stage_mod
+
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    return reads
+
+
+def test_a_stage_is_read_once_for_its_state_and_an_edit_is_seen_the_next_time(example_location, monkeypatch):
+    f = example_location() / "t.toml"
+    reads = _count_reads(monkeypatch)
+    state = lambda: install.stage_states([("T", "x_t")], "x", {})["T"]  # noqa: E731
+    assert state()["road_looks"] == {}
+    assert reads == ["t.toml"]
+    install.set_road_look("x_t", "Tarmac", "greece")
+    del reads[:]
+    assert state()["road_looks"] == {"Tarmac": "greece"}
+    assert reads == ["t.toml"]
+    f.write_text("nonsense", encoding="utf-8")
+    assert "TOML syntax" in state()["error"]
+
+
+def test_install_and_menu_read_each_stage_once_per_answer(example_location, monkeypatch):
+    """8 · Install and 7 · Menu (#552): the stage is read once and passed to all that is asked of it."""
+    from acr_map_generator.install import menu_preview
+
+    example_location()
+    reads = _count_reads(monkeypatch)
+    read = {"x_t": install.read_stage("x_t")}
+    options = install.spec_options({"id": "x", "name": "X"}, ["x_t"], read)
+    install.stage_states([("T", "x_t")], "x", options, read)
+    menu_preview.preview([("T", "x_t")], {"id": "x", "name": "X"}, options, read)
+    assert reads == ["t.toml"]
+    assert install.read_stage("x_nope") == (None, None)  # no stage file: the defaults, no error
+
+
+def test_a_stage_id_two_stage_files_have_is_an_error_of_its_row(monkeypatch):
+    """#552: read_stage gives the error (shown on the stage's row) when even finding the stage file fails."""
+    from acr_map_generator.core import stage as stage_mod
+
+    def two(sid):
+        raise stage_mod.StageError("two stage files have the id 'x_b_c'")
+
+    monkeypatch.setattr(stage_mod, "stage_exists", two)
+    assert install.read_stage("x_b_c") == (None, "two stage files have the id 'x_b_c'")
+
+
+# --- the Windows package's finished tools (install/prebuilt.py, #98) ---
+
+
+@pytest.fixture
+def finished(tmp_path, monkeypatch):
+    """A package's prebuilt folder, and a PC with PowerShell but no .NET SDK."""
+    package = tmp_path / "app" / "prebuilt"
+    for rel in (
+        "acr-ref/acr-ref.exe",
+        "acr-additive/acr-additive.exe",
+        "acr-play/acr-play.exe",
+        "codriver-voice/codriver-voice.exe",
+        "bin/retoc.exe",
+        "bin/acr-mappings.exe",
+        "dotnet/host/fxr/10.0.15/hostfxr.dll",
+        "dotnet/shared/Microsoft.NETCore.App/10.0.15/coreclr.dll",
+    ):
+        (package / rel).parent.mkdir(parents=True, exist_ok=True)
+        (package / rel).write_bytes(rel.encode())
+    monkeypatch.setattr(install.prebuilt, "DIR", package)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: None)
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    return package
+
+
+def test_with_the_finished_tools_only_powershell_is_asked_for(builder, finished, monkeypatch):
+    monkeypatch.setattr(install.needs.shutil, "which", lambda name: None)
+    (builder / "work" / install.needs.LEGACY_MARK).parent.mkdir(parents=True)
+    (builder / "work" / install.needs.LEGACY_MARK).write_bytes(b"")
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (Path("1.usmap"), True))
+    reqs = install.requirements()
+    assert [r["key"] for r in reqs] == ["game", "pwsh", "work", "usmap", "legacy", "closed"]
+    assert [r["key"] for r in reqs if not r["ok"]] == ["pwsh"]
+
+
+def test_the_finished_tools_are_put_into_the_work_folder(tmp_path, finished):
+    work, lines = tmp_path / "builder work", []
+    bin_dir = work / "bin"
+    # what an install from the source tree left, and an older version's runtime
+    for rel in ("acr-ref/acr-ref.exe", "acr-play/acr-play.exe", "acr-play/sources.txt", "bin/oo2core_9_win64.dll"):
+        (bin_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (bin_dir / rel).write_bytes(b"theirs")
+    (bin_dir / "dotnet/shared/Microsoft.NETCore.App/10.0.9").mkdir(parents=True)
+    install.prebuilt.place(work, lines.append)
+    for f in (f for f in finished.rglob("*") if f.is_file()):
+        rel = f.relative_to(finished)
+        if rel.parts[0] == "codriver-voice":
+            assert not (bin_dir / rel).exists()
+        else:
+            assert (bin_dir / rel).read_bytes() == f.read_bytes()
+    assert (bin_dir / "bin/oo2core_9_win64.dll").read_bytes() == b"theirs"
+    assert not (bin_dir / "acr-play/sources.txt").exists()  # the source tree builds its own again
+    assert [d.name for d in (bin_dir / "dotnet/shared/Microsoft.NETCore.App").iterdir()] == ["10.0.15"]
+    assert len(lines) == 1
+    install.prebuilt.place(work, lines.append)
+    assert len(lines) == 1  # there already
+
+
+def test_a_job_with_the_finished_tools_builds_none(builder, finished):
+    work = builder / "work"
+    env = install.jobs.environment(builder / "game", work, None)
+    assert env[install.prebuilt.READY] == "1"
+    seen = work / "bin" / "acr-ref" / "acr-ref.exe"
+    plan = [(None, "extract", py(f"import os; assert os.path.isfile({str(seen)!r})"))]
+    job = install.InstallJob("extract", plan, env=env, cwd=builder, log=lambda line: None)
+    job.start()
+    job.wait(30)
+    assert job.snapshot()["state"] == "done"
+    fix = install.fix_job("mappings", log=lambda line: None)
+    assert [name for _, name, _ in fix.plan] == ["mappings", "validate"]
+    assert fix.plan[0][2][0] == str(finished / "bin" / "acr-mappings.exe")
+
+
+def test_the_source_tree_builds_its_tools(builder):
+    assert not install.prebuilt.there()
+    assert install.prebuilt.READY not in install.jobs.environment(builder / "game", builder / "work", None)
+    assert install.prebuilt.mappings_tool(builder / "work") == builder / "work/bin/bin/acr-mappings.exe"
+
+
+def test_the_scripts_leave_the_finished_tools_alone():
+    """Every script a job runs that builds a tool asks for the app's variable first."""
+    for script in ("mods/additive/build.ps1", "mods/stage/build.ps1", "scripts/play-session.ps1"):
+        text = (install.folders.BUILDER / script).read_text(encoding="utf-8")
+        assert f"-not $env:{install.prebuilt.READY}" in text.split("dotnet publish")[0], script

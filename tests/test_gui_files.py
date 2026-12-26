@@ -51,14 +51,123 @@ def test_closing_asks_only_while_building_or_unsaved(monkeypatch, tmp_path):
 
     asked = []
     monkeypatch.setattr(app, "ask", lambda title, text: asked.append(text) or False)
+    monkeypatch.setattr(app, "ask_save", lambda title, text: pytest.fail("nothing unsaved: not asked to save"))
     idle = SimpleNamespace(_job=None, _session=SimpleNamespace(edited=[]))
     assert app.confirm_close(idle) is True and not asked  # nothing to lose: closes
-    building = SimpleNamespace(_job=SimpleNamespace(running=True), _session=SimpleNamespace(edited=["SS1"]))
+    building = SimpleNamespace(_job=SimpleNamespace(running=True), _session=SimpleNamespace(edited=[]))
     assert app.confirm_close(building) is False  # the user said Cancel: stays open
-    assert "build is running" in asked[0] and "SS1" in asked[0]
+    assert "build is running" in asked[0]
     installing = SimpleNamespace(_job=None, _install=SimpleNamespace(running=True), _session=SimpleNamespace(edited=[]))
     assert app.confirm_close(installing) is False  # an install running asks too
     assert "install is running" in asked[1]
+
+
+def test_closing_with_changes_not_saved_saves_drops_or_stays(monkeypatch):
+    """#542: Save, Don't save or Cancel; Don't save drops the drafts too, a Save that needs a question stays open."""
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui import app
+
+    calls, told = [], []
+
+    class FakeApi:
+        _job = None
+        _install = None
+
+        def __init__(self, saved):
+            self._session = SimpleNamespace(edited=["SS1"], location_edited=False)
+            self.saved = saved
+
+        def _drafts(self):
+            return {"pacenotes": ["ss2"], "terrain": [], "menu": True}
+
+        def save(self):
+            calls.append("save")
+            return self.saved
+
+        def discard_unsaved(self):
+            calls.append("discard")
+            return {"file": {}}
+
+    texts = []
+    answer = ["cancel"]
+    monkeypatch.setattr(app, "ask_save", lambda title, text: texts.append(text) or answer[0])
+    monkeypatch.setattr(app, "tell", lambda title, text: told.append(text))
+    monkeypatch.setattr(app, "ask", lambda title, text: pytest.fail("unsaved: asked to save, not OK / Cancel"))
+    assert app.confirm_close(FakeApi({"path": "x"})) is False and calls == []  # Cancel: stays, nothing done
+    assert "SS1" in texts[0] and "ss2" in texts[0] and "7 · Menu" in texts[0]  # every kind named
+    answer[0] = "discard"
+    assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == ["discard"]
+    answer[0] = "save"
+    calls.clear()
+    assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == ["save"]
+    assert app.confirm_close(FakeApi({"confirm_move": {}})) is False and "moves" in told[0]  # asked in the app
+    assert app.confirm_close(FakeApi({"error": "disk full"})) is False and "disk full" in told[1]
+    answer[0] = None  # no box to ask with: closes, the drafts left for the next open to ask about
+    calls.clear()
+    assert app.confirm_close(FakeApi({"path": "x"})) is True and calls == []
+
+
+def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monkeypatch):
+    """#542: with a window the page asks in its own dialog (askClose) and closes the window itself (close_app); a page
+    that does not answer leaves it to the system's box. Once answered it closes without asking again."""
+    import threading
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui import app
+
+    Real = threading.Thread
+
+    def Now(target, args=(), daemon=None):  # confirm_close's thread run at once; the page's own as it is
+        if target is not app._ask_page:
+            return Real(target=target, args=args, daemon=daemon)
+        return SimpleNamespace(start=lambda: target(*args))
+
+    monkeypatch.setattr(threading, "Thread", Now)
+    scripts, closed = [], []
+    page = [True]
+
+    class Window:
+        def evaluate_js(self, script):
+            scripts.append(script)
+            return page[0]
+
+    class FakeApi:
+        _job = None
+        _install = None
+        _may_close = False
+        _window = Window()
+        _session = SimpleNamespace(edited=["SS1"], location_edited=False)
+
+        def _drafts(self):
+            return {"pacenotes": [], "terrain": ["ss1"], "menu": False}
+
+        def close_app(self):
+            closed.append(1)
+
+        def discard_unsaved(self):
+            return {}
+
+    monkeypatch.setattr(app, "ask_save", lambda title, text: "discard")
+    monkeypatch.setattr(app.sys, "platform", "win32")  # the system's box asks at once (elsewhere: below)
+    api = FakeApi()
+    assert app.confirm_close(api) is False  # the page asks: the window stays until it answers
+    assert "askClose(" in scripts[0] and '"terrain": ["ss1"]' in scripts[0] and closed == []
+    page[0] = None  # the page cannot ask (not loaded, or broken): the system's box, then the window closes
+    assert app.confirm_close(api) is False and closed == [1]
+    import time
+
+    monkeypatch.setattr(app, "PAGE_ANSWERS_S", 0.05)
+    monkeypatch.setattr(Window, "evaluate_js", lambda self, script: time.sleep(1) or True)  # a page that hangs
+    assert app.confirm_close(api) is False and closed == [1, 1]  # not waited for: the system's box asks
+    api._may_close = True  # answered: closes
+    assert app.confirm_close(api) is True
+    # elsewhere (Qt: its boxes only on the GUI thread) the next click on close asks with the system's box
+    monkeypatch.setattr(app.sys, "platform", "linux")
+    monkeypatch.setattr(Window, "evaluate_js", lambda self, script: None)
+    api = FakeApi()
+    assert app.confirm_close(api) is False and closed == [1, 1] and api._ask_natively
+    assert app.confirm_close(api) is True and not api._ask_natively  # asked natively: Don't save, closes
 
 
 def test_a_location_folder_opens_its_route_file(tmp_path):

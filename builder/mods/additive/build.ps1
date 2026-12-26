@@ -307,9 +307,9 @@ Write-VanillaStamp $legacy $paks
 
 $tool = Join-Path $workRoot 'bin\acr-additive\acr-additive.exe'
 $acrRef = Join-Path $workRoot 'bin\acr-ref\acr-ref.exe'
-if (-not $SkipToolBuild) {
-    Run dotnet build (Join-Path $root 'tools\acr-additive\AcrAdditive.csproj') -c Release -o (Split-Path $tool) --nologo -v q
-    Run dotnet build (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
+if (-not $SkipToolBuild -and -not $env:ACRXS_TOOLS_READY) {   # fork extension: set by an app that comes with the tools
+    Run dotnet publish (Join-Path $root 'tools\acr-additive\AcrAdditive.csproj') -c Release -o (Split-Path $tool) --nologo -v q
+    Run dotnet publish (Join-Path $root 'tools\acr-ref\AcrRef.csproj') -c Release -o (Split-Path $acrRef) --nologo -v q
 }
 
 $dist = Join-Path $work 'dist'

@@ -84,9 +84,13 @@ planting.draw = function () {
   if (!planting.count() || !onBoxStep() || !boxOn("scenery")) return map.removeLayer(planting.layer);
   planting.layer.addTo(map);
   const box = (planting.drawn = map.getBounds().pad(0.3));
+  // Props with a variant picked (the list under the stage): those outside its road faded (#530)
+  const L_ = state.stepNo === STEP.props && terrain.view && terrain.view.built ? terrain.view.line : null;
+  const span = L_ && variants.span(L_);
   planting.trees.forEach((tree, i) => {
     if (!box.contains([tree.at[1], tree.at[0]])) return;
     const mk = planting.dot(tree, planting.hl === i).addTo(planting.layer);
+    if (span && !variants.insideAt(L_, tree.at[0], tree.at[1])) mk.setStyle({ opacity: 0.3, fillOpacity: 0.3 });
     if (!mk.options.interactive) return;
     const { name } = TREES[`tree_${tree.kind}`];
     mk.bindTooltip(`${name} · ${Math.round(tree.height)} m<br><span class="muted">${t("props.map.tree")}</span>`, { sticky: true });
@@ -175,11 +179,8 @@ planting.card = function () {
     rows.unshift(kinds);
     rows.push(el("div", { className: "row tight" }, del));
   }
-  const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
-  close.onclick = () => (tool ? terrain.cancelAdd() : rally.closeCard());
   const { name, color } = TREES[`tree_${kind}`];
-  rally.box.replaceChildren(el("div", { className: "rally-card-head" }, el("i", { style: `background:${color}` }), el("b", { textContent: name }), close), ...rows);
-  rally.box.hidden = false;
+  rally.showCard(name, color, rows);
 };
 
 // --- planting: the kind stays picked; Esc ends. The left button plants, so the right one moves the map while the tool is on ---
@@ -211,9 +212,7 @@ planting.drop = function (latlng) {
   const a = planting.adding;
   const last = a.stroke[a.stroke.length - 1];
   if (last && map.distance(latlng, [last.at[1], last.at[0]]) < planting.gap) return;
-  const L_ = terrain.view.line;
-  const { i } = terrain.at(latlng);
-  if (map.distance(latlng, [L_.lat[i], L_.lon[i]]) > TREE_FAR) return setStatus(t("props.status.tooFar"));
+  if (terrain.at(latlng).away > TREE_FAR) return setStatus(t("props.status.tooFar"));
   // no two the same height
   const tree = { at: [latlng.lng, latlng.lat], kind: a.kind, height: treeHeight(planting.height[a.kind] * (0.85 + Math.random() * 0.3)) };
   a.stroke.push(tree);

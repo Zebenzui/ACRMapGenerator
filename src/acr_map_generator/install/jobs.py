@@ -15,13 +15,17 @@ from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, needs, stage_spec, status
+from . import folders, needs, prebuilt, stage_spec, status
 
 ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in its output (ESC [ ... m)
 # PowerShell's error for a script stopped by `throw` (its ConciseView): "Exception: <script>:<line>", the line of code,
 # a line of ~ under it, then the message on lines of "     | ...".
 PS_ERROR = re.compile(r"^(?:[A-Za-z.]*Exception|Write-Error|[A-Za-z]*Error): ")
 PS_LINE = re.compile(r"^\s*(?:Line|\d+)?\s*\|(?: (.*))?$")
+# a step's exit codes that are an answer, not a failure (the job's exit_code has it): the check's "out of date", and Test
+# play's when the game's files are not the ones the session was checked with (scripts/play-session.ps1)
+OUT_OF_DATE, NOT_CHECKED = 3, (4, 5)
+ANSWERS = {("check", "check"): (OUT_OF_DATE,), ("play", "prepare"): NOT_CHECKED}
 
 
 def failure_reasons(lines: list[str]) -> list[str]:
@@ -59,6 +63,8 @@ def environment(game: Path, work: Path, usmap_file: Path | None) -> dict:
     }
     if usmap_file:
         env["ACR_USMAP"] = str(usmap_file)
+    if prebuilt.there():
+        env[prebuilt.READY] = "1"
     return env
 
 
@@ -110,7 +116,7 @@ def _decode(raw: bytes) -> str:
 class InstallJob(Job):
     """Runs the builder's steps one after the other in a background thread: (stage, step name, command line or a
     Python callable; a callable that returns a command line has it run, made when the step starts). A failed step
-    ends the job. Cancel stops the step running (the install step itself, once started, is let finish: it replaces
+    ends the job. With the package's finished tools (prebuilt.py) these are put into the work folder first. Cancel stops the step running (the install step itself, once started, is let finish: it replaces
     the files in ~mods)."""
 
     thread_name = "acrmg-install"
@@ -125,7 +131,7 @@ class InstallJob(Job):
         log: Callable[[str], None] | None = None,
     ):
         super().__init__(log)
-        self.kind = kind  # install, uninstall, check, mappings, extract
+        self.kind = kind  # install, uninstall, check, mappings, extract, play
         self.plan = steps
         self.env = env
         self.cwd = cwd
@@ -185,6 +191,8 @@ class InstallJob(Job):
     def _run(self) -> None:
         state = "done"
         try:
+            if prebuilt.READY in self.env and prebuilt.there():
+                prebuilt.place(Path(self.env["ACRXS_WORK"]), self.log)
             for i, (stage, name, what) in enumerate(self.plan):
                 if self._cancel.is_set():
                     raise Cancelled()
@@ -202,7 +210,7 @@ class InstallJob(Job):
                         self.exit_code = code
                 if self._cancel.is_set() and code != 0:
                     raise Cancelled()
-                ok = code == 0 or (self.kind == "check" and code == 3)  # -Check: 3 = out of date
+                ok = code == 0 or code in ANSWERS.get((self.kind, name), ())
                 with self._lock:
                     self.steps[i]["status"] = "done" if ok else "failed"
                 if not ok:
@@ -350,9 +358,12 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
         raise RuntimeError(gone)
     steps: list = []
     for i, (sid, ir, acr) in enumerate(stages):
+        st, error = stage_spec.read_stage(sid)  # once: what the spec takes of the stage file
+        if st is None:
+            raise RuntimeError(f"{sid}: {error or 'no stage file'}")
         sky = stage_spec.stage_sky(ir, options.get("country"))
         tz = sky["utc_offset"] if sky else None
-        looks = stage_spec.road_look(sid)
+        looks = stage_spec.road_look(st)
         style = stage_spec.road_style(ir, looks)
         spec = folders.pending_dir(work) / f"{acr.lower()}.json"
         args = stage_spec.spec_args(
@@ -363,9 +374,9 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
             style,
             out_dir=folders.pending_dir(work),
             styles=stage_spec.road_styles(ir, looks),
-            native=ntt.stage_value(sid),
-            marshals=stage_spec.marshals(sid),
-            art=menu_pictures.for_stage(sid),
+            native=ntt.stage_value(st),
+            marshals=stage_spec.marshals(st),
+            art=menu_pictures.for_stage(st),
         )
         steps.append((sid, "spec", pwsh("scripts/gen-ir-spec.ps1", *args)))
         build = ["-Stages", str(spec), "-Prefix", folders.PREFIX, "-SkipRegistry"]
@@ -431,21 +442,25 @@ def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
     if first is not None:
         raise RuntimeError(f"{first['title']} is needed first: {first['detail']}")
     if what == "mappings":
-        tool = work / "bin" / "bin" / "acr-mappings.exe"
+        tool = prebuilt.mappings_tool(work)
         if needs.game_running():
             raise RuntimeError("Assetto Corsa Rally is running: close it first (reading the mappings starts it)")
-        if needs.dotnet_sdk() is None:
+        finished = prebuilt.there()
+        if not finished and needs.dotnet_sdk() is None:
             raise RuntimeError("the .NET SDK 10 was not found: install it first (the mappings are checked with it)")
         where = ["--game", str(game), "--cache-dir", str(work / "mappings")]
         additive = work / "bin" / "acr-additive"  # where mods/additive/build.ps1 builds it too
         project = folders.BUILDER / "tools" / "acr-additive" / "AcrAdditive.csproj"
-        steps = [
+        build = [
             # first, so that the game is not started for nothing when it does not build
             (
                 None,
                 "check tool",
-                ["dotnet", "build", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
+                ["dotnet", "publish", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
             ),
+        ]
+        steps = [
+            *([] if finished else build),
             # any game build: the one acr-mappings was verified on is older than the game soon after each update, and
             # validate tells whether the mappings are good. --force: those that failed it are not taken from the cache.
             (None, "mappings", [str(tool), "dump", *where, "--allow-build-mismatch", "--force"]),

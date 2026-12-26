@@ -396,6 +396,7 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 | the file `replay/cameras.json` (schema `replay_cameras/1`, "replay cameras" below; **fork extension**) | with the spec's `ReplayCameras`: where the replay's TV cameras stand and from where on the road each is in use | placed by the ground alone (docs/ir-stages.md) |
 | `pacenotes.tokens[]` | co-driver calls, see below | the host pace note table is emptied (no calls) |
 | `objects` | object collision (`config/object-collision.toml`); drawn from `render/objects.glb`, or from a game mesh named in a template's `acr_render` (**fork extension**, below) | none |
+| `drive_objects.instances[]` (**fork extension**, a stage with `variants` only) | the objects one way to drive the stage has of its own (ACRMapGenerator: its own rally day items, the signs, points, vehicles, course items and chicanes placed for it), in each drive's `stage.json` (the full stage's in the main one, each variant's in `variants/<name>/stage.json`): entries as `objects.instances[]`, their templates in the main `objects.templates`, ids unique among the shared instances and every drive's. Placed in that drive's gameplay cell only ([ir-stages.md](ir-stages.md), Variants): a `knock_over` template's as knock-over props, any other's by reference with its collider shapes (`config/object-collision.toml`) in the BakedData under that drive's own layer (`[drive_objects] colliders = false`: drawn only); one whose game mesh reaches into the road corridor is left out and reported (never copied into the shared mesh as a shared one would be). Refused without `variants` | the drive has no objects of its own |
 
 Ignored by the build (kept for the producer's own use): `structures`, `surface_segments` beyond the menu surface and `style` (its `look`, `code`, ...),
 `land_cover` (a summary; the file is what counts), `validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
@@ -485,6 +486,24 @@ impostor card; LOD2 / LOD3 an impostor or billboard card only. In the visuals me
 procedural mesh component, so per-object material inputs (position, bounds, screen size) are that component's, not the
 tree's: use `lod` 0.
 
+#### custom_data (fork extension)
+
+An instance may have `"custom_data": [..]`: what its game mesh's material reads per instance, as integers from 0 to
+4294967295, the bits of each 32-bit float (not its value). Written for the meshes placed by reference in an instanced
+component (below), otherwise left out. An instance with fewer values than others in its component gets zeros for the rest.
+
+The game's crowd (`/Game/Data/Crowd/CrowdMeshes/<name>/`, in its `..._AnimLOD<k>` materials) reads three. The order is
+read from the game's compiled shaders:
+
+| index | bits |
+|---|---|
+| 0 | the frame of the baked animation `<< 16`; the lower 16 bits are most likely the frame before |
+| 1 | the shirt, `R << 24 \| G << 16 \| B << 8`, and in the lowest byte the skin, 0 to 3 |
+| 2 | the trousers, `R << 24 \| G << 16 \| B << 8` |
+
+A colour is 0 to 255 for 0 to 1, linear (no sRGB), and multiplies the cloth's texture: without `custom_data` it is 0 and
+the clothes are black. The game's pairs of colours are in its `DA_CrowdClothesCustomizations`.
+
 #### decor (fork extension)
 
 A template with `"decor": true`, an `acr_render` and **no shapes** is decor: drawn, never solid (grass clumps, small
@@ -554,7 +573,7 @@ Decor placed by reference takes none of `max_decor_bytes` and is never dropped f
 share the budget. The components are exports of the gameplay cell, so they count in its 2 GiB as the visuals mesh does.
 
 `stage-check` reads the components back from the cell: ownership and attachment, the cluster tree, every instance's
-matrix against the IR (1 cm), LOD0 under each read-back matrix against the copied geometry's handedness, origins in the
+`custom_data` and matrix against the IR (1 cm), LOD0 under each read-back matrix against the copied geometry's handedness, origins in the
 physics bounds and the road corridor as for every render mesh. `stage-verify` and `acr-ref game-mesh-verify --game
 <dir> --cell <package>` read them through CUE4Parse from built containers (meshes and materials resolve, attachment,
 instances and cluster tree). Not checked offline: how the game draws them (LOD transitions, impostors, wind, shadows,
@@ -610,6 +629,9 @@ world: the ground within 15 m of each one is laid with 3 m boxes of the engine's
 the ground drawn, of two roads over each other the one the prop stands on (`AcrMgKnockOverGround`, one instanced
 component). The report's `knock_over` has the instances and tiles;
 `stage-check` reads the actors, their meshes, places and masses back (`GameMeshInstances.KnockOver.cs`).
+With variants, a drive's own objects (`drive_objects`) of such a template are such actors in its own gameplay cell, with
+their tiles (`Visuals.DriveObjects.cs`); the cell's `drive_objects` in the report has them. A drive's own of any other
+template are placed by reference in its cell, their colliders keyed by its layer ([ir-stages.md](ir-stages.md), Variants).
 
 `"mass_kg": 150` (optional, a number > 0, beside `knock_over`) gives the prop that mass in place of its mesh's: its
 `StaticMeshComponent`'s `BodyInstance` has `bOverrideMass` and `MassInKgOverride`, as Munster's branches that hold the

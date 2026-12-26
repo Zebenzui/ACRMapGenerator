@@ -38,6 +38,15 @@ function listNational() {
   }
 }
 map.on("moveend", listNational);
+// zoomed in where a country's servers may not answer from here: asked now, so that a Fetch need not wait (reach_check)
+const ASKED_FIRST = []; // [west, south, east, north], from backgrounds()
+const ASK_ZOOM = 9;
+function askAhead() {
+  const { lng, lat } = map.getCenter();
+  if (map.getZoom() >= ASK_ZOOM && ASKED_FIRST.some(([w, s, e, n]) => w <= lng && lng <= e && s <= lat && lat <= n))
+    window.pywebview.api.reach_check(lng, lat).then((asked) => asked === true && pullLog());
+}
+map.on("moveend", askAhead);
 const routeOn = { value: true };
 function setRoute(on) {
   routeOn.value = on;
@@ -385,8 +394,9 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
-  if (inField || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
+  // Esc ends a tool from its card's fields too
+  if ((inField && !(k === "escape" && f.closest(".rally-card"))) || e.ctrlKey || e.altKey || e.metaKey) return;
   if (state.stepNo === STEP.notes && !notes.drive && k === " " && !e.repeat) {
     e.preventDefault();
     return notes.playToggle(); // Map: play / pause the calls along the road

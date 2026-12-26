@@ -45,18 +45,27 @@ src/acr_map_generator/
     land_cover.py  the classes of the ground beside the road (field, meadow, forest, ...): one list, the names are the interface
     raster.py      bilinear DTM sampling, LayeredRaster, load_terrain()
     tiles.py       a tile of a grid with its neighbours round it
+    reach.py       whether a country's servers answer from here, for the providers that name theirs (SourceInfo.hosts)
     borders.py     the borders of the countries and states providers serve (borders.geojson, from Natural Earth)
   sources/<kind>/<provider>.py   one module per data provider, self-registering
     terrain/ign_lidarhd.py       IGN LiDAR HD MNT via Géoplateforme WMS-R
     terrain/wales_lidar.py       Welsh Government LiDAR DTM (1 m, one COG for Wales); canopy/wales_lidar.py: DSM - DTM
     terrain/estonia_maaruum.py   Maa- ja Ruumiamet DTM (1 m, 5 km sheets by download link); canopy/estonia_maaruum.py: nDSM;
                                  pointcloud/estonia_maaruum.py: LAZ per 1 km sheet, downloaded whole (core/laz.py)
+    terrain/poland_gugik.py      GUGiK NMT (1 m, WCS), where its servers answer (#550); canopy/poland_gugik.py: NMPT - NMT;
+                                 pointcloud/poland_gugik.py: LAZ per map sheet, found in a WFS index
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
+    terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
+    cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folders
+                                 (the project's _cache/terrain/ and lidar/); read by terrain/spain_mdt50.py (50 cm, the 5 m model where no sheet is)
+                                 and pointcloud/spain_pnoa.py (LAZ per 1 km tile, a provider per UTM zone)
     pointcloud/icgc_lidar.py     ICGC LiDAR Territorial 2021-2023 (25 pts/m², classified LAZ per 1 km sheet, downloaded whole)
     landcover/icgc_mcsc.py       ICGC Cobertes del Sòl 2024 (1 m land cover COG): the kind of tree ([scenery])
-    landuse/wfs.py               what the land use providers read from a WFS share: pages, a second try, layers at once
+    landuse/outlines.py          what the land use providers share: layers, their classes and which lies on top, layers at once
+    landuse/wfs.py, gml_wfs.py, ogc_api.py   the servers they are read from: a WFS with JSON, one with GML only, an OGC API
     landuse/france_ign.py        BD TOPO, BD CARTO, farm parcels (RPG), BD Forêt, wetlands (BCAE 2) from IGN's Géoplateforme WFS
     landuse/estonia_etak.py      Estonian Topographic Database (ETAK, WFS): outlines of fields, meadows, forest, yards, wetland
+    landuse/spain_siose.py       SIOSE AR land cover (INSPIRE WFS, GML) and the crops declared in SIGPAC (OGC API)
     terrain/copernicus_dem.py    Copernicus DEM GLO-30 (30 m, surface model), anywhere: the fallback
     roads/overpass.py            OSM roads via Overpass
     imagery/ign_bdortho.py       IGN BD ORTHO aerial imagery (20 cm) via Géoplateforme WMS-R
@@ -74,13 +83,14 @@ src/acr_map_generator/
     corridor.py    0.5 m DTM tiles around the route
     shafts.py      the false shafts in the terrain data, filled (end of the terrain and corridor steps)
     junctions.py   junctions along the route: the side roads that leave it, their first 40 m (OSM)
-    canopy.py      canopy height tiles along the route (road under trees)
+    canopy.py      canopy height tiles along the route (road under trees); from the point cloud where there is no model or its server fails
     pointcloud.py  ground intensity of the LiDAR point cloud along the route (0.5 m tiles)
     surface.py     road surface as an area: grown from the OSM lines over the point cloud (first cut)
     vista.py       25 m DTM ~5 km around the route
     imagery.py     aerial imagery tiles around the route (two tiers, no finer than the source; projected grid, cached JPEG)
     landuse.py     the land use outlines along the route, kept by 4 km squares; a server that is down stops nothing
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
+    tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
     centreline.py  LiDAR road centreline, width, crossfall, bridges
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
@@ -97,7 +107,8 @@ src/acr_map_generator/
                      its IR objects and the tape's texture; rally_view.py the same for the app's map
     mesh_ground.py   heights on the collision mesh as built, for what is put on it piece by piece (the rally day)
     replay_cameras.py  the replay's cameras beside the road, where they see the car (replay/cameras.json, schema
-                     replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own too
+                     replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own
+                     too, round its own ([[variants]] replay)
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
@@ -120,7 +131,9 @@ src/acr_map_generator/
                    its Stage IR is gone; old_named: built before the AcrMg prefix, taken out before anything is
                    installed again),
                    jobs.py (InstallJob: the builder's scripts one after the other; a failed one says why, from the
-                   builder's FAIL lines or its error: failure_reasons)
+                   builder's FAIL lines or its error: failure_reasons),
+                   play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
+                   into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open)
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
   session.py       a project (or a route file being imported) turned into stage files (stages, outlines, per-stage preview data, write),
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage
@@ -129,6 +142,7 @@ src/acr_map_generator/
                    api.py is what the page calls (plain data in and out, errors as {"error": ...});
                    web/ is plain HTML/CSS/JS with Leaflet, three.js and i18next vendored in web/vendor/ (no build step);
                    its scripts share one global scope, loaded in index.html's order (app.js lists them);
+                   handover.py gives a file opened while the app is open to that window (Windows, a named pipe);
                    files.py serves a Stage IR's files to the page's 3D view (127.0.0.1, registered folders only)
                    and the map's national aerial tiles through tile_cache.py (on disk in the app data folder's
                    tiles/, asked again after 90 days, 2 GB at most: the oldest go first)
@@ -151,7 +165,8 @@ interchangeable **providers**, usually one per national open-data service.
 To add a provider:
 1. Create `sources/<kind>/<id>.py` with a class exposing `info` (`SourceInfo`: id, kind, title, coverage,
    licence, attribution, and for a national service `country` (or a state's `region`, ISO 3166-2), WGS84
-   `envelope` and the `crs` it serves),
+   `envelope` and the `crs` it serves; `hosts` where its servers answer only from some countries: it is then
+   selected only where they answer, see `core/reach.py`),
    `covers(area)` (cheap, no network; usually `self.info.covers(area)`) and `fetch(area, out_dir)`, then what its
    kind's protocol in `core/registry.py` asks for:
    - terrain and canopy (`GridProvider`): `fetch_bbox(bbox, res, out, crs)`, a float32 grid over a bbox in the
@@ -173,7 +188,7 @@ To add a provider:
    - land use (`LandUseProvider`): `features(bbox, crs)`, the outlines as the source has them, and `classify(feature)`,
      the class of one (`core/land_cover.py`; `FIELD` for arable land: the photo tells green from ripe; `VINEYARD`). Where the
      source's areas overlap, `level(feature)` says which lie on top. A WFS needs the layers and their classes only
-     (`sources/landuse/wfs.py`, [data-sources.md](data-sources.md#adding-a-country)). Not the kind
+     (`sources/landuse/wfs.py`; `gml_wfs.py` and `ogc_api.py` read other servers, [data-sources.md](data-sources.md#adding-a-country)). Not the kind
      `landcover`: that is a raster of codes the scenery step tells a tree's kind by, and a provider added there would
      make every scenery of its country out of date.
 2. Call `register(...)` at module level and import the module in `sources/<kind>/__init__.py`.
@@ -246,20 +261,20 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | route | – | the stage's line from its route file (`route/guide.geojson`): the road the build follows |
 | reach | – | the line the data is fetched around (`reach/reach.geojson`): the line when it was last fetched, kept while the line stays within 10 m of it, so refining the line downloads nothing again |
 | side_candidates | roads, reach | side roads that may be kept: the route file's sideRoads folder, else OSM's to 200 m, cut at forks; paths off |
-| canopy | reach, side_candidates | canopy height tiles within 25 m of the route (IGN LiDAR HD MNH, 1 m) and 25 m around the side roads |
+| canopy | reach, side_candidates | canopy height tiles within 25 m of the route (IGN LiDAR HD MNH, 1 m; made from the point cloud where no canopy model covers the stage) and 25 m around the side roads |
 | junctions | terrain, reach, side_candidates, canopy | the side roads kept: the route file's as drawn; OSM's from 40 m on cut where they go into the woods (canopy) or out of sight of the junction (terrain) |
 | corridor | reach, junctions | 0.5 m DTM tiles within 60 m of the route and 25 m around the side roads; the false shafts in them and in the base DTM filled |
 | pointcloud | reach, canopy, junctions | ground intensity within 20 m of the route and the kept side roads (IGN LiDAR HD COPC, only the chunks near the road, 1 request/s, cached; the centre line uses it where the road is open); with `[scenery]` on, the whole files the scenery step will read (out to `max_distance_m`, or `far_trees_m` where the trees go on past it) are downloaded here too (a prefetch: not in the step's fingerprint, so a change to those distances alone downloads at the next build), so a build downloads nothing |
 | surface | terrain, route, junctions, corridor, pointcloud | road surface as an area (0.5 m mask tiles): grown from the route and side roads over the ground intensity, where the ground is level with the road; a band along the line where there are few ground points, or where the ground 8-16 m off is as bright as the road too (gravel between fields) |
 | vista | reach | 25 m DTM ~5 km around the route |
 | imagery | reach | aerial imagery around the route |
-| landuse | reach | outlines of fields, meadows, forest, yards and wetland around the route (France: BD TOPO, RPG; Estonia: ETAK), by 4 km squares; a server that fails leaves a warning and the squares not there, asked for again by the next Fetch (a build leaves them) |
-| ground_classes | reach, landuse, imagery | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
+| landuse | reach | outlines of fields, meadows, forest, yards and wetland around the route (France: BD TOPO, RPG; Estonia: ETAK; Spain: SIOSE AR, SIGPAC), by squares of 4 km (Spain 1 km); a server that fails leaves a warning and the squares not there, asked for again by the next Fetch (a build leaves them) |
+| ground_classes | reach, landuse, imagery, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
 | stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, scenery | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
-| replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
+| replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints
 of its dependencies, and, for processing steps, the source of the modules that compute it. A step is skipped

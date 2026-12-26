@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from pyproj import Transformer
 
+from acr_map_generator.core.stage import StageError
 from acr_map_generator.core.surfaces import osm_paved
 from acr_map_generator.process import route_import
 from acr_map_generator.session import Session
@@ -917,6 +918,37 @@ def test_the_rally_day_edited_from_the_app(tmp_path, monkeypatch):
     assert _saved(res)["rally"] == {"max_spectators": 40, "objects": [bale]}
     s.set_rally("SS1 Test", {"objects": None, "max_spectators": None})
     assert "rally" not in _saved(res)
+    # a variant's own: in its [[variants]] entry, the shared ones seen beside them
+    sign = {"kind": "no_public", "at": bale["at"], "heading": 90.0}
+    s.set_rally("SS1 Test", {"objects": [sign]})
+    s.set_variants("SS1 Test", [{"reverse": True}])
+    v = json.loads(json.dumps(s.rally_view("SS1 Test", "reverse")))  # as the app has it
+    assert v["drives"] == [{"name": "reverse", "title": "Reverse", "reverse": True}] and v["drive"] == "reverse"
+    assert (v["placed"], v["objects"], v["shared"]) == (False, [], [sign])
+    assert s.rally_view("SS1 Test")["shared"] == [] and s.rally_view("SS1 Test")["objects"][0]["kind"] == "no_public"
+    start = {"kind": "start", "at": sign["at"], "heading": 180.0}
+    v = s.set_rally("SS1 Test", {"objects": [start | {"layer": None}]}, "reverse")
+    assert v["placed"] and json.loads(json.dumps(v["objects"])) == [start]
+    saved = _saved(res)
+    assert saved["variants"][0]["rally"] == [start] and saved["rally"]["objects"] == [sign]
+    with pytest.raises(StageError, match="settings are the full stage's"):
+        s.set_rally("SS1 Test", {"objects": [], "max_spectators": 10}, "reverse")
+    with pytest.raises(StageError, match="stand once for every drive"):
+        s.set_rally("SS1 Test", {"objects": [sign]}, "reverse")
+    with pytest.raises(ValueError, match="full stage chosen"):
+        s.place_rally("SS1 Test", ["spectator"], None, "reverse")
+    with pytest.raises(StageError, match="no variant 'long'"):
+        s.rally_view("SS1 Test", "long")
+    # the full stage's own start: the variant sees it faded, beside what every drive shares (#530)
+    full_start = {"kind": "start", "at": sign["at"], "heading": 0.0}
+    s.set_rally("SS1 Test", {"objects": [sign, full_start]})
+    v = json.loads(json.dumps(s.rally_view("SS1 Test", "reverse")))
+    assert (v["objects"], v["shared"], v["others"]) == ([start], [sign], [full_start])
+    assert s.rally_view("SS1 Test")["others"] == []
+    s.set_rally("SS1 Test", {"objects": [sign]})
+    assert s.set_rally("SS1 Test", {"objects": None}, "reverse")["placed"] is False
+    s.set_variants("SS1 Test", [])
+    s.set_rally("SS1 Test", {"objects": None})
     tree = {"at": [round(lon, 7), round(lat, 7)], "kind": "conifer", "height": 12.0}
     assert s.set_planting("SS1 Test", [tree])["trees"] == [tree | {"at": tuple(tree["at"])}]
     s.write("SS1 Test")
@@ -1105,3 +1137,97 @@ def test_a_stage_file_left_behind_is_put_right_on_any_save(tmp_path):
     text = ss3.read_text(encoding="utf-8")
     assert 'name = "Chambon"' in text and 'title = "SS3 Chambon"' in text
     assert (p / "ss1" / "ss1.toml").read_bytes() == ss1
+
+
+def test_the_looks_read_each_stage_file_once_and_a_change_answers_for_its_stage(tmp_path, monkeypatch):
+    """2 · Terrain (#552): looks() checks each stage file once; set_look answers with that stage's row only (its file
+    checked as it is written, then read once), not every stage's again."""
+    from acr_map_generator.core import stage as stage_mod
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    reads, real = [], stage_mod.parse_stage_file
+    monkeypatch.setattr(stage_mod, "parse_stage_file", lambda text, path: reads.append(path.name) or real(text, path))
+    s.looks()
+    assert len(reads) == len(s.stages)
+    del reads[:]
+    row = s.set_look("SS1 Test", {"guardrails": True})
+    assert len(reads) == 2  # the write's check, then its row: whatever the other stages
+    assert row["guardrails"] is True and row == s.looks()["SS1 Test"]
+
+
+def test_whether_the_route_changed_is_told_without_checking_the_whole_file_again(tmp_path, monkeypatch):
+    """1 · Route and 6 · Build (#552): route_changed compares the stage file as it would be written with the file, so
+    the whole file is not checked again on every edit; written (stage_text, Save), it is."""
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    checks, real = [], route_import.parse_stage
+    monkeypatch.setattr(route_import, "parse_stage", lambda *a, **k: checks.append(1) or real(*a, **k))
+    assert s.route_changed("SS1 Test") is False
+    assert checks == []
+    s.stage_text("SS1 Test")
+    assert len(checks) == 2  # the file before and after
+
+
+def test_changes_not_saved_left_are_asked_about_at_the_next_open_and_dropped_on_dont_save(tmp_path, monkeypatch):
+    """#542: a project opened with drafts left (the app stopped) says so (left_unsaved); discard_unsaved drops each
+    stage's pacenote and Terrain drafts and 7 · Menu's, and the project shows as last saved."""
+    from acr_map_generator import menu_pictures
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.gui.api import Api
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.save()
+    s.write("SS1 Test")
+    sid = s.stage("SS1 Test").stage_id
+    project = stage_mod.project_dir(s.location["id"])
+    api = Api()
+    api._session = s
+    assert "left_unsaved" not in api.open_file(str(project))  # nothing left: not asked
+
+    s = api._session
+    s.set_look("SS1 Test", {"walls": True})  # a Terrain draft
+    stage_mod.pacenotes_draft_path(sid).write_text("{}", encoding="utf-8")
+    menu_pictures._write_draft(project, {"tile": {"image": "removed", "placement": dict(menu_pictures.DEFAULT)}})
+    info = api.open_file(str(project))  # as at the next start
+    assert info["left_unsaved"] == {"pacenotes": [sid], "terrain": [sid], "menu": True}
+
+    r = api.discard_unsaved()
+    assert not stage_mod.terrain_draft_path(sid).exists() and not stage_mod.pacenotes_draft_path(sid).exists()
+    f = r["file"]
+    assert f["terrain_unsaved"] == [] and f["pacenotes_unsaved"] == [] and f["menu_unsaved"] is False
+    assert "left_unsaved" not in api.open_file(str(project))
+
+
+def test_dont_save_drops_a_rename_not_saved_and_the_drafts_under_the_old_names(tmp_path, monkeypatch):
+    """#542: a rename not saved has the ids changed already, the drafts still under the old ones: Don't save reads
+    the project again from its file first, so the rename goes and its drafts are found and dropped. The project open
+    reopened where it moved (the work folder changed) does not ask about its own drafts."""
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.gui.api import Api
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.save()
+    s.write("SS1 Test")
+    sid = s.stage("SS1 Test").stage_id
+    project = stage_mod.project_dir(s.location["id"])
+    api = Api()
+    api.open_file(str(project))
+    s = api._session
+    s.set_look("SS1 Test", {"walls": True})
+    assert "left_unsaved" not in api.open_file(str(project), False)  # reopened where it moved: its own drafts
+    s = api._session
+    s.edit_location(name="Somewhere Else")
+    assert s.location["id"] != project.name and s.planned_moves()
+
+    api.discard_unsaved()
+    assert not stage_mod.terrain_draft_path(sid).exists()
+    assert api._session.location["id"] == project.name and not api._session.location_edited

@@ -63,14 +63,10 @@ def tile_placement(location: dict) -> dict:
     return placement({k: location[f"tile_{k}"] for k in DEFAULT if f"tile_{k}" in location})
 
 
-def art_placement(stage_id: str) -> dict:
-    """A stage's art placement from its stage file's [install] art (the default without a stage file)."""
-    from .core.stage import load_stage
-
-    try:
-        return placement(load_stage(stage_id).config.install.art)
-    except FileNotFoundError:
-        return dict(DEFAULT)
+def art_placement(st) -> dict:
+    """A stage's art placement from its stage file's [install] art (st: its core.stage.Stage; None, without a stage
+    file: the default)."""
+    return placement(st.config.install.art) if st is not None else dict(DEFAULT)
 
 
 def write_tile(project: Path, zoom: float, x: float, y: float) -> bool:
@@ -132,15 +128,12 @@ def found(kind: str, project: Path, stage_file: Path | None = None) -> tuple[Pat
     return None
 
 
-def for_stage(stage_id: str) -> tuple[Path | None, dict]:
-    """A stage's art as Install passes it: (its file or None, its placement). (None, default) without a stage file."""
-    from .core.stage import project_of, stage_path
+def for_stage(st) -> tuple[Path | None, dict]:
+    """A stage's art as Install passes it (st: its core.stage.Stage): (its file or None, its placement)."""
+    from .core.stage import project_of
 
-    f = stage_path(stage_id)
-    if f is None:
-        return None, dict(DEFAULT)
-    hit = found("art", project_of(f), f)
-    return (hit[0] if hit else None), art_placement(stage_id)
+    hit = found("art", project_of(st.path), st.path)
+    return (hit[0] if hit else None), art_placement(st)
 
 
 def save(dst: Path, src: Path | None = None, data_url: str | None = None) -> Path:
@@ -324,15 +317,24 @@ def discard_draft(project: Path) -> bool:
     return had
 
 
-def _saved_placement(project: Path, kind: str, stage_id: str | None) -> dict:
-    from .core.stage import read_location
+def _saved_placement(project: Path, kind: str, stage_id: str | None, st=None) -> dict:
+    """What is saved of a picture's placement. st: the stage, when the caller has it read (else read here)."""
+    from .core.stage import load_stage, read_location
 
-    return art_placement(stage_id) if kind == "art" else tile_placement(read_location(project) or {})
+    if kind != "art":
+        return tile_placement(read_location(project) or {})
+    if st is None and stage_id is not None:
+        try:
+            st = load_stage(stage_id)
+        except FileNotFoundError:  # no stage file (or route file) yet: the default
+            st = None
+    return art_placement(st)
 
 
-def shown(kind: str, project: Path, stage_id: str | None = None) -> dict:
+def shown(kind: str, project: Path, stage_id: str | None = None, st=None) -> dict:
     """A picture as 7 · Menu shows it, the draft over what is saved: {path (None: the template's), origin ("local",
-    "project", "draft" or None), placement, unsaved}. A picture in local/ stays: it is taken away there by hand."""
+    "project", "draft" or None), placement, unsaved}. A picture in local/ stays: it is taken away there by hand. st:
+    the stage, when the caller has it read."""
     from .core.stage import stage_path
 
     stage_file = stage_path(stage_id) if kind == "art" else None
@@ -346,7 +348,7 @@ def shown(kind: str, project: Path, stage_id: str | None = None) -> dict:
         return {
             "path": path,
             "origin": origin,
-            "placement": _saved_placement(project, kind, stage_id),
+            "placement": _saved_placement(project, kind, stage_id, st),
             "unsaved": False,
         }
     if origin != "local" and e.get("image") == "chosen":

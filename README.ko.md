@@ -9,6 +9,13 @@
 
 [![앱 Pacenotes 단계: 항공사진 위의 스테이지에서 페이스노트 하나를 고치는 화면, 왼쪽에 페이스노트 목록, 아래에 고도](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
 
+> [!CAUTION]
+> ## 메인테이너가 확인하지 않은 이슈의 명령어는 절대 실행하지 마세요
+>
+> **PowerShell, bash, zsh 등 모든 터미널 명령어:** 이슈 페이지의 댓글이 명령어를 붙여 넣으라고 해도, 메인테이너(**icq4ever**,
+> **Owner** 표시)가 직접 썼거나 그 자리에서 확인해 준 것이 아니면 실행하지 마세요. 해결 방법인 척하면서 악성코드를 내려받아
+> 실행하는 댓글이 실제로 올라온 적이 있습니다.
+
 ## 다운로드
 
 **[최신 버전 다운로드](https://github.com/icq4ever/ACRMapGenerator/releases/latest)**: 파일
@@ -19,9 +26,8 @@
    추가 정보, 실행을 누르세요.
 2. **앱을 열고 Settings**(오른쪽 위)에서 폴더를 확인합니다. 스테이지를 게임에 넣기 전에 **빌더 작업 폴더**를
    골라야 하며, **게임과 같은 드라이브**에 있어야 합니다.
-3. **스테이지를 게임에 넣으려면**(8단계 Install) PC에 무료 도구 몇 가지가 더 필요합니다: PowerShell 7,
-   .NET 10 SDK, Rust, C++ Build Tools. 설치 파일의 마지막 페이지에 각각의 링크가 있고, Install 단계에서 아직
-   없는 것을 보여 줍니다.
+3. **스테이지를 게임에 넣으려면**(8단계 Install) PC에 PowerShell 7(무료)이 더 필요합니다. 설치 파일의
+   마지막 페이지에 링크가 있고, 없으면 Install 단계에서 알려 줍니다.
 
 새 버전은 기존 버전 위에 그대로 설치하면 되고, 새 버전이 나오면 앱이 알려 줍니다. 업데이트하거나 삭제해도 프로젝트와
 설정은 그대로 남습니다. 더 자세한 안내: 위키의 [Getting started](https://github.com/icq4ever/ACRMapGenerator/wiki/App#getting-started-windows)(영어).
@@ -50,7 +56,7 @@
 | **5. Cameras** | 리플레이 카메라를 도로 옆, 차가 보이는 곳에 놓습니다: 하나를 옮기거나, 반대편이나 더 높이 두거나, 끄고, 그 카메라로 스테이지를 봅니다 |
 | **6. Build** | 스테이지별 **Stage IR**(데이터로 된 스테이지)을 만듭니다 |
 | **7. Menu** | 장소 로고, 타일과 스테이지 그림, 차량의 랠리 번호판, 그리고 게임 메뉴에 나올 내용: 스테이지마다 길이, 출발 위치, 구간, 노면 |
-| **8. Install** | 직접 설치된 Assetto Corsa Rally를 이용해 Stage IR에서 스테이지 모드를 빌드해, 다른 스테이지 모드 옆에 설치합니다 |
+| **8. Install** | 직접 설치된 Assetto Corsa Rally를 이용해 Stage IR에서 스테이지 모드를 빌드해, 다른 스테이지 모드 옆에 설치합니다. **테스트 플레이**는 설치된 스테이지의 서비스 파크에서 게임을 바로 엽니다 |
 
 앱이 만드는 산출물에 관한 문서는 [What ACRMG makes](docs/glossary.ko.md#acrmg가-만드는-것)를 살펴보세요. <br/>
 각 단계별 자세한 설명은 [위키의 앱 설명](https://github.com/icq4ever/ACRMapGenerator/wiki/App)(영어)를 살펴보세요.<br/>
@@ -59,7 +65,9 @@
 
 ## 지원 국가
 
-지형은 **프랑스**(코르시카 포함), **웨일스**, **에스토니아**, **카탈루냐**에서는 그 나라의 공개 LiDAR를 쓰고, 그 밖에서는
+![앱이 자세한 자료를 쓰는 곳의 지도. LiDAR 지형, 나무, 건물: 프랑스, 카탈루냐, 에스토니아, 폴란드. 그 나라의 지형: 웨일스, 스페인의 나머지 지역(직접 받은 파일로, 나무와 건물까지). 그 나라의 항공사진: 체코, 오스트리아, 스위스, 미국, 퀘벡, 일본. 그 밖의 모든 곳도 전 세계 자료로 됨](docs/media/coverage.svg)
+
+지형은 **프랑스**(코르시카 포함), **웨일스**, **에스토니아**, **카탈루냐**에서는 그 나라의 공개 LiDAR를 쓰고, **스페인**의 나머지 지역은 직접 받은 파일의 50 cm 지형을, 그 밖에서는
 30 m 해상도의 전 세계 모델을 써서 더 거칩니다. 지도와 지면 색은 프랑스, 스위스, 오스트리아, 스페인, 체코, 에스토니아,
 미국, 일본, 퀘벡에서는 그 나라의 항공사진을, 그 밖에서는 위성사진을 사용합니다. 전체 목록:
 [docs/data-sources.md](docs/data-sources.md#what-the-tool-uses)(영어).
@@ -90,7 +98,7 @@
 
 이 도구는 공공기관과 커뮤니티가 데이터를 모두에게 공개해 준 덕분에 존재합니다. Copernicus를 운영하는 유럽연합과
 ESA, LiDAR와 항공사진을 공개하는 각국과 지역의 측량 기관(프랑스 IGN, 웨일스 정부, 에스토니아 Maa- ja Ruumiamet,
-카탈루냐 ICGC, 스위스 swisstopo, 오스트리아 basemap.at, 스페인 IGN / CNIG, 체코 ČÚZK, 미국 USGS, 일본 국토지리원,
+카탈루냐 ICGC, 스위스 swisstopo, 오스트리아 basemap.at, 스페인 IGN / CNIG와 FEGA, 체코 ČÚZK, 미국 USGS, 일본 국토지리원,
 퀘벡 주정부), 그리고 OpenStreetMap 기여자들께 감사드립니다. 그 노력을 존중해 주세요. 각 출처는 라이선스가 요구하는
 대로 표기하고, 무료 서비스에 부담을 주지 않도록 해 주세요([주의사항](#주의사항) 참고).
 
@@ -161,7 +169,8 @@ uv run acr-map-generator status rally_ss1                # 무엇이 만들어�
 있습니다. 프로젝트 폴더에 무엇이 있는지: [docs/projects.md](docs/projects.md).
 
 Drive의 코드라이버는 Windows 음성(Linux에서는 [Piper](https://github.com/OHF-Voice/piper1-gpl) 목소리)이나, 설치된
-게임에서 뽑아낸 게임 코드라이버의 음성으로 페이스노트를 읽습니다(.NET SDK 필요, 추출된 파일은 본인 PC에만 남습니다).
+게임에서 뽑아낸 게임 코드라이버의 음성으로 페이스노트를 읽습니다(소스에서 실행할 때는 .NET SDK 필요, 추출된 파일은 본인 PC에만
+남습니다).
 
 ```
 uv run acr-map-generator codriver-voice            # 영어 코드라이버; --list로 뱅크의 모든 목소리 보기

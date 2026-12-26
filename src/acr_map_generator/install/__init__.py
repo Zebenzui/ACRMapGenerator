@@ -23,9 +23,12 @@ the game (work/acr/legacy-vanilla); `requirements` checks them, and the app can 
 The package, by what it does:
 - folders: where things are (the game, the work folder and the specs, containers and state in it, ~mods);
 - stage_spec: a stage's spec (its ACR id, menu row, sky, weather, road look, gen-ir-spec.ps1's arguments);
+- prebuilt: the builder's tools that come finished in the Windows package;
 - needs: what the builder needs (Install's checklist);
 - status: what is installed, and whether it is out of date (by the Stage IR's content) or its Stage IR is gone;
-- jobs: the install, uninstall, check and fix jobs that run the builder.
+- jobs: the install, uninstall, check and fix jobs that run the builder;
+- play: Test play, the game opened straight at a stage (a session's pak, linked into ~mods while the game opens);
+- gamewatch: whether the game runs, holds a file open.
 
 Each module calls the others through their module (folders.work_dir()), so a test replaces a function in the module
 that has it (monkeypatch.setattr(install.folders, "work_dir", ...)).
@@ -52,6 +55,7 @@ from .folders import (
     work_dir,
     work_problem,
 )
+from .gamewatch import GAME_EXES
 from .jobs import (
     OLD_NAMED,
     InstallJob,
@@ -69,7 +73,7 @@ from .jobs import (
     uninstall_job,
     write_credits,
 )
-from .needs import GAME_EXES, LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
+from .needs import LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
 from .stage_spec import (
     AUTO_STYLE,
     SKY_DAY,
@@ -79,6 +83,7 @@ from .stage_spec import (
     location_row,
     looks_used,
     menu_name,
+    read_stage,
     renamed,
     road_look,
     road_style,
@@ -153,6 +158,7 @@ __all__ = [
     "pending_dir",
     "pwsh",
     "pwsh_call",
+    "read_stage",
     "read_state",
     "ready",
     "remove_ids",

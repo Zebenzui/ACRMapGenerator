@@ -79,6 +79,17 @@ class IcgcLidar:
                     out.append({"name": k1, "url": url, "x0": ix * TILE, "y0": iy * TILE})
         return out
 
+    def whole_files(self, area: Area) -> list[Path]:
+        """The files over the stage already downloaded for its road (process/tree_cover.py); downloads none."""
+        from ...core.stage import pointcloud_cache
+
+        box, out = area.projected_bbox(), []
+        for f in sorted(pointcloud_cache(area).glob(FILE.rsplit("/", 1)[1].format(k1="*"))):
+            x0, y0 = self._corner(f.name)
+            if x0 < box[2] and box[0] < x0 + TILE and y0 < box[3] and box[1] < y0 + TILE:
+                out.append(f)
+        return out
+
     def read_near(self, tile_url: str, pts: np.ndarray, band: float, cache: Path) -> tuple[Points, dict]:
         """The tile's points within `band` m of any of the points, downloading the file once when the road comes that
         near its square."""
@@ -98,10 +109,15 @@ class IcgcLidar:
         return self._near(tile_url, pts, band) and self._file(tile_url, cache)[1]
 
     @staticmethod
+    def _corner(name: str) -> tuple[float, float]:
+        """The south-west corner of a file's square, by its name."""
+        k1 = name.split("full1km")[1][:6]
+        return int(k1[:3]) * TILE, (4000 + int(k1[3:])) * TILE
+
+    @staticmethod
     def _near(tile_url: str, pts: np.ndarray, band: float) -> bool:
         """Whether any of the points is within `band` m of the tile's square."""
-        k1 = tile_url.rsplit("/", 1)[1].split("full1km")[1][:6]
-        x0, y0 = int(k1[:3]) * TILE, (4000 + int(k1[3:])) * TILE
+        x0, y0 = IcgcLidar._corner(tile_url.rsplit("/", 1)[1])
         dx = np.maximum(np.maximum(x0 - pts[:, 0], pts[:, 0] - (x0 + TILE)), 0)
         dy = np.maximum(np.maximum(y0 - pts[:, 1], pts[:, 1] - (y0 + TILE)), 0)
         return bool((np.hypot(dx, dy) <= band).any())

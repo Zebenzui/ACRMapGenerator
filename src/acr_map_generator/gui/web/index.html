@@ -110,6 +110,7 @@
       <ol id="fetch-steps" class="list steps"></ol>
 
       <h4 title="What Fetch found measuring the line on the LiDAR (its centre line step): where the LiDAR suggests another line, and the stretches to look at; a click shows one on the map" data-i18n-title="route.checks.title" data-i18n="route.checks">Checks</h4>
+      <div id="site-files"></div>
       <div id="fetch-checks"></div>
 
       <h4 data-i18n="route.surfaces">Surfaces</h4>
@@ -182,7 +183,7 @@
             <div class="row tight" data-i18n-title="props.marshals.title" title="A prototype: the game's own marshals (Hafren South's) at the start and at the stop zone, moved to this road by the builder: the one who calls the car to the line, the one who stops it after the finish, and those around them. Put in at the install ([rally] marshals in the stage file): a change needs installing again, not building">
               <label><input type="checkbox" id="rally-marshals"> <span data-i18n="props.marshals">Marshals at the start and the stop (prototype)</span></label>
             </div>
-            <p class="muted small hint" data-i18n="props.hint" data-i18n-title="props.hint.title" title="The map's Chicane tool puts bales with chevrons, boards and cones anywhere, on the road too; Rally lines has the tape and the crowd barriers: click the line's points, the last one again (or Enter) finishes; Control signs, Safety points, Course marking, Vehicles and Spectators the rest. Drag one to move it; click it for its card on the map's right: turn it (or drag its handle, or Q and E), change which way its chevrons point or add one more; right-click (or Delete) removes it. Ctrl+Z undoes, Save (Ctrl+S) keeps.">Add with the map's tools; drag to move, click to turn, right-click to remove.</p>
+            <p class="muted small hint" data-i18n="props.hint" data-i18n-title="props.hint.title" title="The map's Chicane tool puts bales with chevrons, boards and cones anywhere, on the road too; Rally lines has the tape and the crowd barriers: click the line's points, the last one again (or Enter) finishes; Control signs, Safety points, Course marking, Vehicles and Spectators the rest. Drag one to move it; click it for its card on the map's right: turn it (or drag its handle, or Q and E, or Shift and the wheel), change which way its chevrons point or add one more; right-click (or Delete) removes it. A tool's next one is seen under the cursor, turned the same way; Ctrl+D adds another like the one picked. Ctrl+Z undoes, Save (Ctrl+S) keeps. With variants, the one picked in the list under the stage is the drive whose signs, points, vehicles, course marking and chicanes are shown and changed; Copy, on the Chicanes row, takes the full stage's chicanes, turned round on a reversed one.">Add with the map's tools; drag to move, click to turn, right-click to remove.</p>
           </div>
         </div>
         <details id="terrain-advanced">
@@ -306,7 +307,6 @@
 
     <section id="notes-box" hidden>
       <h3 id="notes-title">Pacenotes</h3>
-      <label id="notes-variant" class="row small" hidden data-i18n-title="pacenotes.variant.title" title="The stage's variants (1 · Route, under the stage) have calls of their own: whose are shown, driven and changed here"><span data-i18n="pacenotes.variant">Calls of</span> <select id="notes-variant-select"></select></label>
       <div id="notes-meta"></div>
       <div id="notes-based" class="muted"></div>
       <div id="notes-versions" hidden>
@@ -611,6 +611,31 @@
     <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="copy" data-i18n="map.mv.copy">Copy</button><button value="move" class="primary" data-i18n="map.mv.move">Move</button></div>
   </form>
 </dialog>
+<dialog id="leave-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="lv-heading"></h2>
+    <p id="lv-note" hidden></p>
+    <p data-i18n="map.leave.what">Not saved yet:</p>
+    <ul id="lv-what"></ul>
+    <p class="muted small" data-i18n="map.leave.help">Don't save drops them: the project opens next time as last saved.</p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="discard" data-i18n="map.leave.discard">Don't save</button><button value="save" class="primary" data-i18n="map.leave.save">Save</button></div>
+  </form>
+</dialog>
+<dialog id="close-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.close.anyway">Close anyway?</h2>
+    <p id="cl-note"></p>
+    <div class="actions"><button value="cancel" data-i18n="map.cancel">Cancel</button><button value="close" class="primary" data-i18n="map.close.close">Close</button></div>
+  </form>
+</dialog>
+<dialog id="restore-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="map.restore.heading">Changes not saved from last time</h2>
+    <ul id="rs-what"></ul>
+    <p id="rs-help" class="muted small"></p>
+    <div class="actions"><button value="drop" data-i18n="map.restore.drop">Drop them</button><button value="restore" class="primary" data-i18n="map.restore.restore">Restore</button></div>
+  </form>
+</dialog>
 <dialog id="old-projects-dialog" class="small-dialog">
   <form method="dialog">
     <h2 data-i18n="map.op.heading">Projects now go in a Projects folder</h2>
@@ -626,6 +651,29 @@
     <p class="muted small" data-i18n="install.on.help">The stages' names in the game's tables now start with AcrMg, so they no longer clash with other stage mods. The old ones are taken out of the game; the other stages stay installed. Then install each project's stages again in 8 · Install: their personal records start fresh. Nothing is installed until the old ones are out.</p>
     <p id="on-state" class="small"></p>
     <div class="actions"><button value="later" data-i18n="install.on.later">Later</button><button id="on-go" type="button" class="primary" data-i18n="install.on.go">Take them out</button></div>
+  </form>
+</dialog>
+<dialog id="site-files-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="route.site.heading">Spain (outside Catalonia): files to download by hand</h2>
+    <p data-i18n="route.site.why">The finest data of Spain outside Catalonia is given to a person only, on the site of the CNIG. The 50 cm terrain must be there for the whole road before Fetch: a cell of the 5 m model is wider than the road. Download the files there and put them in the folders below, in the project's _cache.</p>
+    <div id="sf-what"></div>
+    <p id="sf-none" class="muted small" hidden><span data-i18n="route.site.none">No 50 cm terrain on the site for this place? It is still being published.</span> <button id="sf-coarse" type="button" data-i18n="route.site.useCoarse">Fetch with 5 m there</button></p>
+    <p class="muted small" data-i18n="route.site.help">Each button opens the site's search in your browser at the places where files are missing. Leave the files' names as they are. A file put in its folder is counted here by itself.</p>
+    <div class="actions"><button id="sf-close" value="close" data-i18n="common.close">Close</button><button id="sf-fetch" type="button" class="primary" hidden>Fetch</button></div>
+  </form>
+</dialog>
+<dialog id="play-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="play-heading"></h2>
+    <p class="muted small" data-i18n="play.intro">Opens the game straight at the stage's service park, without its logos and menus. The session is offline: no time is uploaded.</p>
+    <label id="play-variant-row"><span data-i18n="play.variant">Variant</span><select id="play-variant"></select></label>
+    <label><span data-i18n="play.car">Car</span><select id="play-car"></select></label>
+    <label id="play-prefer-row" data-i18n-title="play.prefer.title" title="Every project's Test play starts with this car. Not ticked for any car: with the one the project was played with last"><input type="checkbox" id="play-prefer"><span data-i18n="play.prefer">Remember as my preferred car</span></label>
+    <label><span data-i18n="play.weather">Weather</span><select id="play-weather"></select></label>
+    <label><span data-i18n="play.hour">Start time</span><input type="range" id="play-hour" min="0" max="23.75" step="0.25"><output id="play-hour-v" for="play-hour"></output></label>
+    <label><span id="play-wet-name"></span><input type="range" id="play-wet" min="0" max="1" step="0.05"><output id="play-wet-v" for="play-wet"></output></label>
+    <div class="actions"><button id="play-cancel" type="button" data-i18n="map.cancel">Cancel</button><button id="play-go" value="play" class="primary" data-i18n="play.go">▶ Play</button></div>
   </form>
 </dialog>
 <section id="log-panel" hidden>
@@ -666,6 +714,7 @@
 <script src="edges.js"></script>
 <script src="build.js"></script>
 <script src="install.js"></script>
+<script src="play.js"></script>
 <script src="weather.js"></script>
 <script src="logo.js"></script>
 <script src="menu.js"></script>

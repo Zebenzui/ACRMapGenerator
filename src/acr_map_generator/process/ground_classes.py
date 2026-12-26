@@ -7,6 +7,9 @@ cereal). "soil" is never told by colour: on the stage this was set on, every fie
 mown hayfield or standing cereal. Where too little of a field shows, it is "crop". A vineyard is told the same way: green
 is "meadow" (grass between the rows), the rest "soil".
 
+Where the source is not sure (LandUseProvider.may_be_wood) and the point cloud has trees standing close together, it is
+"forest" (tree_cover.py).
+
 <stage>/build/ground_classes/: tile_<ix>_<iy>.tif (uint8, the index of the class in index.json's `classes`) and
 index.json with the area of each class and, per field, its class and why (`fields`).
 """
@@ -26,6 +29,7 @@ from ..core import manifest, registry
 from ..core.files import read_line, write_atomic
 from ..core.land_cover import CLASSES, CLEAR, FIELD, VINEYARD
 from ..core.stage import Stage
+from . import tree_cover
 from .landuse import BAND, TILE, load_features, tiles_near
 
 CELL = 1.0  # m
@@ -135,19 +139,35 @@ def vineyard_class(colour: dict | None) -> tuple[str, str]:
 BY_PHOTO = {FIELD: field_class, VINEYARD: vineyard_class}
 
 
-def _tile(shapes: list[dict], ix: int, iy: int) -> np.ndarray:
+def _tile(shapes: list[dict], ix: int, iy: int, wood: np.ndarray | None = None) -> np.ndarray:
     """The classes of one tile, of the areas: a line (a hedge) is too narrow for the ground's triangles in the game, and
-    would be left of it here and there only."""
+    would be left of it here and there only. wood: where trees stand close together (tree_cover.woods), None for not known:
+    "forest" where the outline on top is one that may be a wood."""
     n = round(TILE / CELL)
     box = (ix * TILE, iy * TILE, (ix + 1) * TILE, (iy + 1) * TILE)
     grid = {"out_shape": (n, n), "transform": from_origin(box[0], box[3], CELL, CELL), "dtype": "uint8"}
     out = np.zeros((n, n), np.uint8)
+    unsure = np.zeros((n, n), bool)
     here = [s for s in shapes if "Polygon" in s["geometry"]["type"] and _meets(s["bounds"], box)]
     for level in sorted({s["level"] for s in here}):
-        for name in ORDER:
-            areas = [s["geometry"] for s in here if s["level"] == level and s["class"] == name]
-            if areas:
-                out[rasterize(areas, **grid) > 0] = 0 if name == CLEAR else CLASSES.index(name)
+        for name in ("", *ORDER):  # "": of no class, here for being unsure; it takes nothing from what it lies on
+            for maybe in (True, False):
+                areas = [
+                    s["geometry"]
+                    for s in here
+                    if s["level"] == level and s["class"] == name and s.get("may_be_wood", False) == maybe
+                ]
+                if not areas:
+                    continue
+                on = rasterize(areas, **grid) > 0
+                if name:
+                    out[on] = 0 if name == CLEAR else CLASSES.index(name)
+                    unsure[on] = maybe
+                else:
+                    unsure[on & (out == 0)] = maybe
+    if wood is not None:
+        k = n // wood.shape[0]
+        out[unsure & wood.repeat(k, 0).repeat(k, 1)] = CLASSES.index("forest")
     return out
 
 
@@ -163,15 +183,17 @@ def build_ground_classes(stage: Stage) -> Path:
     squares = tiles_near(read_line(route)[:, :2], TILE, BAND)
     boxes = [(ix * TILE, iy * TILE, (ix + 1) * TILE, (iy + 1) * TILE) for ix, iy in squares]
     shapes, unknown = [], Counter()
+    may_be_wood = getattr(provider, "may_be_wood", lambda f: False)
     for f in load_features(source):
         name = provider.classify(f)
         if name is None:
             unknown[f"{f['layer']} {f['type']}"] += 1
-        if not name or not is_valid_geom(f["geometry"]):
+        maybe = name is not None and may_be_wood(f)
+        if not (name or maybe) or not is_valid_geom(f["geometry"]):
             continue
         bounds = _bounds(f["geometry"])
         if any(_meets(bounds, b) for b in boxes):  # the squares fetched reach much further
-            shapes.append({**f, "class": name, "level": provider.level(f), "bounds": bounds})
+            shapes.append({**f, "class": name, "level": provider.level(f), "bounds": bounds, "may_be_wood": maybe})
     for what, n in sorted(unknown.items()):
         print(f"  ground_classes: WARNING: {n} of a sort of land not known ({what}): left without a class")
 
@@ -187,10 +209,16 @@ def build_ground_classes(stage: Stage) -> Path:
         f["class"], why = BY_PHOTO[f["class"]](colours.get(n))
         rows.append({"id": f["id"], "class": f["class"], "why": why, **colours.get(n, {})})
 
+    ask = [
+        k
+        for k, b in zip(squares, boxes, strict=True)
+        if any(s["may_be_wood"] and _meets(s["bounds"], b) for s in shapes)
+    ]
+    woods = tree_cover.woods(area, read_line(route)[:, :2], BAND, TILE, ask) if ask else {}
     out_dir = area.kind_dir("ground_classes")
     tiles, cells = [], np.zeros(len(CLASSES), np.int64)
     for ix, iy in squares if any(s["class"] != CLEAR for s in shapes) else []:
-        a = _tile(shapes, ix, iy)
+        a = _tile(shapes, ix, iy, woods.get((ix, iy)))
         cells += np.bincount(a.ravel(), minlength=len(CLASSES))
         f = out_dir / f"tile_{ix}_{iy}.tif"
         with rasterio.open(

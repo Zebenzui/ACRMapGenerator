@@ -13,7 +13,7 @@ const inst = {
 // a stage's install state: its class (the words: install.state.<state>, and .title, t() when drawn)
 const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted" };
 // a job's words, by its kind and how far it is: install.job.<kind>.running / .done / .failed / .cancelled
-const INST_KINDS = ["install", "uninstall", "check", "mappings", "extract"];
+const INST_KINDS = ["install", "uninstall", "check", "mappings", "extract", "play"];
 function jobWords(kind) {
   const of = INST_KINDS.includes(kind) ? `install.job.${kind}` : null;
   return ["running", "done", "failed", "cancelled"].map((w) => (of ? t(`${of}.${w}`) : w === "running" ? kind : t(`install.job.${w}`)));
@@ -332,7 +332,7 @@ function renderInstallStages(r) {
   markInstallRows();
 }
 
-// a stage's own buttons, on its row: Install (Update when out of date) and Remove
+// a stage's own buttons, on its row: Install (Update when out of date), Test play and Remove
 function rowActions(o, s) {
   if (s.error) return [];
   if (s.state === "no_ir") return [el("span", { className: "muted small", textContent: t("install.row.buildFirst") })];
@@ -354,6 +354,13 @@ function rowActions(o, s) {
     out.push(b);
   }
   if (s.state === "installed" || s.state === "outdated") {
+    const play = el("button", { textContent: t("install.row.play") });
+    Object.assign(play.dataset, { act: "play", word: "play", state: s.state });
+    play.onclick = (e) => {
+      e.stopPropagation();
+      openTestPlay(o); // play.js
+    };
+    out.push(play);
     const b = el("button", { textContent: t("install.row.remove"), title: t("install.row.remove.title", { stage: shown(o) }) });
     Object.assign(b.dataset, { act: "remove", word: "remove" });
     b.onclick = (e) => {
@@ -410,14 +417,18 @@ function updateInstallButtons() {
   const running = !!(inst.job && inst.job.running);
   const busy = anyJob();
   const ready = installReady();
+  const gameOpen = !!inst.states && inst.states.requirements.some((q) => q.key === "closed" && !q.ok);
   const rows = state.file && inst.states && inst.states.stages ? state.outlines.map(installRow).filter(Boolean) : [];
   const isIn = (s) => s && (s.state === "installed" || s.state === "outdated");
   // the button of the stage a job is at says so; in the steps for them all (into the game, out of it) each one's
   const at = running && state.outlines.find((x) => x.stage_id === inst.job.stage);
   const now = !running ? [] : at ? [at.label] : inst.labels || [];
   for (const b of $("inst-stages").querySelectorAll("button[data-act]")) {
-    b.disabled = busy || (b.dataset.act === "install" && !ready);
-    const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === (b.dataset.act === "install" ? "install" : "uninstall");
+    const act = b.dataset.act;
+    b.disabled = busy || (act === "install" && !ready) || (act === "play" && (gameOpen || b.dataset.state === "outdated"));
+    // out of date: what is in the game is not the stage as it is now, so it is updated first
+    if (act === "play") b.title = t(b.dataset.state === "outdated" ? "install.row.play.outdated" : gameOpen ? "install.row.play.open" : "install.row.play.title");
+    const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === { install: "install", remove: "uninstall", play: "play" }[act];
     b.textContent = t(`install.row.${b.dataset.word}${mine ? ".running" : ""}`);
   }
   $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
@@ -431,7 +442,7 @@ function updateInstallButtons() {
 async function startInstallJob(call, ...args) {
   try {
     inst.job = await api(call, ...args);
-    inst.labels = ["install", "uninstall"].includes(call) ? args[0] : []; // the stages it is for
+    inst.labels = ["install", "uninstall"].includes(call) ? args[0] : call === "test_play" ? [args[0]] : []; // the stages it is for
   } catch (e) {
     $("inst-error").textContent = e.message;
     $("inst-error").hidden = false;
@@ -474,7 +485,8 @@ async function pollInstall() {
   const done = j.steps.filter((s) => s.status === "done").length;
   $("inst-progress").hidden = !j.running;
   if (j.running) {
-    const what = `${o ? shown(o) + ": " : ""}${j.step || "…"}`;
+    const step = j.kind === "play" && j.step ? t(`play.step.${j.step}`) : j.step; // the others as the builder calls them
+    const what = `${o ? shown(o) + ": " : ""}${step || "…"}`;
     const line = t("install.status.running", { doing: words[0], what, step: Math.min(done + 1, j.steps.length), steps: j.steps.length });
     setStatus(j.cancelling ? t("install.status.stopping", { status: line }) : line);
     $("inst-bar").style.width = `${((done / Math.max(1, j.steps.length)) * 100).toFixed(0)}%`;
@@ -491,8 +503,9 @@ async function pollInstall() {
   if (j.kind === "check" && j.state === "done") msg = t(j.exit_code === 3 ? "install.check.outdated" : "install.check.current");
   const error = failureText(j, inst.states); // the states as they were before the job: refresh reads them again
   setStatus(error ? t("install.status.doneError", { what: msg, seconds: j.seconds, error }) : t("install.status.done", { what: msg, seconds: j.seconds }));
-  $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : "";
-  $("inst-error").hidden = !error;
+  if (j.kind === "play" && j.state === "done") setStatus((msg = t(playedWithMenus(j) ? "play.openedMenus" : "play.opened")));
+  $("inst-error").textContent = error ? t("install.error.seeLog", { error }) : playedWithMenus(j) ? msg : "";
+  $("inst-error").hidden = !$("inst-error").textContent;
   if (j.kind === "install" && j.state === "done") creditsNote();
   await inst.refresh();
 }

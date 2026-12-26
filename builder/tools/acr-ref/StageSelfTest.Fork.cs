@@ -20,6 +20,13 @@ internal static partial class StageSelfTest
         check(problem is null, "ground under what the car knocks over: on the road its prop stands on, over or under a bridge" + (problem is null ? "" : $": {problem}"));
     }
 
+    /// The instances' custom data (the spectators' clothes): written and read back as the IR has it (GameMeshInstances.CustomData.cs).
+    static void CustomDataTest(Action<bool, string> check)
+    {
+        var problem = GameMeshInstances.SelfTestCustomData();
+        check(problem is null, "instances' custom data: the IR's bits, in the instances' order" + (problem is null ? "" : $": {problem}"));
+    }
+
     /// A tape's ties on scaled poles, in the pole mesh's frame not scaled, as the game's are; with --barbed-cell <a legacy
     /// cell of Munster's>, its barbed wire written again is its bytes (GameMeshInstances.Tape.cs).
     static void TapeTest(Options o, Action<bool, string> check)

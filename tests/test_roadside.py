@@ -978,6 +978,22 @@ def test_the_3d_view_gets_what_stands_beside_the_road():
     assert ir_roadside({"objects": None}) is None
 
 
+def test_the_3d_view_shows_the_drives_own_signs():
+    from acr_map_generator.builds import ir_roadside
+
+    def one(tpl: str, x: float) -> dict:
+        return {"template": tpl, "transform": {"position": [x, 0, 0], "rotation": [0, 0, 0, 1], "scale": None}}
+
+    objects = {"instances": [one("acrmg_rally_canopy_tent", 1.0)], "render": {"file": "render/objects.glb"}}
+    main = {"objects": objects, "drive_objects": {"instances": [one("acrmg_rally_start", 2.0)]}}
+    got = ir_roadside(main)["pieces"]
+    assert set(got) == {"acrmg_rally_canopy_tent", "acrmg_rally_start"} and got["acrmg_rally_start"][0][0] == 2.0
+    variant = {"drive_objects": {"instances": [one("acrmg_rally_start", 3.0), one("acrmg_rally_stop", 4.0)]}}
+    got = ir_roadside(main, variant)["pieces"]  # that variant's, not the full stage's
+    assert [p[0] for p in got["acrmg_rally_start"]] == [3.0] and "acrmg_rally_stop" in got
+    assert set(ir_roadside({"objects": objects})["pieces"]) == {"acrmg_rally_canopy_tent"}  # no variants
+
+
 def _ditch_left(terrain, **cfg):
     cl, hw, cf = road()
     ditch = [{"kind": "ditch", "side": "left", "from_m": 0.0, "to_m": 400.0}]

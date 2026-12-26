@@ -3,6 +3,7 @@
   "cameras.pickStage": "스테이지를 고르면 리플레이 카메라가 여기에 보입니다.",
   "cameras.placing": "카메라 배치 중…",
   "cameras.noIr": "카메라는 빌드한 스테이지에서 나무, 집, 둑에 차가 가리지 않는 곳에 놓입니다: 이 스테이지는 아직 Stage IR이 없습니다.",
+  "cameras.variant.notBuilt": "{{name}}은(는) 아직 빌드되지 않았습니다: 빌드가 그 도로를 만들면(6 · 빌드) 카메라가 보입니다.",
   "cameras.older": "마지막 빌드 뒤에 스테이지가 바뀌었습니다: 카메라는 빌드할 때의 스테이지를 기준으로 놓여 있습니다.",
   "cameras.build": "Stage IR 빌드",
   "cameras.build.title": "카메라를 놓을 바탕(지면, 도로, 길가에 서 있는 것)을 빌드합니다",

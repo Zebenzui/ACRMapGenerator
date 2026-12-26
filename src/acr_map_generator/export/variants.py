@@ -3,7 +3,8 @@
 The game lists a stage's variants together, on one level: the same ground, road and scenery, each with its own timing
 points, road splines, calls and menu images. So the Stage IR is built once, for the full stage, and each variant adds a
 file with only what driving it needs, <IR>/variants/<name>/stage.json: the same fields as stage.json, in the same frame, without
-the ground and the objects (docs/stage-ir.md, "Variants of one level").
+the ground and the objects but for its own rally day items as placed in 3 · Props, `drive_objects` (docs/stage-ir.md,
+"Variants of one level").
 
 A reversed variant is the road read from its other end (reversed_road): its left is the road's right, its distances count from
 the end. Everything after that is made as for any stage (export/stage_ir.py).
@@ -19,7 +20,7 @@ import numpy as np
 from pyproj import Transformer
 
 from ..core.placement import TimingPlan
-from ..core.variants import as_driven, place
+from ..core.variants import as_driven, full_turned, place
 from . import difficulty
 
 DIR = "variants"  # in the Stage IR's folder: <name>/stage.json each
@@ -42,9 +43,17 @@ def reversed_road(road):
     )
 
 
+SWAP = {"left": "right", "right": "left"}
+
+
 def reversed_runs(runs: list[dict], length: float) -> list[dict]:
-    """Stretches (from_m, to_m along the road) as they come from its other end."""
-    return [{**r, "from_m": length - r["to_m"], "to_m": length - r["from_m"]} for r in reversed(runs)]
+    """Stretches (from_m, to_m along the road) as they come from its other end: one on a side (the roadside's) is on the
+    other side then."""
+    return [
+        {**r, "from_m": length - r["to_m"], "to_m": length - r["from_m"]}
+        | ({"side": SWAP[r["side"]]} if "side" in r else {})
+        for r in reversed(runs)
+    ]
 
 
 @dataclass
@@ -67,6 +76,9 @@ def place_variant(stage, road, main, variant) -> Drive:
     main_plan = TimingPlan(main.start, [], main.finish, main.plan.stop)
     at = place(stage, variant, mine.cl[:, :2], mine.s, main_plan, (main.s0, main.s1))
     splits = [m for n, m in at.items() if n.startswith("split")]
+    if len(splits) == 1:  # the app adds them one at a time: one alone is left out, as the full stage's
+        print(f"  {variant.name}: one split: left out, two at 1/3 and 2/3 (a stage of two sectors is not built yet)")
+        splits = []
     start, finish, stop = at["start"], at["finish"], at.get("stop")
 
     _, note = place_start(mine.s, mine.cl, mine.hw, start, given=True)
@@ -85,15 +97,30 @@ def place_variants(stage, road, main) -> list[Drive]:
 
 
 def write_variants(
-    stage, out: Path, ir: dict, full, runs: list[dict], drives: list[Drive], frame, codes: dict[str, str]
+    stage,
+    out: Path,
+    ir: dict,
+    full,
+    runs: list[dict],
+    drives: list[Drive],
+    frame,
+    codes: dict[str, str],
+    own: dict[str, list[dict]] | None = None,
 ) -> list[dict]:
     """Each variant's <out>/variants/<name>/stage.json; returns the main file's `variants` list. ir, full: the full stage's
     stage.json and its part of the road (_Section); runs: the stretches along the whole route; frame: its frame, every
-    variant's too; codes: mesh material -> surface code."""
-    return [_write(stage, out, ir, full, runs, d, frame, codes) for d in drives]
+    variant's too; codes: mesh material -> surface code; own: each drive's own rally day items
+    (rally_objects.drive_objects), none: no `drive_objects`."""
+    length = float(drives[0].road.s[-1]) if drives else 0.0
+    main = TimingPlan(full.start, [], full.finish, full.plan.stop)
+    ways = [(d.variant, {"start": d.sec.start, "finish": d.sec.finish}) for d in drives]
+    turned = full_turned(ways, main, (full.s0, full.s1), length)
+    return [_write(stage, out, ir, full, runs, d, frame, codes, own or {}, turned) for d in drives]
 
 
-def _write(stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, codes: dict[str, str]) -> dict:
+def _write(
+    stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, codes: dict[str, str], own: dict, turned
+) -> dict:
     from . import stage_ir as base
     from .pacenotes import make_pacenotes, road_grip
     from .pacenotes import summary as pacenote_summary
@@ -106,8 +133,13 @@ def _write(stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, 
     g = base._gates(road, sec, st)
     if v.reverse:
         runs = reversed_runs(runs, length)
-    # driven the same way: the full stage's edits under its own, those outside its start and finish left out
-    inherited = [] if v.reverse else base._pacenote_edits(stage, frame, stage.config.pacenotes.edits)
+    # under its own edits, those of the full stage, or driven the other way those of the stage's reverse (turned), which
+    # has its own alone; those outside its start and finish are left out
+    if v.reverse:
+        taken = turned.pacenotes if turned is not None and turned is not v else []
+    else:
+        taken = stage.config.pacenotes.edits
+    inherited = base._pacenote_edits(stage, frame, taken)
     edits = [*({**e, "inherited": True} for e in inherited), *base._pacenote_edits(stage, frame, v.pacenotes)]
     crests = stage.config.pacenotes.crests
     pacenotes = make_pacenotes(
@@ -150,12 +182,15 @@ def _write(stage, out: Path, ir: dict, full, runs: list[dict], d: Drive, frame, 
         "validation": {"start_line": base._start_check(road, sec, g)},
     }
     doc["difficulty"] = difficulty.of(doc)  # its own, as the full stage's: the menu's difficulty and road width
+    if own:  # its own rally day items, as placed along it; their templates are in the main file's objects
+        doc["drive_objects"] = {"instances": own.get(v.name, [])}
     folder = out / DIR / v.name
     folder.mkdir(parents=True)
     (folder / "stage.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     print(
         f"  variant {v.name} ({v.title}): {doc['length_m'] / 1000:.2f} km{' in reverse' if v.reverse else ''}, "
         f"{len(g.d)} gates; pacenotes: {pacenote_summary(pacenotes)}"
+        + (f"; its own rally day items: {len(doc['drive_objects']['instances'])}" if own else "")
     )
     return {
         "name": v.name,
